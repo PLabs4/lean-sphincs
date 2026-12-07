@@ -36,7 +36,7 @@ hash & Keccak-256; secrets derived with SHAKE256 \\
 With $P$ the public parameter ($n$ bytes), $\mathrm{ADRS}$ the 32-byte address (below) and $\lfloor x \rfloor_n$ the first
 $n$ bytes of $x$ (Keccak-256 is used where FIPS~205 uses SHAKE256):
 \begin{center}
-\begin{tabular}{@{}r@{\;}l@{\quad}>{\small\raggedright\arraybackslash}p{9.6cm}@{}}
+\begin{tabular}{@{}r@{\;}l@{\quad}>{\small\raggedright\arraybackslash}p{8.7cm}@{}}
 $\mathrm{Th}(P, \mathrm{ADRS}, x)$ & $= \lfloor \mathrm{Keccak256}(P \cat \mathrm{ADRS} \cat x) \rfloor_n$
   & (\emph{FIPS~205's F, H, T, with Keccak-256}) \\
 $\mathrm{H}_{msg}(R, P, \mathit{root}, m)$ & $= \mathrm{Keccak256}(R \cat P \cat \mathit{root} \cat M')$
