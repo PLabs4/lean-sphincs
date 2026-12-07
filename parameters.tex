@@ -23,7 +23,7 @@ hash size & $n = 18$ bytes \\
 security level & 143 bits SUF-CMA in the (classical) RPM ($\approx 71$ bits in the QRPM, estimated) \\
 message & $m$: 36 bytes \\
 signature & 5{,}826 bytes; public key 36 bytes \\
-lifetime & $2^{19.4}$ signatures for standard users (pruning), $2^{30.4}$ for bots \\
+lifetime & $2^{19.4}$ signatures for standard users (pruning), $2^{30.4}$ for full lifetime \\
 hypertree & 3 layers of heights 22 (top), 6, 6, $h = 34$ \\
 FORS & $k = 18$ trees of height $a = 9$ \\
 WOTS+C & $v = 36$ chains of length $w = 16$, target sum $T = 340$, a 4-byte counter \\
@@ -36,22 +36,24 @@ hash & Keccak-256; secrets derived with SHAKE256 \\
 With $P$ the public parameter ($n$ bytes), $\mathrm{ADRS}$ the 32-byte address (below) and $\lfloor x \rfloor_n$ the first
 $n$ bytes of $x$ (Keccak-256 is used where FIPS~205 uses SHAKE256):
 \begin{center}
-\begin{tabular}{@{}r@{\;}l@{\quad}>{\small\raggedright\arraybackslash}p{4.7cm}@{}}
+\begin{tabular}{@{}r@{\;}l@{\quad}>{\small\raggedright\arraybackslash}p{9.6cm}@{}}
 $\mathrm{Th}(P, \mathrm{ADRS}, x)$ & $= \lfloor \mathrm{Keccak256}(P \cat \mathrm{ADRS} \cat x) \rfloor_n$
-  & (\emph{FIPS~205's, with Keccak-256}) \\
-$\mathrm{H}_{msg}(R, P, \mathit{root}, m)$ & $= \mathrm{Keccak256}(R \cat P \cat \mathit{root} \cat \mathtt{0x00} \cat \mathtt{0x0B} \cat
-  \texttt{"leanSPHINCS"} \cat m)$ & (\emph{FIPS~205's, with Keccak-256}) \\
-$\mathrm{PRF}_{msg}(m)$ & $= \mathrm{Keccak256}(\mathit{SK.prf} \cat P \cat \mathtt{0x00} \cat \mathtt{0x0B} \cat
-  \texttt{"leanSPHINCS"} \cat m)$ & (\emph{FIPS~205's, with Keccak-256}) \\
+  & (\emph{FIPS~205's F, H, T, with Keccak-256}) \\
+$\mathrm{H}_{msg}(R, P, \mathit{root}, m)$ & $= \mathrm{Keccak256}(R \cat P \cat \mathit{root} \cat M')$
+  & (\emph{FIPS~205's, with Keccak-256; read in another order: Digest, below}) \\
+$\mathrm{PRF}_{msg}(m)$ & $= \mathrm{Keccak256}(\mathit{SK.prf} \cat P \cat M')$
+  & (\emph{FIPS~205's, deterministic, with Keccak-256; 32-byte key and output, not $n$}) \\
+$M'$ & $= \mathtt{0x00} \cat \mathtt{0x0B} \cat \texttt{"leanSPHINCS"} \cat m$
+  & (\emph{FIPS~205's framing, with the context string} \texttt{"leanSPHINCS"}) \\
 secrets & $= \mathrm{SHAKE256}(P \cat \mathrm{ADRS} \cat S)$
-  & (\emph{FIPS~205's PRF, 7 per call})
+  & (\emph{FIPS~205's PRF; a 32-byte $S$, not $n$, and 7 secrets per call, not one})
 \end{tabular}
 \end{center}
-Th hashes chain steps, tree nodes, FORS leaves and nodes, one-time and FORS keys, encodings and surrogates. Every call
-fits in one Keccak-f[1600] permutation except a one-time public key (6) and the FORS key (3).
-From the 32-byte seed $S$, $P$ and $\mathit{SK.prf}$ are the first 18 and the next 32 bytes of
-\[ \mathrm{SHAKE256}(\underbrace{\texttt{"leanSPHINCS"} \cat 0^6 \cat b}_{\text{18 bytes, in $P$'s place}} \cat \mathrm{ADRS}_{\text{type 12}} \cat S) \]
-(the 11 ASCII bytes of the tag, 6 zero bytes, then the byte $b = 9$ or $22$, the signer's profile: a seed gives one key per profile, and the two share nothing). \nofips[: it draws $P$ and $\mathit{SK.prf}$ at random]
+Every call fits in one Keccak-f[1600] permutation except a one-time public key (6) and the FORS key (3).
+From the 32-byte seed $S$, $P$ and $\mathit{SK.prf}$ are the first 18 and the next 32 bytes of one SHAKE256 call (the
+last line of the table below), whose first 18 bytes, in $P$'s place, are the 11 ASCII bytes of the tag, 6 zero bytes and
+the byte $b = 9$ or $22$, the signer's profile: a seed gives one key per profile, and the two share nothing
+\nofips[: it draws $P$ and $\mathit{SK.prf}$ at random].
 
 \section*{Hash inputs}
 
