@@ -30,10 +30,16 @@ hash & Keccak-256; secrets derived with SHAKE256 \\
 \bottomrule
 \end{tabular}
 
+\smallskip\noindent
+A tree is a Merkle tree whose leaves are WOTS+C public keys. The digest of a message picks one of the $2^{34}$ leaves of
+the bottom layer and $k$ secrets of the FORS key under it, which the signature reveals with their paths. That leaf's
+WOTS+C key signs the FORS key, a WOTS+C key of the tree above signs the root of its tree, and so on up to the top tree,
+whose root is in the public key.
+
 \section*{Hash functions}
 
 With $P$ the public parameter ($n$ bytes), $\mathrm{ADRS}$ the 32-byte address (below) and $\lfloor x \rfloor_n$ the first
-$n$ bytes of $x$; everything not stated is FIPS~205 (SLH-DSA):
+$n$ bytes of $x$:
 \begin{align*}
 \mathrm{Th}(P, \mathrm{ADRS}, x) &= \lfloor \mathrm{Keccak256}(P \cat \mathrm{ADRS} \cat x) \rfloor_n \\
 \mathrm{H}_{msg}(R, P, \mathit{root}, m) &= \mathrm{Keccak256}(R \cat P \cat \mathit{root} \cat \mathtt{0x00} \cat \mathtt{0x0B} \cat
