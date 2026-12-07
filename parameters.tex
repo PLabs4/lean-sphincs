@@ -41,8 +41,10 @@ $\mathrm{Th}(P, \mathrm{ADRS}, x)$ & $= \lfloor \mathrm{Keccak256}(P \cat \mathr
   & (\emph{FIPS~205's hashes $\mathrm{F}$, $\mathrm{H}$ and $\mathrm{T}_\ell$, with Keccak-256}) \\
 $\mathrm{H}_{msg}(R, P, \mathit{root}, m)$ & $= \mathrm{Keccak256}(R \cat P \cat \mathit{root} \cat M')$
   & (\emph{FIPS~205's, with Keccak-256}) \\
-$\mathrm{PRF}_{msg}(m)$ & $= \mathrm{Keccak256}(\mathit{SK.prf} \cat P \cat M')$
-  & (\emph{FIPS~205's, deterministic, with Keccak-256 and a 32-byte $\mathit{SK.prf}$, not $n$; $R$ is $n$ bytes, as in FIPS~205, but is walked from this output: Randomizer, below}) \\
+$R_0$ & $= \lfloor \mathrm{Keccak256}(\mathit{SK.prf} \cat P \cat M') \rfloor_n$
+  & (\emph{FIPS~205's $\mathrm{PRF}_{msg}$, deterministic, with Keccak-256; $\mathit{SK.prf}$ is 32 bytes, not $n$}) \\
+$R$ & $= R_0 + i \bmod 2^{144}$
+  & (\nofips[, where $R = R_0$]\emph{: the first of $R_0, R_0 + 1, R_0 + 2, \dots$ whose digest lands in the signer's kept subtree}) \\
 $M'$ & $= \mathtt{0x00} \cat \mathtt{0x0B} \cat \texttt{"leanSPHINCS"} \cat m$
   & (\emph{FIPS~205's framing, with the context string} \texttt{"leanSPHINCS"}) \\
 secrets & $= \mathrm{SHAKE256}(P \cat \mathrm{ADRS} \cat S)$
@@ -78,7 +80,7 @@ FORS node & $\mathrm{Th}(P, A(0, t, 3, \kappa, z, i), \mathit{left} \cat \mathit
 FORS key & $\mathrm{Th}(P, A(0, t, 4, \kappa), \text{18 roots})$ & as T$_k$ \\
 secrets (of chains, FORS leaves) & $\mathrm{SHAKE256}(P \cat A(l, t, 5 \text{ or } 6, \kappa, \dots) \cat S)$ & as PRF, 7 per call \\
 digest (picks the leaves) & $\mathrm{Keccak256}(R \cat P \cat \mathit{root} \cat \mathtt{0x00} \cat \mathtt{0x0B} \cat \texttt{"leanSPHINCS"} \cat m)$ & as H$_{msg}$ \\
-randomizer ($R$) & $\mathrm{Keccak256}(\mathit{SK.prf} \cat P \cat \mathtt{0x00} \cat \mathtt{0x0B} \cat \texttt{"leanSPHINCS"} \cat m)$ & as PRF$_{msg}$ \\
+randomizer ($R_0$) & $\mathrm{Keccak256}(\mathit{SK.prf} \cat P \cat \mathtt{0x00} \cat \mathtt{0x0B} \cat \texttt{"leanSPHINCS"} \cat m)$ & as PRF$_{msg}$ \\
 derivation of $P$ and $\mathit{SK.prf}$ & $\mathrm{SHAKE256}(\underbrace{\texttt{"leanSPHINCS"} \cat 0^6 \cat b}_{\text{18 bytes}} \cat A(0, 0, 12, 0, 0, 0) \cat S)$ & \no \\
 \bottomrule
 \end{tabular}
@@ -103,9 +105,8 @@ bytes 21--24 big-endian mod $2^{28}$ and the leaf index byte 25 mod $2^6$. The i
 $\mathit{tree} \cdot 2^6 + \mathit{leaf}$: its low 6 bits are the leaf in the bottom tree, the next 6 the middle one,
 the top 22 the top one (FIPS~205 has layers of equal heights).
 
-\textbf{Randomizer} \nofips[: a walk from PRF$_{msg}$]\textbf{.} $R = R_0 + i \cdot s \bmod 2^{8n}$, serialized little-endian, with $R_0$ the first $n$ bytes of
-$\mathrm{PRF}_{msg}$ and $s$ its other 14 bytes with the lowest bit set (both little-endian); the signer takes the least
-$i \ge 0$ whose index lands in its kept subtree.
+\textbf{Randomizer.} $R_0$ and $R$ are integers in little-endian bytes. A signer that keeps the whole top tree has
+$R = R_0$.
 
 \textbf{WOTS+C} \nofips[, which has WOTS+ with a checksum]\textbf{.} A key signs $M$ (the FORS key at the bottom layer, the root of the tree below otherwise) with the least
 counter $c \ge 0$ such that the 36 digits of $\mathrm{Th}(P, \mathrm{ADRS}_{\text{type 7}}, M \cat \mathrm{BE32}(c))$ (4 bits
@@ -124,7 +125,7 @@ public key & $P \cat \mathit{root}$: 36 bytes \\
 signature & $R$ ($n$) $\cat$ FORS ($k$ times: secret $\cat$ $a$ siblings from the leaf up) $\cat$ the 3 layers from the bottom up, each counter (4) $\cat$ WOTS+C ($vn$) $\cat$ path (6, 6, then 22 siblings from the leaf up) \\
  & $= 18 + 3{,}240 + 3 \times 652 + 612 = 5{,}826$ bytes \\
 verification & 839 Keccak-f permutations (822 hash calls) \\
-EVM & \texttt{verify(bytes32 P, bytes32 root, bytes32 m0, bytes32 m1, bytes sig)}. $m = m_0 \cat$ the first 4 bytes of $m_1$. Execution at most 89.3K gas (the largest of 1{,}000 signatures, a warm call; the 6{,}052 calldata bytes not included). \\
+EVM & \texttt{verify(bytes32 P, bytes32 root, bytes32 m0, bytes32 m1, bytes sig)}. $m = m_0 \cat$ the first 4 bytes of $m_1$. Execution at most 89.4K gas (the largest of 1{,}000 signatures, a warm call; the 6{,}052 calldata bytes not included). \\
 \bottomrule
 \end{tabular}
 

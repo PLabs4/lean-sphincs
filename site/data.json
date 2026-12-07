@@ -22,9 +22,9 @@
  "gas": {
   "calldata": 6052,
   "floor": 402328,
-  "execution": 89281,
+  "execution": 89349,
   "sample": 1000,
-  "above": 184349,
+  "above": 184417,
   "base": 15000,
   "floor_byte": 64,
   "byte": 16,

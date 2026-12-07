@@ -202,15 +202,15 @@ class Scheme:
         below the target; 1: one above, the direction of a forgery), which only the sum check rejects. `root`: the digest takes this root, so the signature is one of the key (P, root),
         which only the comparison with the root rejects."""
         # the randomizer: one PRF_msg call, SK.prf || P || M' with M' = 0x00 || 11 || "leanSPHINCS" || m, 49 bytes
-        # (FIPS 205's pure framing, the tag as context), n + 81 bytes in all; its first n bytes are the base R0, its other 32 - n bytes the step,
-        # with its lowest bit set; the walk R0, R0 + step, ... (little-endian, mod 2^8n) until the index lands in
-        # the kept subtree (formal/leanSphincs/Scheme/Definitions.lean: deriveRandomizer, walkStep, signDigestLoop)
+        # (FIPS 205's pure framing, the tag as context), n + 81 bytes in all; its first n bytes are R0, and the
+        # signer takes the first of R0, R0 + 1, R0 + 2, ... (little-endian, mod 2^8n) whose index lands in the kept
+        # subtree (formal/leanSphincs/Scheme/Definitions.lean: deriveRandomizer, walkStep, signDigestLoop)
         out = H(self.prf + self.P + FRAME + m)
         n, below_top = self.n, self.below(self.d - 1)
-        R0, step = int.from_bytes(out[:n], "little"), int.from_bytes(out[n:32], "little") | 1
+        R0 = int.from_bytes(out[:n], "little")
         i = 0
         while True:
-            R = ((R0 + i * step) % (1 << (8 * n))).to_bytes(n, "little")
+            R = ((R0 + i) % (1 << (8 * n))).to_bytes(n, "little")
             idx, leaves = self.fields(self.digest(self.P, root or self.root, m, R))
             if (idx >> below_top) >> self.kept == self.start >> self.kept:
                 break

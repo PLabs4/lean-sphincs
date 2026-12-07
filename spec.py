@@ -213,11 +213,11 @@ def keygen(S, b):
 def sign(sk, m):
     S, P, prf, root, b, kept, surrogates = sk
     assert len(m) == 36
-    # the randomizer: the least R0 + i step (i >= 0) whose index lands in the kept leaves
+    # the randomizer: the first of R0, R0 + 1, R0 + 2, ... whose index lands in the kept leaves
     o = keccak256(prf + P + FRAME + m)
-    R0, step, i = int.from_bytes(o[:N], "little"), int.from_bytes(o[N:], "little") | 1, 0
+    R0, i = int.from_bytes(o[:N], "little"), 0
     while True:
-        R = ((R0 + i * step) % 2**(8 * N)).to_bytes(N, "little")
+        R = ((R0 + i) % 2**(8 * N)).to_bytes(N, "little")
         index, indices = digest(R, P, root, m)
         if position(index, 2)[1] < 2**b:
             break
