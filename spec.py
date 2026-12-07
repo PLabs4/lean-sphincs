@@ -182,9 +182,9 @@ def fors_pk_from_sig(P, tree, leaf, indices, sig):
 
 def digest(R, P, root, m):
     d = keccak256(R + P + root + FRAME + m)
-    index = (int.from_bytes(d[:4], "big") % 2**28) << 6 | d[4] % 2**6     # 34 bits: the leaf, bottom layer lowest
-    bits = int.from_bytes(d[5:], "big")
-    return index, [(bits >> (216 - A * (c + 1))) & (2**A - 1) for c in range(K)]
+    bits = int.from_bytes(d[:21], "big")                                    # the K FORS indices, A bits each
+    index = (int.from_bytes(d[21:25], "big") % 2**28) << 6 | d[25] % 2**6   # 34 bits: the leaf, bottom layer lowest
+    return index, [(bits >> (168 - A * (c + 1))) & (2**A - 1) for c in range(K)]
 
 
 def position(index, layer):

@@ -40,7 +40,7 @@ $n$ bytes of $x$ (Keccak-256 is used where FIPS~205 uses SHAKE256):
 $\mathrm{Th}(P, \mathrm{ADRS}, x)$ & $= \lfloor \mathrm{Keccak256}(P \cat \mathrm{ADRS} \cat x) \rfloor_n$
   & (\emph{FIPS~205's F, H, T, with Keccak-256}) \\
 $\mathrm{H}_{msg}(R, P, \mathit{root}, m)$ & $= \mathrm{Keccak256}(R \cat P \cat \mathit{root} \cat M')$
-  & (\emph{FIPS~205's, with Keccak-256; the output gives the tree index first, then the FORS indices: FIPS~205 has the FORS indices first}) \\
+  & (\emph{FIPS~205's, with Keccak-256}) \\
 $\mathrm{PRF}_{msg}(m)$ & $= \mathrm{Keccak256}(\mathit{SK.prf} \cat P \cat M')$
   & (\emph{FIPS~205's, deterministic, with Keccak-256; 32-byte key and output, not $n$}) \\
 $M'$ & $= \mathtt{0x00} \cat \mathtt{0x0B} \cat \texttt{"leanSPHINCS"} \cat m$
@@ -97,10 +97,11 @@ FORS uses layer 0 and the tree and leaf of the bottom index. A derivation call c
 secrets: call $g$ gives chains (or leaves of one FORS tree) $7g, \dots, 7g+6$, the last call fewer; secret $j$ is bytes
 $18 (j \bmod 7)$ to $18 (j \bmod 7) + 17$ of the output.
 
-\textbf{Digest} \nofips[: its own fields]\textbf{.} The first 26 bytes of $\mathrm{H}_{msg}$ (one call, untruncated): the tree index is bytes 0--3 big-endian mod
-$2^{28}$, the leaf index byte 4 mod $2^6$, and the 18 FORS indices are bytes 5--25 read as a bit string, 9 bits each, most
-significant first (the last 6 bits unused). The index is $\mathit{tree} \cdot 2^6 + \mathit{leaf}$: its low 6 bits are the
-leaf in the bottom tree, the next 6 the middle one, the top 22 the top one.
+\textbf{Digest} \fips\textbf{.} The first 26 bytes of $\mathrm{H}_{msg}$ (one call, untruncated): the 18 FORS indices
+are bytes 0--20 read as a bit string, 9 bits each, most significant first (the last 6 bits unused), the tree index is
+bytes 21--24 big-endian mod $2^{28}$ and the leaf index byte 25 mod $2^6$. The index is
+$\mathit{tree} \cdot 2^6 + \mathit{leaf}$: its low 6 bits are the leaf in the bottom tree, the next 6 the middle one,
+the top 22 the top one (FIPS~205 has layers of equal heights).
 
 \textbf{Randomizer} \nofips[: a walk from PRF$_{msg}$]\textbf{.} $R = R_0 + i \cdot s \bmod 2^{8n}$, serialized little-endian, with $R_0$ the first $n$ bytes of
 $\mathrm{PRF}_{msg}$ and $s$ its other 14 bytes with the lowest bit set (both little-endian); the signer takes the least

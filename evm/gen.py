@@ -14,8 +14,8 @@ also checks the verifier's sum of the digits of a WOTS+C code against a plain su
 
 The scheme: Th = Keccak-256(P || ADRS || payload) truncated to n bytes (18 here), FIPS 205's 32-byte address; the
 message m is 36 bytes (288 bits); the digest is one call, FIPS 205's H_msg layout R || P || root || M' with M' = 0x00 || 11 || "leanSPHINCS" || m
-(3n + 49 bytes, the framing of the randomizer), read index first (the bottom tree, then its leaf, in whole bytes
-each, then the k FORS leaves); WOTS+C with v chains of 2^w positions, the fewest that encode 8n bits, and a
+(3n + 49 bytes, the framing of the randomizer), read as FIPS 205 does (the k FORS leaves, then the bottom tree, then its leaf, in whole
+bytes each); WOTS+C with v chains of 2^w positions, the fewest that encode 8n bits, and a
 target sum T, one one-time key per layer. Every hash value, node, secret, the randomizer R and P are n bytes, the
 digits of a WOTS+C code are the first v w bits of the 32 bytes of its encoding hash (Keccak-256 before any
 truncation: 144 bits for 36 chains of 16), most significant digit first, and the digest gives 32 bytes. The
@@ -91,9 +91,9 @@ class Scheme:
         self.h, self.h0, self.top = sum(layers), layers[0], layers[-1]
         self.kept = self.top if kept is None else kept
         assert self.kept in [d["kept"] for d in scheme.DEVICES]    # the two pruning profiles
-        self.tb, self.lb = -(-(self.h - self.h0) // 8), -(-self.h0 // 8)
+        self.tb, self.lb, self.mb = -(-(self.h - self.h0) // 8), -(-self.h0 // 8), -(-k * a // 8)
         self.calls = 1                          # the digest is one call: its fields fit in 32 bytes
-        assert 8 * (self.tb + self.lb) + k * a <= 256
+        assert self.mb + self.tb + self.lb <= 32
         self.sig_size = n + k * (a + 1) * n + sum(4 + n * self.v + n * hl for hl in layers)
 
     def below(self, layer):
@@ -169,11 +169,12 @@ class Scheme:
         return H(R + P + root + FRAME + m)
 
     def fields(self, D):
-        tb, lb, o = self.tb, self.lb, 8 * (self.tb + self.lb)
-        tree = int.from_bytes(D[:tb], "big") & ((1 << (self.h - self.h0)) - 1) if tb else 0
-        leaf = int.from_bytes(D[tb:tb + lb], "big") & ((1 << self.h0) - 1)
+        # FIPS 205's order: the k FORS indices (a bits each, in whole bytes), the tree index, the leaf index
+        tb, lb, mb = self.tb, self.lb, self.mb
+        tree = int.from_bytes(D[mb:mb + tb], "big") & ((1 << (self.h - self.h0)) - 1) if tb else 0
+        leaf = int.from_bytes(D[mb + tb:mb + tb + lb], "big") & ((1 << self.h0) - 1)
         bits, total = int.from_bytes(D, "big"), 8 * len(D)
-        leaves = [(bits >> (total - o - self.a * (c + 1))) & ((1 << self.a) - 1) for c in range(self.k)]
+        leaves = [(bits >> (total - self.a * (c + 1))) & ((1 << self.a) - 1) for c in range(self.k)]
         return (tree << self.h0) | leaf, leaves
 
     # Gen, Sign, Ver
@@ -474,7 +475,7 @@ def verifier_source(s):
     STEP, NODE = PL + N, PL + 2 * N             # the bytes hashed by a chain step or a FORS leaf, and by a node
     # The address is assembled by `or` without masks, and the sum is checked in lanes: the fields must fit.
     assert max(s.layers) <= 32 and K << A <= 1 << 32 and V <= 256 and s.T < {2: 1 << 8, 3: 1 << 12, 4: 1 << 16, 5: 1 << 10}[W]
-    o = 8 * (s.tb + s.lb)                       # the bit where the FORS leaves start in the digest
+    o = 0                                       # the bit where the FORS leaves start in the digest: FIPS 205's order
     LEAF = 0x80                                 # P | ADRS(WOTS_PK) | the chain ends
     ROOTS = (LEAF + PL + N * V + 0x20 + 31) // 32 * 32             # P | ADRS(FORS_ROOTS) | the roots
     assert 3 * N + 49 <= LEAF                   # the scratch space: a node's value on the right, the digest's input
@@ -597,7 +598,7 @@ def verifier_source(s):
               f"            mstore({3 * N + 17:#x}, shr(224, m1))\n"
               f"            mstore({3 * N + 13:#x}, m0)\n"
               f"            let d0 := keccak256(0, {3 * N + 49:#x})\n")
-    tree_field = digest_bits(0, 8 * s.tb).replace("%#x" % ((1 << (8 * s.tb)) - 1), "%#x" % ((1 << (s.h - s.h0)) - 1)) if s.tb else "0"
+    tree_field = digest_bits(8 * s.mb, 8 * s.tb).replace("%#x" % ((1 << (8 * s.tb)) - 1), "%#x" % ((1 << (s.h - s.h0)) - 1)) if s.tb else "0"
     m_doc = ("\n/// The message m is 36 bytes: `m0` its bytes 0 to 31, `m1` its bytes 32 to 35 at the start of their word, whose\n"
              "/// 28 low bytes must be zero, or the signature is rejected.")
     if N == 16:
@@ -650,7 +651,7 @@ contract {s.name} {{
             // the digest: keccak256(R | P | root | 0x00 | 11 | "leanSPHINCS" | m), m the 36 bytes of m0 and m1's first 4
             mstore(0x00, calldataload(p))
 {key_stores}{digest}{restore}            let tree := {tree_field}
-            let leaf := {digest_bits(8 * s.tb, 8 * s.lb).replace("%#x" % ((1 << (8 * s.lb)) - 1), "%#x" % ((1 << s.h0) - 1))}
+            let leaf := {digest_bits(8 * (s.mb + s.tb), 8 * s.lb).replace("%#x" % ((1 << (8 * s.lb)) - 1), "%#x" % ((1 << s.h0) - 1))}
             let lay := shl(128, tree)                    // layer 0, the bottom tree
             // FORS, at the address of the bottom one-time key
             mstore({LEAF:#x}, {P})

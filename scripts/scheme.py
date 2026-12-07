@@ -22,7 +22,7 @@ A hash of a tree, of FORS or of a chain is Keccak-256(P || ADRS || payload) trun
 public parameter and ADRS FIPS 205's 32-byte address (the WOTS+C encoding and the digest keep more of the 32 bytes:
 the 144 bits of the 36 digits, and every byte), and l bytes cost floor(l / 136) + 1 Keccak-f permutations, the
 unit of every cost here. The digest is one call in FIPS 205's H_msg layout, R || P || root || M' with
-M' = 0x00 || 11 || "leanSPHINCS" || m (103 bytes: the message m is 288 bits, 2n), read index first: one permutation,
+M' = 0x00 || 11 || "leanSPHINCS" || m (103 bytes: the message m is 288 bits, 2n), read as FIPS 205 does: one permutation,
 so a grinding attempt costs one permutation; so does a WOTS+C counter.
 
 The signer derives its secrets (the chain starts and the FORS leaves) with SHAKE256 over P || ADRS || SK.seed,
@@ -145,8 +145,8 @@ WOTS_VERIFY_STEPS = (CHAIN_LENGTH - 1) * CHAINS - TARGET_SUM  # chain steps left
 # A lower tree, rebuilt at every signature: its leaves and every node up to its root, which the layer above signs.
 LOWER_TREES = sum(2**hl * LEAF + (2**hl - 1) * NODE for hl in LOWER)
 
-# The digest, FIPS 205's fields with the index first: the index of the bottom tree (h - 6 bits) and of its leaf
-# (6 bits), in whole bytes each, then the k FORS leaves, in the 32 bytes of its one call.
+# The digest, FIPS 205's fields in its order: the k FORS leaves, then the index of the bottom tree (h - 6 bits) and of
+# its leaf (6 bits), in whole bytes each, in the 32 bytes of its one call.
 INDEX_BYTES = -(-(HEIGHT - LAYERS[-1]) // 8) + -(-LAYERS[-1] // 8)
 DIGEST_BYTES = INDEX_BYTES + -(-(FORS_TREES * FORS_HEIGHT) // 8)
 DIGEST_CALLS = 1
