@@ -63,11 +63,11 @@ RATE = 136  # bytes Keccak-256 (and SHAKE256) absorbs per Keccak-f permutation
 
 # The two modes: the height of the subtree of the top layer each keeps (log2 of its leaves), its Keccak-f
 # permutations per second and its cache of tree nodes, in KiB. The hardware wallet's rate is measured
-# (github.com/TomWambsgans/hardware-wallet-benchmark); the bots run on a CPU, all cores. Their cache holds
-# the whole top layer, 2^(TOP + 1) - 1 nodes of 18 bytes: 144 MiB.
+# (github.com/TomWambsgans/hardware-wallet-benchmark); the bots run on a CPU, all cores, with a cache of 1 MiB
+# (the whole top layer, 2^(TOP + 1) - 1 nodes of 18 bytes, would be 144 MiB).
 DEVICES = [
     dict(name="Standard users", short="standard users", kept=9, rate=5_800, cache_kib=16),
-    dict(name="Bots", short="bots", kept=TOP, rate=2**29, cache_kib=2 ** (TOP + 1) * N // 1024),
+    dict(name="Bots", short="bots", kept=TOP, rate=2**29, cache_kib=1024),
 ]
 # The devices of the first profile (the page has a toggle): Keccak-f permutations per second and node cache (KiB),
 # 16 KiB for all of them, so they do the same work.

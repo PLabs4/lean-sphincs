@@ -666,7 +666,7 @@ footer a + a { margin-left: 1.25rem; }
       if (!d.short) throw new Error('data.json: no device for ' + d.device);
       return 'the ' + d.short;
     };
-    // the signer's cache of tree nodes: 16 KiB, 80 MiB
+    // the signer's cache of tree nodes: 16 KiB, 1 MiB
     var cache = function (kib) { return kib >= 1024 && kib % 1024 === 0 ? kib / 1024 + '&nbsp;MiB' : kib + '&nbsp;KiB'; };
     // the lifetime row, the limits proved in Lean
     var life = { name: 'Lifetime', about: 'the lifetimes at ' + P.bits + ' bits of security' };

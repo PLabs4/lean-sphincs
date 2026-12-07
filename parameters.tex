@@ -2,7 +2,7 @@
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
 \usepackage{microtype}
-\usepackage[margin=2.3cm]{geometry}
+\usepackage[margin=2.1cm]{geometry}
 \usepackage{booktabs}
 \usepackage{amsmath}
 \usepackage{array}
@@ -14,7 +14,9 @@
 \newcommand{\cat}{\,\|\,}
 \newcommand{\no}{\textcolor{red!70!black}{no}}
 \newcommand{\fips}{\textcolor{green!40!black}{[FIPS 205]}}
-\newcommand{\nofips}[1][]{\textcolor{red!70!black}{[not FIPS 205#1]}}
+\newcommand{\nofips}{\textcolor{red!70!black}{not FIPS 205}}
+\newcommand{\isfips}{\textcolor{green!40!black}{FIPS 205}}
+\newcommand{\step}[2]{\medskip\noindent\textbf{#1}\hfill{\small #2}\par\nobreak\noindent\ignorespaces}
 
 \begin{document}
 \begin{center}
@@ -22,7 +24,7 @@
 December 2026
 \end{center}
 
-\section{Parameters}
+\section{Overview}
 
 \begin{table}[H]
 \centering
@@ -30,7 +32,6 @@ December 2026
 \toprule
 hash size & $n = 18$ bytes \\
 security level & 143 bits SUF-CMA in the (classical) RPM ($\approx 71$ bits in the QRPM, estimated) \\
-message & $m$: 36 bytes \\
 signature & 5{,}826 bytes; public key 36 bytes \\
 hypertree & 3 layers of heights 22 (top), 6, 6, $h = 34$ \\
 FORS & $k = 18$ trees of height $a = 9$ \\
@@ -41,10 +42,8 @@ hash & Keccak-256 (secrets derived with SHAKE256) \\
 \caption{The parameter set.}
 \end{table}
 
-\section{Profiles}
-
 A signer keeps the first $2^b$ leaves of the top tree and grinds the randomizer until the signature lands in them:
-hypertree pruning~\cite{pruning}.
+hypertree pruning~\cite{pruning}. There are two profiles.
 
 \begin{table}[H]
 \centering
@@ -52,117 +51,77 @@ hypertree pruning~\cite{pruning}.
 \toprule
 profile & $b$ & lifetime & key generation & signing \\
 \midrule
-standard users & 9 & $2^{19.4}$ signatures & 283{,}162 (49 s) & 106{,}024 (19 s) \\
-bots & 22 (the whole tree) & $2^{30.4}$ signatures & 2{,}319{,}450{,}112 (4.4 s) & 96{,}729 (181 $\mu$s) \\
+standard users & 9 & $2^{19.4}$ signatures & 283{,}162 & 106{,}024 \\
+automated users & 22 (the whole tree) & $2^{30.4}$ signatures & 2{,}319{,}450{,}112 & 200{,}277 \\
 \bottomrule
 \end{tabular}
-\caption{The two profiles. Key generation and signing in Keccak-f permutations (signing: expected), with their times on
-a Ledger Nano S+ (5{,}800 permutations per second) and on all the cores of a CPU ($2^{29}$).}
+\caption{The two profiles. Key generation and signing in Keccak-f permutations (signing: expected), assuming a cache of tree nodes of 16~KiB and 1~MiB respectively.}
 \end{table}
 
-\section{Hash functions}
+\section{Details}
 
-$S$ is the secret seed and $\mathit{SK.prf}$ the key of the randomizer (32 bytes each), $P$ the public parameter ($n$
-bytes), $\mathrm{ADRS}$ the 32-byte address of Section~\ref{sec:inputs} and $\lfloor x \rfloor_n$ the first $n$ bytes
-of $x$. Keccak-256 is used where FIPS~205~\cite{fips205} uses SHAKE256.
+Each step is marked FIPS~205~\cite{fips205} or not, up to Keccak-256 in place of SHAKE256.
 
-\begin{center}
-\begin{tabular}{@{}r@{\;}l@{\quad}>{\small\raggedright\arraybackslash}p{5.2cm}@{}}
-$P \cat \mathit{SK.prf}$ & $= \mathrm{SHAKE256}(\texttt{"leanSPHINCS"} \cat 0^6 \cat b \cat \mathrm{ADRS} \cat S)$
-  & \nofips\ \emph{$b = 9$ or $22$: the profile} \\
-$\mathrm{Th}(P, \mathrm{ADRS}, x)$ & $= \lfloor \mathrm{Keccak256}(P \cat \mathrm{ADRS} \cat x) \rfloor_n$
-  & (\emph{FIPS~205's $\mathrm{F}$, $\mathrm{H}$, $\mathrm{T}_\ell$, with Keccak-256}) \\
-$\mathrm{H}_{msg}(R, P, \mathit{root}, m)$ & $= \mathrm{Keccak256}(R \cat P \cat \mathit{root} \cat M')$
-  & (\emph{FIPS~205's, with Keccak-256}) \\
-$R_0$ & $= \lfloor \mathrm{Keccak256}(\mathit{SK.prf} \cat P \cat M') \rfloor_n$
-  & (\emph{FIPS~205's $\mathrm{PRF}_{msg}$, with Keccak-256}) \\
-$R$ & $= R_0 + i \bmod 2^{144}$
-  & \nofips\ \emph{the first in the kept subtree} \\
-$M'$ & $= \mathtt{0x00} \cat \mathtt{0x0B} \cat \texttt{"leanSPHINCS"} \cat m$
-  & (\emph{FIPS~205's framing, context} \texttt{"leanSPHINCS"}) \\
-secrets & $= \mathrm{SHAKE256}(P \cat \mathrm{ADRS} \cat S)$
-  & (\emph{FIPS~205's PRF; 32-byte $S$, 7 secrets per call})
-\end{tabular}
-\end{center}
+\paragraph{Notation.} $S$ is the secret seed (32 bytes), $P$ the public parameter ($n$ bytes), $\mathit{root}$ the root
+of the top tree, $m$ the message (36 bytes), and $\lfloor x \rfloor_n$ the first $n$ bytes of $x$. An address
+$A(\mathit{layer}, \mathit{tree}, \mathit{type}, \mathit{leaf}, w_2, w_3)$ is FIPS~205's 32-byte ADRS: fields of 4, 12, 4,
+4, 4 and 4 bytes, big-endian, 0 when omitted. Layers are numbered from the bottom: the trees of layer 0 sign the FORS
+keys, and layer 2 is the top tree. Every hash of a tree, a chain or FORS is the tweakable hash
+\[ \mathrm{Th}(A, x) = \lfloor \mathrm{Keccak256}(P \cat A \cat x) \rfloor_n . \]
 
-\section{Hash inputs}\label{sec:inputs}
+\step{1. Keys}{\nofips}
+One call gives the public parameter (its first 18 bytes) and the key of the randomizer (the next 32):
+\[ P \cat \mathit{SK.prf} = \mathrm{SHAKE256}(\texttt{"leanSPHINCS"} \cat 0^6 \cat b \cat A(0, 0, 12) \cat S) . \]
+The byte $b = 9$ or $22$ is the profile, so a seed has one key per profile. FIPS~205 draws $P$ and $\mathit{SK.prf}$ at
+random.
 
-$A(l, t, \tau, \kappa, w_2, w_3)$ is the 32-byte address, FIPS~205's ADRS: layer $l$ (4 bytes, 0 at the bottom) $\cat$
-tree $t$ (12) $\cat$ type $\tau$ (4) $\cat$ key pair $\kappa$ (4) $\cat$ $w_2$ (4) $\cat$ $w_3$ (4), each big-endian and 0
-when unused. It says where a hash sits: a tree (its layer and its index in the layer), a leaf of that tree (the key
-pair), and in $w_2$, $w_3$ a chain and a step of it, or the height and the index of a node. In
-Table~\ref{tab:inputs}, ``as F'' means the input layout of FIPS~205's F.
+\step{2. Message}{\isfips}
+The message is framed, with the scheme's name as the context string:
+\[ M' = \mathtt{0x00} \cat \mathtt{0x0B} \cat \texttt{"leanSPHINCS"} \cat m . \]
 
-\begin{table}[H]
-\centering\small
-\begin{tabular}{@{}l l l@{}}
-\toprule
-call & input & FIPS 205 \\
-\midrule
-chain step & $\mathrm{Th}(P, A(l, t, 0, \kappa, i, j), x)$ & as F \\
-one-time public key & $\mathrm{Th}(P, A(l, t, 1, \kappa), \text{36 chain ends})$ & as T$_\ell$ \\
-WOTS+C encoding (to digits) & $\mathrm{Keccak256}(P \cat A(l, t, 7, \kappa) \cat M \cat \mathrm{BE32}(c))$ & \no \\
-tree node & $\mathrm{Th}(P, A(l, t, 2, 0, z, i), \mathit{left} \cat \mathit{right})$ & as H \\
-surrogate (a pruned node) & $\mathrm{Th}(P, A(0, 0, 11, 0, z), S)$ & \no \\
-FORS leaf & $\mathrm{Th}(P, A(0, t, 3, \kappa, 0, i), \mathit{secret})$ & as F \\
-FORS node & $\mathrm{Th}(P, A(0, t, 3, \kappa, z, i), \mathit{left} \cat \mathit{right})$ & as H \\
-FORS key & $\mathrm{Th}(P, A(0, t, 4, \kappa), \text{18 roots})$ & as T$_k$ \\
-secrets (of chains, FORS leaves) & $\mathrm{SHAKE256}(P \cat A(l, t, 5 \text{ or } 6, \kappa, \dots) \cat S)$ & as PRF, 7 per call \\
-digest (picks the leaves) & $\mathrm{Keccak256}(R \cat P \cat \mathit{root} \cat M')$ & as H$_{msg}$ \\
-randomizer ($R_0$) & $\mathrm{Keccak256}(\mathit{SK.prf} \cat P \cat M')$ & as PRF$_{msg}$ \\
-derivation of $P$ and $\mathit{SK.prf}$ & $\mathrm{SHAKE256}(\texttt{"leanSPHINCS"} \cat 0^6 \cat b \cat A(0, 0, 12) \cat S)$ & \no \\
-\bottomrule
-\end{tabular}
-\caption{Every hash call and its input.}\label{tab:inputs}
-\end{table}
+\step{3. Randomizer}{$R_0$: \isfips; the search: \nofips}
+\[ R_0 = \lfloor \mathrm{Keccak256}(\mathit{SK.prf} \cat P \cat M') \rfloor_n , \qquad R = R_0 + i \bmod 2^{144} . \]
+The signer takes the smallest $i \ge 0$ whose digest lands in the leaves it keeps ($R_0$ and $R$ are little-endian
+integers). With $b = 22$ every digest lands, and $R = R_0$.
 
-\paragraph{Domain separation.} Keccak-256 and SHAKE256 are different functions; calls of the same function differ by
-their address type, as in FIPS~205; the digest and the randomizer have no address, and lengths (103, 99) no other
-Keccak-256 call has.
+\step{4. Digest}{\isfips}
+\[ D = \mathrm{Keccak256}(R \cat P \cat \mathit{root} \cat M') . \]
+Bytes 0--20 of $D$ are the 18 FORS indices, 9 bits each, most significant first. Bytes 21--24, mod $2^{28}$, are the
+bottom tree $t$, and byte 25, mod $2^6$, its leaf $\kappa$. The low 6 bits of $t$ are that tree's leaf in the middle
+tree, and its other 22 bits the middle tree's leaf in the top tree: the digest lands if that leaf is below $2^b$.
 
-\section{Conventions}
+\step{5. Secrets}{\isfips, but 7 secrets per call}
+\[ \mathrm{SHAKE256}(P \cat A \cat S) \quad \text{gives 7 secrets of $n$ bytes.} \]
+With $A = A(l, t, 5, \kappa, c)$ they are the starts of chains $c, \dots, c + 6$ of a WOTS+C key; with
+$A = A(0, t, 6, \kappa, 0, i)$, the secrets of FORS leaves $i, \dots, i + 6$.
 
-\paragraph{Address types.} 0 to 6 are FIPS~205's: 0 chain step ($w_2$ = chain, $w_3$ = step); 1 one-time public key;
-2 tree node ($w_2$ = height, $w_3$ = index); 3 FORS leaf or node ($w_2$ = height, $w_3$ = index $c \cdot 2^{a-z} + j$ in
-tree $c$); 4 FORS key; 5, 6 secrets of a one-time key or of a FORS tree. Ours: 7 the WOTS+C encoding, 11 a surrogate
-($w_2$ = level), 12 the key derivation. FORS uses layer 0 and the tree and leaf of the bottom index. A derivation call
-carries the address of the first of its 7 secrets: call $g$ gives chains (or leaves of one FORS tree)
-$7g, \dots, 7g+6$, the last call fewer; secret $j$ is bytes $18 (j \bmod 7)$ to $18 (j \bmod 7) + 17$ of the output.
+\step{6. FORS}{\isfips}
+Under leaf $\kappa$ of the bottom tree $t$. Leaf $j$ of FORS tree $c$ has index $i = 512\,c + j$, and a node at height
+$z$ index $i = 2^{9-z} c + j$.
+\begin{align*}
+\text{leaf} &= \mathrm{Th}(A(0, t, 3, \kappa, 0, i), \mathit{secret}) &
+\text{node} &= \mathrm{Th}(A(0, t, 3, \kappa, z, i), \mathit{left} \cat \mathit{right}) &
+\text{key} &= \mathrm{Th}(A(0, t, 4, \kappa), \text{18 roots})
+\end{align*}
 
-\paragraph{Digest \fips.} The first 26 bytes of $\mathrm{H}_{msg}$ (one call, untruncated): the 18 FORS indices
-are bytes 0--20 read as a bit string, 9 bits each, most significant first (the last 6 bits unused), the tree index is
-bytes 21--24 big-endian mod $2^{28}$ and the leaf index byte 25 mod $2^6$. The index is
-$\mathit{tree} \cdot 2^6 + \mathit{leaf}$: its low 6 bits are the leaf in the bottom tree, the next 6 the middle one,
-the top 22 the top one (FIPS~205 has layers of equal heights).
+\step{7. WOTS+C}{chains and public key: \isfips; digits: \nofips}
+Key $\kappa$ of tree $t$ at layer $l$ signs $M$: the FORS key at layer 0, the root of the tree below otherwise.
+\begin{align*}
+\text{step $j$ of chain $c$} &= \mathrm{Th}(A(l, t, 0, \kappa, c, j), x) \\
+\text{public key} &= \mathrm{Th}(A(l, t, 1, \kappa), \text{36 chain ends}) \\
+\text{digits} &= \text{the first 36 half-bytes of } \mathrm{Keccak256}(P \cat A(l, t, 7, \kappa) \cat M \cat \mathrm{BE32}(\mathit{counter}))
+\end{align*}
+The signer takes the smallest counter whose digits sum to $T$, in place of FIPS~205's checksum
+chains~\cite{sphincsplusc}. Chain $c$ is revealed after $x_c$ steps, and the verifier does steps $x_c, \dots, 14$.
 
-\paragraph{Randomizer.} $R_0$ and $R$ are integers in little-endian bytes. A signer that keeps the whole top tree has
-$R = R_0$.
+\step{8. Trees}{nodes: \isfips; surrogates: \nofips}
+\[ \text{node $i$ at height $z$} = \mathrm{Th}(A(l, t, 2, 0, z, i), \mathit{left} \cat \mathit{right}) , \qquad
+\text{surrogate at height $z$} = \mathrm{Th}(A(0, 0, 11, 0, z), S) . \]
+Only the first $2^b$ leaves of the top tree are built~\cite{pruning}; above them, the sibling at height $z$
+($b \le z < 22$) is the surrogate.
 
-\paragraph{WOTS+C \nofips.} FIPS~205 has WOTS+ with a checksum. A key signs $M$ (the FORS key at the bottom layer, the
-root of the tree below otherwise) with the least counter $c \ge 0$ such that the 36 digits of
-$\mathrm{Th}(P, \mathrm{ADRS}_{\text{type 7}}, M \cat \mathrm{BE32}(c))$ (4 bits each, the high half of each byte first)
-sum to $T$~\cite{sphincsplusc}; chain $i$ is revealed after $x_i$ steps from its secret, and the verifier walks the
-remaining $15 - x_i$ (steps $x_i, \dots, 14$).
-
-\paragraph{Kept subtree \nofips.} A signer keeps the first $2^b$ top leaves, $0, \dots, 2^b - 1$; above them, the
-sibling at level $z$ ($b \le z < 22$) is the surrogate $\mathrm{Th}(P, \mathrm{ADRS}_{\text{type 11}, z}, S)$. An index
-lands iff its top 22 bits are below $2^b$.
-
-\section{Keys and signature}
-
-\begin{table}[H]
-\centering
-\begin{tabular}{@{}lp{13.2cm}@{}}
-\toprule
-public key & $P \cat \mathit{root}$: 36 bytes \\
-signature & $R$ ($n$) $\cat$ FORS ($k$ times: secret $\cat$ $a$ siblings from the leaf up) $\cat$ the 3 layers from the bottom up, each counter (4) $\cat$ WOTS+C ($vn$) $\cat$ path (6, 6, then 22 siblings from the leaf up) \\
- & $= 18 + 3{,}240 + 3 \times 652 + 612 = 5{,}826$ bytes \\
-verification & 839 Keccak-f permutations (822 hash calls) \\
-EVM & \texttt{verify(bytes32 P, bytes32 root, bytes32 m0, bytes32 m1, bytes sig)}. $m = m_0 \cat$ the first 4 bytes of $m_1$. Execution at most 89.4K gas (the largest of 1{,}000 signatures, a warm call; the 6{,}052 calldata bytes not included). \\
-\bottomrule
-\end{tabular}
-\caption{Keys, signature and verification.}
-\end{table}
+\paragraph{Domain separation.} Keccak-256 and SHAKE256 are different functions. Calls of one function differ by their
+address type; $R_0$ and the digest have no address, and lengths (99 and 103 bytes) no other call has.
 
 \begin{thebibliography}{9}
 
