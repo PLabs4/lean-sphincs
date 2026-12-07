@@ -42,7 +42,7 @@ $\mathrm{Th}(P, \mathrm{ADRS}, x)$ & $= \lfloor \mathrm{Keccak256}(P \cat \mathr
 $\mathrm{H}_{msg}(R, P, \mathit{root}, m)$ & $= \mathrm{Keccak256}(R \cat P \cat \mathit{root} \cat M')$
   & (\emph{FIPS~205's, with Keccak-256}) \\
 $\mathrm{PRF}_{msg}(m)$ & $= \mathrm{Keccak256}(\mathit{SK.prf} \cat P \cat M')$
-  & (\emph{FIPS~205's, deterministic, with Keccak-256; 32-byte key and output, not $n$}) \\
+  & (\emph{FIPS~205's, deterministic, with Keccak-256 and a 32-byte $\mathit{SK.prf}$, not $n$; $R$ is $n$ bytes, as in FIPS~205, but is walked from this output: Randomizer, below}) \\
 $M'$ & $= \mathtt{0x00} \cat \mathtt{0x0B} \cat \texttt{"leanSPHINCS"} \cat m$
   & (\emph{FIPS~205's framing, with the context string} \texttt{"leanSPHINCS"}) \\
 secrets & $= \mathrm{SHAKE256}(P \cat \mathrm{ADRS} \cat S)$
