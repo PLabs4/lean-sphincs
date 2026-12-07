@@ -199,7 +199,7 @@ def keygen(S, b):
     """The key of the seed S whose signer keeps the first 2^b leaves of the top tree; the nodes of the rest
     of the top tree are replaced by surrogates, so b changes the public key."""
     assert b in (STANDARD, BOTS)
-    o = shake256(TAG.ljust(N, b"\0") + adrs(0, 0, KEYS) + S, N + 32)
+    o = shake256(TAG + bytes(6) + bytes([b]) + adrs(0, 0, KEYS) + S, N + 32)    # the profile b in P's place: a key per profile
     P, prf = o[:N], o[N:]
     node = tree_node(P, 2, 0)
     kept = merkle([wots_pk(P, S, 2, 0, j) for j in range(2**b)], node)

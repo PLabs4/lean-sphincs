@@ -22,9 +22,9 @@
  "gas": {
   "calldata": 6052,
   "floor": 402328,
-  "execution": 89272,
+  "execution": 89254,
   "sample": 1000,
-  "above": 184340,
+  "above": 184322,
   "base": 15000,
   "floor_byte": 64,
   "byte": 16,
@@ -81,7 +81,7 @@
    "keygen": 2319450112,
    "sign": 96729,
    "grind": 1,
-   "lifetime": 1481000000
+   "lifetime": 1480000000
   }
  ],
  "prover_rate": 500000

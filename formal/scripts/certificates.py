@@ -11,7 +11,9 @@ the routes. The files are leanSphincs/Proof/Certificates/H34.lean (H34/) and lea
 lifetime is a theorem for every `Params` with the key's fields (`Statements/Security.lean` applies them to `Params.hyper18`). The
 threshold of an entry of the large route is on a finer grid near its top (FINE, FINE_FROM).
 
-Usage (from formal/; needs numpy and scipy, for the float searches that choose the parameters):
+Usage (from formal/; needs Python 3.12 or later and numpy, for the float searches that choose the parameters
+(and scipy for `attack`);
+the searches use only the deterministic floats below, so the files are the same on every platform):
     python3 scripts/certificates.py regen [ROOT] [--jobs N]   # every generated file of the key (under ROOT)
     python3 scripts/certificates.py check B N LX              # check one kept subtree at D - 1 bits (exit 1 if
                                                     # it fails)
@@ -50,6 +52,147 @@ import math, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+
+# ---------------- deterministic floats ----------------
+#
+# Floats only choose parameters, but a choice decides what is generated: exp, log, pow and lgamma of the C library
+# and of numpy differ by a unit in the last place between platforms, and the generated files with them. The
+# functions below use only +, -, *, / (IEEE 754: the same result everywhere), floor, frexp and ldexp, the same
+# sequence on a float and on a numpy array, so the files are the same on every platform.
+
+LN2 = 0.6931471805599453
+LN2_HI, LN2_LO = 0.6931471803691238, 1.9082149292705877e-10      # LN2_HI has 32 trailing zero bits: k LN2_HI is exact
+INV_LN2 = 1.4426950408889634
+SQRT_HALF = 0.7071067811865476
+HALF_LOG_2PI = 0.9189385332046727
+
+def fexp(x):
+    """exp(x)"""
+    if x > 709.0: return math.inf
+    if x < -745.0: return 0.0
+    k = math.floor(x * INV_LN2 + 0.5)
+    r = (x - k * LN2_HI) - k * LN2_LO
+    p = 1.0
+    for i in range(14, 0, -1): p = 1.0 + r * p / i
+    return math.ldexp(p, k)
+
+def fexp_np(x):
+    """fexp on an array (entries in [-745, 709]), bit for bit"""
+    import numpy as np
+    k = np.floor(x * INV_LN2 + 0.5)
+    r = (x - k * LN2_HI) - k * LN2_LO
+    p = np.ones_like(r)
+    for i in range(14, 0, -1): p = 1.0 + r * p / i
+    return np.ldexp(p, k.astype(np.int64))
+
+def flog(x):
+    """log(x), x > 0"""
+    m, e = math.frexp(x)
+    if m < SQRT_HALF: m, e = 2.0 * m, e - 1
+    s = (m - 1.0) / (m + 1.0)
+    z = s * s
+    p = 0.0
+    for i in range(27, 0, -2): p = p * z + 1.0 / i
+    return e * LN2_HI + (2.0 * s * p + e * LN2_LO)
+
+def flog_np(x):
+    """flog on an array, bit for bit"""
+    import numpy as np
+    m, e = np.frexp(x)
+    low = m < SQRT_HALF
+    m, e = np.where(low, 2.0 * m, m), np.where(low, e - 1, e)
+    s = (m - 1.0) / (m + 1.0)
+    z = s * s
+    p = np.zeros_like(s)
+    for i in range(27, 0, -2): p = p * z + 1.0 / i
+    return e * LN2_HI + (2.0 * s * p + e * LN2_LO)
+
+def flog1p(x):
+    u = 1.0 + x
+    return x if u == 1.0 else flog(u) * x / (u - 1.0)
+
+def flog2(x): return flog(x) / LN2
+
+def flgamma(x):
+    """log Gamma(x), x >= 1 (Stirling's series from 16 on)"""
+    x, a = float(x), 0.0
+    while x < 16.0:
+        a += flog(x)
+        x += 1.0
+    r = 1.0 / (x * x)
+    return (x - 0.5) * flog(x) - x + HALF_LOG_2PI + (1.0 / 12 - r * (1.0 / 360 - r * (1.0 / 1260 - r / 1680))) / x - a
+
+def fpow2(x):
+    """2^x"""
+    k = math.floor(x)
+    return math.ldexp(fexp((x - k) * LN2), k)
+
+def fpowi(x, k):
+    """x^k for an integer k >= 1, by multiplications in a fixed order"""
+    r = x
+    for _ in range(k - 1): r = r * x
+    return r
+
+def two(e): return math.ldexp(1.0, e)       # 2^e, e an integer
+
+def nelder_mead(f, x0, maxiter=4000, xatol=1e-6, fatol=1e-13):
+    """Nelder and Mead's simplex search from x0 (a list), with the steps and the stopping rule of
+    scipy.optimize.minimize(method='Nelder-Mead'): returns (the least value found, its point). The simplex is
+    sorted by a stable sort (numpy's breaks ties differently from one platform to another) and its sums are
+    taken in order."""
+    n = len(x0)
+    sim = [list(x0)]
+    for k in range(n):
+        y = list(x0)
+        y[k] = 1.05 * y[k] if y[k] != 0 else 0.00025
+        sim.append(y)
+    fs = [f(x) for x in sim]
+    def order():
+        idx = sorted(range(n + 1), key=lambda i: fs[i])
+        sim[:], fs[:] = [sim[i] for i in idx], [fs[i] for i in idx]
+    def along(xbar, t):         # xbar + t (xbar - worst)
+        return [(1 + t) * xbar[j] - t * sim[-1][j] for j in range(n)]
+    order()
+    for _ in range(maxiter):
+        if (max(abs(sim[i][j] - sim[0][j]) for i in range(1, n + 1) for j in range(n)) <= xatol
+                and max(abs(fs[0] - fs[i]) for i in range(1, n + 1)) <= fatol):
+            break
+        xbar = []
+        for j in range(n):
+            a = 0.0
+            for i in range(n): a = a + sim[i][j]
+            xbar.append(a / n)
+        xr = along(xbar, 1.0)
+        fxr = f(xr)
+        shrink = False
+        if fxr < fs[0]:
+            xe = along(xbar, 2.0)
+            fxe = f(xe)
+            sim[-1], fs[-1] = (xe, fxe) if fxe < fxr else (xr, fxr)
+        elif fxr < fs[-2]:
+            sim[-1], fs[-1] = xr, fxr
+        elif fxr < fs[-1]:
+            xc = along(xbar, 0.5)
+            fxc = f(xc)
+            if fxc <= fxr: sim[-1], fs[-1] = xc, fxc
+            else: shrink = True
+        else:
+            xcc = along(xbar, -0.5)
+            fxcc = f(xcc)
+            if fxcc < fs[-1]: sim[-1], fs[-1] = xcc, fxcc
+            else: shrink = True
+        if shrink:
+            for i in range(1, n + 1):
+                sim[i] = [sim[0][j] + 0.5 * (sim[i][j] - sim[0][j]) for j in range(n)]
+                fs[i] = f(sim[i])
+        order()
+    return fs[0], sim[0]
+
+def ilog2(x): return math.frexp(x)[1] - 1   # floor(log2(x)), exact
+
+def clog2(x):                               # ceil(log2(x)), exact
+    m, e = math.frexp(x)
+    return e - 1 if m == 0.5 else e
 
 # ---------------- exact helpers (Base/SplitCert.lean) ----------------
 
@@ -307,16 +450,17 @@ class FModel:
     def __init__(self, t):
         self.mu = float(t.mu)
         n1 = t.n1
-        self.ps = [math.exp(-self.mu + n * math.log(self.mu) - math.lgamma(n + 1)) if n > 0 else math.exp(-self.mu)
+        self.ps = [fexp(-self.mu + n * flog(self.mu) - flgamma(n + 1)) if n > 0 else fexp(-self.mu)
                    for n in range(n1 + 1)]
-        self.m1 = [2.0 ** (D - 1 - TOTAL) * float(P1[n]) ** FK for n in range(n1 + 1)]
-        self.m2 = [2.0 ** (2 * (D - 1 - TOTAL)) * float(P2[n]) ** FK for n in range(n1 + 1)]
+        self.m1 = [two(D - 1 - TOTAL) * fpowi(float(P1[n]), FK) for n in range(n1 + 1)]
+        self.m2 = [two(2 * (D - 1 - TOTAL)) * fpowi(float(P2[n]), FK) for n in range(n1 + 1)]
     def H(self, L, c1, th, c):
-        A = (math.exp(th * c1) - 1 - th * c1) / c1 ** 2
+        A = (fexp(th * c1) - 1 - th * c1) / (c1 * c1)
         eh = sum(p * min(a, b2 / (4 * c1)) for p, a, b2 in zip(self.ps, self.m1, self.m2))
-        ee = sum(p * min(math.exp(th * c1), 1 + th * a + A * b2) for p, a, b2 in zip(self.ps, self.m1, self.m2))
-        v = L * math.log(ee) - th * c - 1 - math.log(th)
-        return L * eh + math.exp(min(v, 700))
+        E = fexp(th * c1)
+        ee = sum(p * min(E, 1 + th * a + A * b2) for p, a, b2 in zip(self.ps, self.m1, self.m2))
+        v = L * flog(ee) - th * c - 1 - flog(th)
+        return L * eh + fexp(min(v, 700))
     def best(self, L, c):
         """the grid minimum of H; the same floats as calling H at each grid point (best_slow), the sums over n
         vectorized across theta (fsum_like reproduces the builtin sum)"""
@@ -328,20 +472,20 @@ class FModel:
             c1 = f * c
             ths = []
             for e in range(-32, 400, 2):
-                th = 2.0 ** (e / 16)
+                th = fpow2(e / 16)
                 if th * c1 > 600: break
                 ths.append(th)
             if not ths: continue
             eh = sum(p * min(a, b2 / (4 * c1)) for p, a, b2 in zip(self.ps, self.m1, self.m2))
-            E = [math.exp(th * c1) for th in ths]
-            A = np.array([(E[i] - 1 - th * c1) / c1 ** 2 for i, th in enumerate(ths)])
+            E = [fexp(th * c1) for th in ths]
+            A = np.array([(E[i] - 1 - th * c1) / (c1 * c1) for i, th in enumerate(ths)])
             E, TH = np.array(E), np.array(ths)
             ps, m1, m2 = self._arr
             ee = fsum_like(ps[n] * np.where(1 + TH * m1[n] + A * m2[n] < E, 1 + TH * m1[n] + A * m2[n], E)
                            for n in range(len(ps)))
             for th, eev in zip(ths, ee.tolist()):
-                v = L * math.log(eev) - th * c - 1 - math.log(th)
-                v = L * eh + math.exp(min(v, 700))
+                v = L * flog(eev) - th * c - 1 - flog(th)
+                v = L * eh + fexp(min(v, 700))
                 if v < best[0]: best = (v, c1, th)
         return best
     def best_slow(self, L, c):
@@ -349,19 +493,19 @@ class FModel:
         for f in [0.3 + 0.05 * i for i in range(15)]:
             c1 = f * c
             for e in range(-32, 400, 2):
-                th = 2.0 ** (e / 16)
+                th = fpow2(e / 16)
                 if th * c1 > 600: break
                 v = self.H(L, c1, th, c)
                 if v < best[0]: best = (v, c1, th)
         return best
 
 def dyadic_down(x, bits):
-    e = math.floor(math.log2(x)) - bits
-    return Fr(math.floor(x / 2.0 ** e)) * Fr(2) ** e
+    e = ilog2(x) - bits
+    return Fr(math.floor(math.ldexp(x, -e))) * Fr(2) ** e
 
 def dyadic(x, bits=24):
-    e = math.floor(math.log2(x)) - bits
-    return Fr(round(x / 2.0 ** e)) * Fr(2) ** e
+    e = ilog2(x) - bits
+    return Fr(round(math.ldexp(x, -e))) * Fr(2) ** e
 
 def make_optF(b, t, fm, cthr):
     """an option of one Chernoff factor at the exact threshold cthr (absolute units)"""
@@ -370,7 +514,7 @@ def make_optF(b, t, fm, cthr):
     c1 = dyadic(c1s, 24) * Fr(1, 2 ** (D - 1))
     th = dyadic(ths, 24) * 2 ** (D - 1)
     u = float(th * c1)
-    s = max(0, math.ceil(math.log2(u + 1e-300)) + 12)
+    s = max(0, clog2(u + 1e-300) + 12)
     o = fill_opt(b, t, c1, th, s, cthr)
     o.seed = (c1s, ths)
     return o, H
@@ -594,15 +738,15 @@ class JModel:
         H, k, a = TOTAL, FK, FA
         self.t, self.nb, self.nx = t, nb, [n for n in nx if n <= t.n1]
         mu = float(t.mu)
-        ps = [math.exp(-mu + n * math.log(mu) - math.lgamma(n + 1)) for n in range(t.n1 + 1)]
+        ps = [fexp(-mu + n * flog(mu) - flgamma(n + 1)) for n in range(t.n1 + 1)]
         # the float model stops where the Poisson weights vanish (the tables are convexified from the left)
         n1 = max([n for n in range(t.n1 + 1) if ps[n] > 1e-60 * max(ps)] + [min(t.n1, nb + NX_LEN + 1)])
         self.ps = np.array(ps[:n1 + 1])
-        sc = 2.0 ** (D - 1)
-        self.m1 = np.array([sc * 2.0 ** -H * float(P1[n]) ** k for n in range(n1 + 1)])
-        self.m2 = np.array([(sc * 2.0 ** -H) ** 2 * float(P2[n]) ** k for n in range(n1 + 1)])
+        sc = two(D - 1)
+        self.m1 = np.array([sc * two(-H) * fpowi(float(P1[n]), k) for n in range(n1 + 1)])
+        self.m2 = np.array([two(2 * (D - 1 - H)) * fpowi(float(P2[n]), k) for n in range(n1 + 1)])
         self.U = np.array([sc * float(Uq(n)) for n in range(n1 + 1)])
-        scY = sc * 2.0 ** -(H + a * k)
+        scY = sc * two(-(H + a * k))
         self.laws = {}
         for n in self.nx:
             law = class_law_f(k, a, n, TCL)
@@ -622,42 +766,42 @@ class JModel:
         for j, th in enumerate(ths):
             cap = c1 if j == m else c2
             if th * c1 > 600: return 1e300
-            eA, eH = math.exp(th * c1), math.exp(th * cap)
+            eA, eH = fexp(th * c1), fexp(th * cap)
             capn = np.minimum(self.U, cap); capn = np.where(capn > 0, capn, cap)
-            A2 = (np.exp(th * capn) - 1 - th * capn) / capn ** 2
+            A2 = (fexp_np(th * capn) - 1 - th * capn) / (capn * capn)
             h = np.minimum(eH - 1, th * self.m1 + A2 * self.m2)
             if j < m: h = np.where(self.ns > nb, eH - 1, h)
             av = np.where(self.ns > nb, eA, 0.0)
             for n, (y, p) in self.laws.items():
-                if not (j < m and n > nb): h[n] = np.sum(p * np.exp(th * np.minimum(y, cap))) - 1
-                if n > nb: av[n] = np.sum(p * np.exp(th * np.minimum(y, c1)))
+                if not (j < m and n > nb): h[n] = np.sum(p * fexp_np(th * np.minimum(y, cap))) - 1
+                if n > nb: av[n] = np.sum(p * fexp_np(th * np.minimum(y, c1)))
             Eh = self.pmean(h)
             Ea = self.pmean(av) if j > 0 else 1.0
             if Ea <= 0: return 1e300
-            lt = math.lgamma(L + 1) - math.lgamma(j + 1) - math.lgamma(L - j + 1) + j * math.log(Ea) + \
-                L * math.log1p(Eh) - th * c - 1 - math.log(th)
-            tot += math.exp(min(lt, 700))
+            lt = flgamma(L + 1) - flgamma(j + 1) - flgamma(L - j + 1) + j * flog(Ea) + \
+                L * flog1p(Eh) - th * c - 1 - flog(th)
+            tot += fexp(min(lt, 700))
         return tot
     def best(self, L, c, seeds=()):
         """Nelder-Mead over (log c1, log th_0, ..., log th_m) from a few starts: three relative to the threshold c
         and the seeds (c1, th), absolute (one Chernoff factor: every th_j = th)"""
-        from scipy.optimize import minimize
         np = self.np
-        c2 = self.U[self.nb]
+        c2 = float(self.U[self.nb])
         def f(z):
-            c1 = math.exp(z[0]); ths = list(np.exp(z[1:]))
+            c1 = fexp(z[0]); ths = [fexp(x) for x in z[1:]]
             if c1 <= c2 * (1 + 1e-6): return 1e300
-            return self.B(L, c, c1, ths)
+            return float(self.B(L, c, c1, ths))
         best = None
-        starts = [np.log(np.array(s0[:M_TERMS + 2]) * np.array([c / 2] + [2 / c] * (M_TERMS + 1)))
+        starts = [flog_np(np.array(s0[:M_TERMS + 2]) * np.array([c / 2] + [2 / c] * (M_TERMS + 1)))
                   for s0 in ([1.77, 8.0, 2.6, 0.5], [1.6, 8.0, 3.0, 0.6], [1.9, 8.0, 2.3, 0.45])]
-        starts += [np.log(np.array([c1] + [th] * (M_TERMS + 1))) for c1, th in seeds]
+        starts += [flog_np(np.array([c1] + [th] * (M_TERMS + 1))) for c1, th in seeds]
         for x0 in starts:
-            x0[0] = max(x0[0], math.log(c2 * 1.01 + 1e-300))
-            r = minimize(f, x0, method='Nelder-Mead', options=dict(maxiter=4000, xatol=1e-6, fatol=1e-13))
-            if best is None or r.fun < best.fun: best = r
-        z = best.x
-        return best.fun, math.exp(z[0]), list(np.exp(z[1:]))
+            x0 = x0.tolist()
+            x0[0] = max(x0[0], flog(c2 * 1.01 + 1e-300))
+            r = nelder_mead(f, x0)
+            if best is None or r[0] < best[0]: best = r
+        val, z = best
+        return val, fexp(z[0]), [fexp(x) for x in z[1:]]
 
 def nb_of(c):
     """the largest count of views n with U(n) <= c (absolute units)"""
@@ -683,9 +827,9 @@ def make_optJ(b, t, cthr, seeds=()):
         val, c1s, ths = jm.best(L, c, seeds)
         if not val < 1e299: continue
         c1 = dyadic(c1s, 24) * Fr(1, 2 ** (D - 1))
-        while Uq(nb) > c1: c1 += Fr(1, 2 ** (D - 1)) * Fr(2) ** (math.floor(math.log2(c1s)) - 24)
+        while Uq(nb) > c1: c1 += Fr(1, 2 ** (D - 1)) * Fr(2) ** (ilog2(c1s) - 24)
         thq = [dyadic(x, 24) * 2 ** (D - 1) for x in ths]
-        s = max(0, math.ceil(math.log2(float(max(thq) * c1) + 1e-300)) + 12)
+        s = max(0, clog2(float(max(thq) * c1) + 1e-300) + 12)
         o = fill_optJ(b, t, c1, thq, s, cthr, nb, jm.nx)
         if okJ(b, t, o) and (best is None or o.B < best.B): best = o
     return best
@@ -794,14 +938,14 @@ class Builder:
         self.opts = {}
     def opt_for(self, key):
         if key not in self.opts:
-            xg = 2.0 ** (key / FINE)
+            xg = fpow2(key / FINE)
             # the threshold betaWQ(qb) >= 2^-(D - 1) (1 - qb/2^D) > 2^-(D - 1) (1 - xg) for every qb <= xg 2^D
             cthr = dyadic_down((1 - xg) * (1 - 1e-9), 40) * Fr(1, 2 ** (D - 1))
             o, _ = make_opt(self.b, self.t, self.fm, cthr)
             self.opts[key] = o
         return self.opts[key]
     def key_of(self, qb):
-        l = math.log2(qb / 2.0 ** D)
+        l = flog2(qb / two(D))
         if l > FINE_FROM: return math.ceil(l * FINE)
         return math.ceil(l * GRID) * (FINE // GRID)
     def ok(self, qa, qb):
@@ -819,7 +963,7 @@ class Builder:
             if k is not None:
                 out.append((qa, TOP, k))
                 return out
-            def qb_of(i): return min(TOP, int(qa * 2.0 ** (i / 256.0)))
+            def qb_of(i): return min(TOP, int(qa * fpow2(i / 256.0)))
             lo, i = 0, 1
             while qb_of(i) < TOP and self.ok(qa, qb_of(i)) is not None:
                 lo = i
@@ -862,7 +1006,7 @@ def segments(b, qh):
 def small_route(b, N, lx, verbose=True):
     """the small route at qh = floor(2^(D + lx)): its table, rate, option and near certificate, None if
     checkSmallF fails"""
-    qh = int(2 ** (D + lx))
+    qh = int(fpow2(D + lx))
     t = make_poisT(b, N, qh)
     assert checkPT(t) and checkRate(b, N, qh, t)
     fm = FModel(t)
@@ -944,7 +1088,7 @@ def make_segs(b, N, qh, floor):
     V = VC * (VC - 1)
     nu = Fr(1, 2 ** D)
     Nr = Fr(N, 2 ** b * 2 ** FA)
-    tops = sorted(set([max(1, int(qh * 2.0 ** (-SEG_SPAN * (SEG_K - 1 - i) / (SEG_K - 1)))) for i in range(SEG_K)] +
+    tops = sorted(set([max(1, int(qh * fpow2(-SEG_SPAN * (SEG_K - 1 - i) / (SEG_K - 1)))) for i in range(SEG_K)] +
                       [qh]))
     tops = [x for x in tops if x <= qh]
     segs, W, lo, prev = [], Fr(0), 0, floor
@@ -963,7 +1107,7 @@ def make_segs(b, N, qh, floor):
 def small_route_L(b, N, lx, verbose=True):
     """the small route at graded rates at qh = floor(2^(D + lx)): the best first rate of SEG_FLOORS, None if
     checkSmallL fails at all of them"""
-    qh = int(2 ** (D + lx))
+    qh = int(fpow2(D + lx))
     t = make_poisT(b, N, qh)
     assert checkPT(t) and checkRate(b, N, qh, t)
     fm = FModel(t)
@@ -1361,7 +1505,7 @@ def write_layout(path, text, single=False):
 PINNED = {
     'v144m': dict(
         limits={
-            34: (1481000000, -7.609375),
+            34: (1480000000, -7.609375),
             21: (715800, -5.5458984375),
         },
         attack={34: 1604659488, 21: 1030089}),
@@ -1509,7 +1653,7 @@ class Engine:
         if self.jobs > 1: self.ex.shutdown()
 
 def config_tasks(b, N, lx):
-    qh = int(2 ** (D + lx))
+    qh = int(fpow2(D + lx))
     return ('small', b, N, lx), [('seg', b, N, qtop, hv, qs) for qtop, hv, qs in cover_segs(b, qh, qh + 1)]
 
 def regen(root, jobs):
@@ -1559,7 +1703,7 @@ def limit_search(b, att, log=None):
         try: return (small_route_L(b, N, lx, verbose=False) if GRADED else small_route(b, N, lx, verbose=False)) is not None
         except Exception: return False
     def large(N, lx):
-        qh = int(2 ** (D + lx))
+        qh = int(fpow2(D + lx))
         try: r = large_covers(b, N, qh, qh + 1, verbose=False)
         except Exception: return False
         return r is not None and r[2]
@@ -1613,7 +1757,7 @@ def _scan_task(t):
     b, N, lx = t
     try:
         if (small_route_L(b, N, lx, verbose=False) if GRADED else small_route(b, N, lx, verbose=False)) is None: return b, N, lx, 'small'
-        qh = int(2 ** (D + lx))
+        qh = int(fpow2(D + lx))
         r = large_covers(b, N, qh, qh + 1, verbose=False)
         return b, N, lx, 'OK' if (r is not None and r[2]) else 'large'
     except Exception:

@@ -111,7 +111,9 @@ def derivedOutput (outputs : SecretOutputs) : Derivation → HashOutput :=
 
 /-! ### Programming the cache -/
 
-/-- `T || ADRS || S`, the key derivation of the seed (SHAKE256): its answer gives `P` and `SK.prf`. -/
+/-- `T || ADRS || S`, the key derivation of the seed (SHAKE256): its answer gives `P` and `SK.prf`.
+`T = keyTag` is fixed by the parameters (the tag and the kept height of the top layer): the input is
+one table key per seed. -/
 def keysInput (seed : MasterSeed) : HashInput := keygenHashInput keyTag .keys seed
 
 /-- The input of a Keccak-256 derivation at the public parameter of the material. -/

@@ -178,8 +178,9 @@ class Scheme:
 
     # Gen, Sign, Ver
     def keygen(self, seed):
-        # P and SK.prf: SHAKE256(T || ADRS(type 12) || S), T the tag padded to n bytes in P's slot, 50 bytes read
-        keys = prf(b"leanSPHINCS".ljust(self.n, b"\0"), adrs(0, 0, KEYGEN), seed, self.n + 32)
+        # P and SK.prf: SHAKE256(T || ADRS(type 12) || S), 50 bytes read; T, in P's slot, is the tag, zero bytes and
+        # in its last byte the kept height b (9 or 22): a seed has one key per profile, with nothing in common
+        keys = prf(b"leanSPHINCS".ljust(self.n - 1, b"\0") + bytes([self.kept]), adrs(0, 0, KEYGEN), seed, self.n + 32)
         self.seed, self.P, self.prf = seed, keys[:self.n], keys[self.n:]
         t, b, top = self.top, self.kept, self.d - 1
         # the kept subtree: the first 2^b leaves of the top layer, 0 ... 2^b - 1

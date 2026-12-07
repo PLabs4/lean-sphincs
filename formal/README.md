@@ -22,10 +22,11 @@ To review the result, read `Model/`, `Scheme/` and `Statements/`.
 
 ```sh
 cd formal
-lake exe cache get              # Mathlib\x27s prebuilt files
+lake exe cache get              # Mathlib's prebuilt files
 lake build                      # every proof, every certificate, and the Keccak-256 / SHAKE256 known answers
 lake build leanSphincs.AxiomsCheck   # the theorems use only propext, Classical.choice and Quot.sound
 ```
 
 `scripts/certificates.py regen` regenerates the certificates (`Proof/Certificates/H34`,
-`Proof/LifetimesH34.lean`) byte for byte.
+`Proof/LifetimesH34.lean`) byte for byte. It needs Python 3.12 or later and numpy, and regenerates
+the same files on every platform.

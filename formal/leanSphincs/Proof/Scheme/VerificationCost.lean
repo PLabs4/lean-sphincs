@@ -19,8 +19,9 @@ With hash values of `n = hashBytes = 18` bytes, a tweakable input is `P || ADRS 
 `n`-byte `P` and the 32-byte address first), `n + 32 + payload` bytes: `2 n + 32 = 68` for a chain
 step and a FORS leaf, `2 n + 36 = 72` for an encoding, `3 n + 32 = 86` for a node, `n + 32 + n k` for
 the FORS key and `n + 32 + n v = 698` for a one-time leaf. The digest has no address
-(`R || P || root || M'`, `3 n + 49 = 103` bytes): one call, one permutation. The other address-less inputs, the key derivations `tag || S || 0/1` (44 bytes)
-and the randomizer `SK.prf || P || M'` (`n + 81` bytes), are the signer's and key generation's: the
+(`R || P || root || M'`, `3 n + 49 = 103` bytes): one call, one permutation. The key derivation (SHAKE256 over `T || ADRS || S`, `n + 64` bytes, `T` the
+tag with the kept height of the top layer as its last byte) and the other address-less input, the
+randomizer `SK.prf || P || M'` (`n + 81` bytes), are key generation's and the signer's: the
 verifier never makes them. This is the accounting of `scripts/scheme.py`. The oracle's answers remain
 arbitrary; only the byte lengths are counted.
 -/

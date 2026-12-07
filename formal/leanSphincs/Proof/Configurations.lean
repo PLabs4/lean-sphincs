@@ -25,7 +25,7 @@ open OracleComp
 
 The Keccak-f permutations (`Cost.compressions`) of key generation from a seed, on any answer
 function, in the one-oracle world of the proofs (`Scheme/Table.lean`), where a SHAKE256 call is one
-Keccak-256 query on the same input: it is counted by its input, `P || ADRS || S`, `n + 64` bytes (84
+Keccak-256 query on the same input: it is counted by its input, `P || ADRS || S`, `n + 64` bytes (82
 for the key: one permutation, and the `s n = 126` bytes read from it fit the rate of 136 bytes,
 `shakeOutputBits_le`). Key generation makes, in this order: the key derivation of `P` and `SK.prf` (a SHAKE256 call on
 `T || ADRS || S`, `n + 64` bytes); the `2^k` one-time leaves of the kept subtree of the top

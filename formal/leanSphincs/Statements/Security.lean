@@ -42,8 +42,8 @@ open OracleComp OracleSpec ENNReal Common Common.SufCma
 /-- The hardware wallet's key: `2^9` of the `2^22` leaves of the top layer, at most 715,800 signatures. -/
 abbrev hardwareWalletKey : Params := .hyper18 (H := 34) (lay := 3) (low := 6) (b := 9) (k := 18) (a := 9) (N := 715_800)
 
-/-- The bots' key: every leaf of the top layer, at most 1,481,000,000 signatures. -/
-abbrev botsKey : Params := .hyper18 (H := 34) (lay := 3) (low := 6) (b := 22) (k := 18) (a := 9) (N := 1_481_000_000)
+/-- The bots' key: every leaf of the top layer, at most 1,480,000,000 signatures. -/
+abbrev botsKey : Params := .hyper18 (H := 34) (lay := 3) (low := 6) (b := 22) (k := 18) (a := 9) (N := 1_480_000_000)
 
 /-! ## Random-oracle model -/
 

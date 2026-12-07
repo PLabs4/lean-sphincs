@@ -89,7 +89,7 @@ def reach(b):
 
 # The signature limits proved in Lean at 143 bits, by reachable height (formal/leanSphincs: the theorems hardwareWallet and
 # bots, in both models); scripts/check.py compares them with the Lean statements.
-LIMITS = {21: 715_800, 34: 1_481_000_000}
+LIMITS = {21: 715_800, 34: 1_480_000_000}
 
 
 # ---------------------------------------------------------------- hash calls
@@ -133,7 +133,7 @@ FORS_TREE_DERIVE = -(-(2**FORS_HEIGHT) // PER_DERIVATION) * DERIVE     # the lea
 WOTS_PK = call(CHAINS * N)                           # the one-time public key, from its chain ends
 RND = cost(45 + N + MESSAGE)  # PRF_msg over SK.prf || P || M' (81 + n bytes: 32 of SK.prf, n of P, 49 of M' = 0 || 11 || tag || m): the randomizer
 DIGEST = cost(3 * N + 13 + MESSAGE)  # the digest, R || P || root || M' (103 bytes)
-KEYS = DERIVE            # P and SK.prf from SK.seed: one SHAKE256(T || ADRS(type 12) || S), 50 bytes read; the kept subtree is the first 2^b top leaves
+KEYS = DERIVE            # P and SK.prf from SK.seed: one SHAKE256(tag || 0^6 || b || ADRS(type 12) || S), 50 bytes read; the kept subtree is the first 2^b top leaves
 ENCODING = call(N + 4)   # the WOTS+C encoding of what a one-time key signs, per counter
 ROOTS = call(FORS_TREES * N)  # T_k: the k FORS roots into the FORS key
 

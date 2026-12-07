@@ -60,9 +60,12 @@ types are FIPS
 bottom layer: the tree `idx >> h_bottom` and the key pair `idx mod 2^h_bottom`, the bottom WOTS+C key
 that signs the instance's key.
 
-The key derivation is SHAKE256 over `T || ADRS || S` (`deriveKeys`): `T` the tag `leanSPHINCS`
-padded with zeros to `n` bytes in the place of `P`, `ADRS` of type `KEYS = 12`; its answer gives `P`
-(its first `n` bytes) and the 32-byte secret `SK.prf` (the next 32). Two Keccak-256 inputs have no
+The key derivation is SHAKE256 over `T || ADRS || S` (`deriveKeys`): `T` (`keyTag`), in the place of
+`P`, is the tag `leanSPHINCS`, six zero bytes and, as the last of its `n` bytes, the height of the
+kept subtree of the top layer (`keptHeight topLayer`: 9 for the hardware wallet, 22 for the bots);
+`ADRS` has the type `KEYS = 12`; its answer gives `P` (its first `n` bytes) and the 32-byte secret
+`SK.prf` (the next 32). `T` binds the pruning profile: one seed gives the two profiles different
+`P`, `SK.prf` and secrets. Two Keccak-256 inputs have no
 address: the randomizer `SK.prf || P || M'` (`n + 81` bytes, 99 at 18 bytes; FIPS 205's `PRF_msg`
 with `M'` pure SLH-DSA's framing of `m` under the tag) and the digest `R || P || root || M'`
 (`3 n + 49` bytes, 103 at 18 bytes; FIPS 205's `H_msg`). Their lengths are not those of a tweakable
@@ -80,7 +83,8 @@ before it, to derive `S` from another secret, is not in this model.
 seed of the key and of the secrets of the signer, which are SHAKE256 over `P || ADRS || S` (`T` in
 the place of `P` for the key; `n + 64` bytes), read to `s n` bytes: both within the rate of 136
 bytes, one Keccak-f permutation. Within SHAKE256 the address type separates them: `WOTS_PRF = 5`
-and `FORS_PRF = 6` for the secrets, `KEYS = 12` for the key. The model has two random oracles, `HashSpec`
+and `FORS_PRF = 6` for the secrets, `KEYS = 12` for the key, whose `T` also separates the pruning
+profiles (its last byte, the kept height of the top layer). The model has two random oracles, `HashSpec`
 for Keccak-256 (32-byte answers) and `ShakeSpec` for SHAKE256 (`s n`-byte answers): the two functions
 run the same permutation on inputs padded with different domain bytes, so they are independent random
 functions when the permutation is ideal, an argument that is outside this library. A verifier never
@@ -586,15 +590,11 @@ def tweakableHashInput (parameter : PublicParameter) (domain : HashDomain)
     (message : HashInput) : HashInput :=
   bytesLE hashBytes parameter ++ tweakBytes domain ++ message
 
-/-! ### The key, the randomizer and the digest: the inputs without an address -/
+/-! ### The tag, the randomizer and the digest: the inputs without an address -/
 
 /-- The scheme's tag, the 11 ASCII bytes of `leanSPHINCS`: the context of the randomizer's framing,
-and, padded, the first bytes of the key derivation. -/
+and the first bytes of `T` in the key derivation (`keyTag`). -/
 def seedTag : HashInput := [108, 101, 97, 110, 83, 80, 72, 73, 78, 67, 83]
-
-/-- `T`, the tag padded with zero bytes to `n` bytes, in the place of `P` in the key derivation: its
-bytes, little-endian as `P`'s, are `leanSPHINCS` then seven zeros at 18 bytes. -/
-def keyTag : PublicParameter := BitVec.ofNat publicParameterBits 0x53434e494850536e61656c
 
 /-- `M' = 0x00 || len(ctx) || ctx || m`, pure SLH-DSA's framing of the message (FIPS 205 Algorithms
 22 and 24) with the tag as the context: 2 + 11 + 36 = 49 bytes. -/
@@ -1025,8 +1025,17 @@ def deriveSecrets {m : Type → Type} [HasQuery ShakeSpec m]
     (parameter : PublicParameter) (domain : KeygenDomain) (seed : MasterSeed) : m ShakeOutput :=
   HasQuery.query (spec := ShakeSpec) (m := m) (keygenHashInput parameter domain seed)
 
-/-- The key derivation: SHAKE256 over `T || ADRS || S` (`ADRS` of type `KEYS = 12`, every other field
-0), `n + 64` bytes, read as the secrets are. -/
+/-- `T`, in the place of `P` in the key derivation, binds the pruning profile of the key. Its `n = 18`
+bytes, little-endian as `P`'s, are the tag `leanSPHINCS` (bytes 0 to 10), six zero bytes (bytes 11 to
+16), then one byte, the height of the kept subtree of the top layer (byte 17: `keptHeight topLayer`,
+at most 32; 9 for the hardware wallet, 22 for the bots). Two keys that keep subtrees of different
+heights have different `T`: one seed gives them different `P`, `SK.prf` and secrets. -/
+def keyTag : PublicParameter :=
+  BitVec.ofNat publicParameterBits (0x53434e494850536e61656c + 2 ^ 136 * keptHeight topLayer)
+
+/-- The key derivation: SHAKE256 over `T || ADRS || S` (`T = keyTag`, with the kept height of the top
+layer as its last byte; `ADRS` of type `KEYS = 12`, every other field 0), `n + 64` bytes, read as the
+secrets are. -/
 def deriveKeys {m : Type → Type} [HasQuery ShakeSpec m] (seed : MasterSeed) : m ShakeOutput :=
   deriveSecrets keyTag .keys seed
 
