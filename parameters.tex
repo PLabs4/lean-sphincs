@@ -38,13 +38,13 @@ $n$ bytes of $x$ (Keccak-256 is used where FIPS~205 uses SHAKE256):
 \begin{center}
 \begin{tabular}{@{}r@{\;}l@{\quad}>{\small\raggedright\arraybackslash}p{4.7cm}@{}}
 $\mathrm{Th}(P, \mathrm{ADRS}, x)$ & $= \lfloor \mathrm{Keccak256}(P \cat \mathrm{ADRS} \cat x) \rfloor_n$
-  & FIPS~205's, with Keccak-256 \\
+  & (\emph{FIPS~205's, with Keccak-256}) \\
 $\mathrm{H}_{msg}(R, P, \mathit{root}, m)$ & $= \mathrm{Keccak256}(R \cat P \cat \mathit{root} \cat \mathtt{0x00} \cat \mathtt{0x0B} \cat
-  \texttt{"leanSPHINCS"} \cat m)$ & FIPS~205's, with Keccak-256 \\
+  \texttt{"leanSPHINCS"} \cat m)$ & (\emph{FIPS~205's, with Keccak-256}) \\
 $\mathrm{PRF}_{msg}(m)$ & $= \mathrm{Keccak256}(\mathit{SK.prf} \cat P \cat \mathtt{0x00} \cat \mathtt{0x0B} \cat
-  \texttt{"leanSPHINCS"} \cat m)$ & FIPS~205's, with Keccak-256 \\
+  \texttt{"leanSPHINCS"} \cat m)$ & (\emph{FIPS~205's, with Keccak-256}) \\
 secrets & $= \mathrm{SHAKE256}(P \cat \mathrm{ADRS} \cat S)$
-  & FIPS~205's PRF, 7 per call
+  & (\emph{FIPS~205's PRF, 7 per call})
 \end{tabular}
 \end{center}
 Th hashes chain steps, tree nodes, FORS leaves and nodes, one-time and FORS keys, encodings and surrogates. Every call
