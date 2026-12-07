@@ -40,7 +40,7 @@ $n$ bytes of $x$ (Keccak-256 is used where FIPS~205 uses SHAKE256):
 $\mathrm{Th}(P, \mathrm{ADRS}, x)$ & $= \lfloor \mathrm{Keccak256}(P \cat \mathrm{ADRS} \cat x) \rfloor_n$
   & (\emph{FIPS~205's F, H, T, with Keccak-256}) \\
 $\mathrm{H}_{msg}(R, P, \mathit{root}, m)$ & $= \mathrm{Keccak256}(R \cat P \cat \mathit{root} \cat M')$
-  & (\emph{FIPS~205's, with Keccak-256; read in another order: Digest, below}) \\
+  & (\emph{FIPS~205's, with Keccak-256; the output gives the tree index first, then the FORS indices: FIPS~205 has the FORS indices first}) \\
 $\mathrm{PRF}_{msg}(m)$ & $= \mathrm{Keccak256}(\mathit{SK.prf} \cat P \cat M')$
   & (\emph{FIPS~205's, deterministic, with Keccak-256; 32-byte key and output, not $n$}) \\
 $M'$ & $= \mathtt{0x00} \cat \mathtt{0x0B} \cat \texttt{"leanSPHINCS"} \cat m$
