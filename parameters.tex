@@ -38,7 +38,7 @@ $n$ bytes of $x$ (Keccak-256 is used where FIPS~205 uses SHAKE256):
 \begin{center}
 \begin{tabular}{@{}r@{\;}l@{\quad}>{\small\raggedright\arraybackslash}p{8.7cm}@{}}
 $\mathrm{Th}(P, \mathrm{ADRS}, x)$ & $= \lfloor \mathrm{Keccak256}(P \cat \mathrm{ADRS} \cat x) \rfloor_n$
-  & (\emph{FIPS~205's F, H, T, with Keccak-256}) \\
+  & (\emph{FIPS~205's tweakable hashes, $\mathrm{F}$, $\mathrm{H}$ and $\mathrm{T}_\ell$, with Keccak-256}) \\
 $\mathrm{H}_{msg}(R, P, \mathit{root}, m)$ & $= \mathrm{Keccak256}(R \cat P \cat \mathit{root} \cat M')$
   & (\emph{FIPS~205's, with Keccak-256}) \\
 $\mathrm{PRF}_{msg}(m)$ & $= \mathrm{Keccak256}(\mathit{SK.prf} \cat P \cat M')$
