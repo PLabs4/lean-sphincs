@@ -51,7 +51,8 @@ check("layers of heights %s (top first), FORS %dx%d" % (" + ".join(map(str, S.LA
       and "%d chains of length %d, target sum %d" % (S.CHAINS, S.CHAIN_LENGTH, S.TARGET_SUM) in sol
       and "Verifies a %d-byte signature" % S.SIZE in sol,
       "the verifier's source is of another parameter set")
-check(gas["execution_gas"] == max(gas["execution_gas_of_each_vector"]), "evm/gas.json: execution gas")
+check(gas["execution_gas"] == max(gas["execution_gas_of_each_vector"] + [gas["execution_gas_sample"]["largest"]]),
+      "evm/gas.json: execution gas")
 
 gen = read("evm", "gen.py")
 ns = {}

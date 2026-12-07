@@ -628,8 +628,8 @@ footer a + a { margin-left: 1.25rem; }
 
     // the parameter table
     set('security', need(P.bits, 'security level') + ' bits' + info('the security level', 'Hash values of ' + need(P.n, 'hash length') +
-      ' bytes (Keccak-256, truncated).\n\nThe target, in the ROM: q hash queries forge with probability at most q\u00a0/\u00a02' + sup(P.bits) +
-      ', as long as a key stays within its lifetime.', ' w'));
+      ' bytes (Keccak-256, truncated).\n\nProved in Lean, in the ROM: a forgery has probability at most q\u00a0/\u00a02' + sup(P.bits) +
+      ', as long as a key stays within its lifetime; q counts every hash call of the attack, the honest signer\u2019s and verifier\u2019s included.', ' w'));
     // h, as the sum of the layers' heights, top first; the tip says how a key may build only part of the top layer
     var lowerH = LAY.slice(1).reduce(function (p, q) { return p + q; }, 0), NUM = { 2: 'two', 3: 'three', 4: 'four' };
     var lowers = LAY.slice(1).map(function (x) { return '2' + sup(x); });
@@ -647,13 +647,14 @@ footer a + a { margin-left: 1.25rem; }
     // what the signature adds to a transaction that is over the floor anyway
     var kgas = function (x) { return Math.ceil(need(x, 'gas') / 1000) + 'K'; };
     // the execution is measured (evm/gas.json)
-    var exec = 'the measured execution of the [verifier](' + REPO + 'blob/' + BRANCH + '/evm/src/LeanSphincs.sol) (' + comma(need(G.execution, 'execution gas')) + ' gas)';
+    var exec = 'the execution of the [verifier](' + REPO + 'blob/' + BRANCH + '/evm/src/LeanSphincs.sol) (at most ' + comma(need(G.execution, 'execution gas')) +
+      ' gas, measured on ' + comma(need(G.sample, 'gas sample')) + ' signatures, called from a contract with the account warm)';
     set('gas', kgas(G.floor) + ' / ' + kgas(G.above) + info('the EVM gas', comma(G.floor) + ' gas: the least a transaction carrying this signature pays after Glamsterdam, ' +
       comma(need(G.base, 'base gas')) + ' base ([EIP-2780](https://eips.ethereum.org/EIPS/eip-2780)) + ' + need(G.floor_byte, 'floor gas per byte') +
       ' per calldata byte ([EIP-7976](https://eips.ethereum.org/EIPS/eip-7976)), ' +
       'for verify(P,\u00a0root,\u00a0m0,\u00a0m1,\u00a0sig), a ' + need(P.message, 'message size') + '-byte message: ' + comma(need(G.calldata, 'calldata')) + ' bytes.\n\n' +
-      comma(G.above) + ' gas: what the signature adds to a transaction already over that floor, its calldata at ' + need(G.byte, 'gas per byte') + '\u00a0/\u00a0' +
-      need(G.zero_byte, 'gas per zero byte') + ' gas per non-zero / zero byte plus ' + exec + '.', ' w'));
+      comma(G.above) + ' gas: the most the signature adds to a transaction already over that floor, its calldata at ' + need(G.byte, 'gas per byte') + '\u00a0/\u00a0' +
+      need(G.zero_byte, 'gas per zero byte') + ' gas per non-zero / zero byte (only the bytes that are always zero counted as zero) plus ' + exec + '.', ' w'));
     // aggregation: signatures verified per second by a prover of 500K Keccak-f permutations per second (rounded down)
     set('verify', glued(comma(need(D.verify, 'verification cost')) + ' ' + KECCAK, info('verification', comma(Math.floor(D.prover_rate / D.verify)) + ' signatures aggregated per second, at ' +
       prover + ' proved per second, neglecting glue overhead.')));

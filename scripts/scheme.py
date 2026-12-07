@@ -221,25 +221,22 @@ CALLDATA_HEAD = 4 + 32 + 32 + 32 + 32 + 32 + 32
 def evm_gas():
     """What a signature costs on the EVM. `calldata`: the bytes of the ABI-encoded call verify(P, root, m0, m1, sig),
     P, the root and the message's last 4 bytes (m1) each left-aligned in a word, 196 before the signature, which is padded to 32 bytes; `floor`: the
-    least a transaction carrying it pays (base included); `execution`: of one verification (measured: evm/gas.json,
-    the largest of its vectors); `above`: what the signature adds to a transaction over the floor (its calldata and its
-    verification, no base); The zero bytes of the calldata, their expected number: 61 in the offset and the length, the 14 after
-    P and after the root, the 28 after the message, the padding, those of each counter (the number of failed tries before a counter gives the
-    target sum, geometric of parameter ALPHA, written in 4 big-endian bytes), and 1 in 256 of the other bytes, which
-    are uniform (P, the root, the message and the rest of the signature)."""
+    least a transaction carrying it pays (base included); `execution`: of one verification, called from a contract with
+    the account warm (measured: evm/gas.json, the largest of its vectors and of `sample` more signatures); `above`:
+    the most the signature adds to a transaction over the floor (its calldata and its verification, no base). Its
+    calldata is priced at its most: only the bytes that are zero in every call count as zero, the 61 of the offset
+    and the length, the 14 after P and after the root, the 28 after the message and the padding."""
     measured = json.load(open(os.path.join(HERE, "..", "evm", "gas.json")))
     calldata = CALLDATA_HEAD + -(-SIZE // 32) * 32
     assert (measured["n"], measured["layers"], measured["fors"], measured["wots"]) == (
         N, list(LAYERS), [FORS_TREES, FORS_HEIGHT], [CHAINS, CHAIN_LENGTH, TARGET_SUM]), "evm/gas.json is of another parameter set"
     assert (measured["signature_bytes"], measured["calldata_bytes"], measured["hash_calls"]) == (SIZE, calldata, VERIFY_CALLS)
-    miss = 1 - ALPHA
-    counter_zeros = sum(1 - miss**2**e for e in (24, 16, 8)) + ALPHA / (1 - miss**256)   # bytes 0, 1, 2; byte 3
-    uniform = 2 * N + MESSAGE + SIZE - 4 * len(LAYERS)
-    zeros = round(61 + 2 * (32 - N) + (64 - MESSAGE) + (calldata - CALLDATA_HEAD - SIZE) + len(LAYERS) * counter_zeros + uniform / 256)
-    execution = measured["execution_gas"]
+    zeros = 61 + 2 * (32 - N) + (64 - MESSAGE) + (calldata - CALLDATA_HEAD - SIZE)
+    execution, sample = measured["execution_gas"], measured["execution_gas_sample"]
+    assert execution == max(measured["execution_gas_of_each_vector"] + [sample["largest"]])
     floor = GAS_BASE + GAS_FLOOR_BYTE * calldata
     above = GAS_BYTE * (calldata - zeros) + GAS_ZERO_BYTE * zeros + execution
-    return dict(calldata=calldata, floor=floor, execution=execution, above=above,
+    return dict(calldata=calldata, floor=floor, execution=execution, sample=sample["signatures"], above=above,
                 base=GAS_BASE, floor_byte=GAS_FLOOR_BYTE, byte=GAS_BYTE, zero_byte=GAS_ZERO_BYTE)
 
 

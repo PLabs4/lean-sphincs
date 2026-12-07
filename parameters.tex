@@ -117,7 +117,7 @@ public key & $P \cat \mathit{root}$: 36 bytes \\
 signature & $R$ ($n$) $\cat$ FORS ($k$ times: secret $\cat$ $a$ siblings from the leaf up) $\cat$ the 3 layers from the bottom up, each counter (4) $\cat$ WOTS+C ($vn$) $\cat$ path (6, 6, then 22 siblings from the leaf up) \\
  & $= 18 + 3{,}240 + 3 \times 652 + 612 = 5{,}826$ bytes \\
 verification & 839 Keccak-f permutations (822 hash calls) \\
-EVM & \texttt{verify(bytes32 P, bytes32 root, bytes32 m0, bytes32 m1, bytes sig)}. Execution about 89.1K gas (measured; it varies by about 1\% with the signature; the 6{,}052 calldata bytes not included). $m = m_0 \cat$ the first 4 bytes of $m_1$; the low bytes of $P$, $\mathit{root}$ and $m_1$ must be zero and the signature 5{,}826 bytes, else \texttt{false}. \\
+EVM & \texttt{verify(bytes32 P, bytes32 root, bytes32 m0, bytes32 m1, bytes sig)}. Execution at most 89.3K gas (the largest of 1{,}000 signatures, 89.1K on average; called from a contract with the account warm, a cold account adds 2{,}500; the 6{,}052 calldata bytes not included). $m = m_0 \cat$ the first 4 bytes of $m_1$; the low bytes of $P$, $\mathit{root}$ and $m_1$ must be zero and the signature 5{,}826 bytes, else \texttt{false}. \\
 \bottomrule
 \end{tabular}
 
@@ -125,7 +125,7 @@ EVM & \texttt{verify(bytes32 P, bytes32 root, bytes32 m0, bytes32 m1, bytes sig)
 
 A signer keeps the first $2^b$ leaves of the top layer and grinds the randomizer until
 the index lands in it ($2^{22-b}$ attempts expected, one permutation each); the two lower trees are rebuilt per signature.
-Expected times at 5{,}800 permutations per second (a Ledger Nano S+, measured, with a 16 KiB node cache; a Trezor Safe 3 does 14{,}400, and phones and laptops, assumed at $10^6$ and $10^7$, take well under a second) and $2^{29}$ (bots: a CPU, all cores). The lifetime, proved at 143 bits, is a number of signatures: an obligation of the signer, since the scheme is stateless. The lifetimes are proved in Lean~4,
+Expected times, rounded up, at 5{,}800 permutations per second (a Ledger Nano S+, measured, with a 16 KiB node cache; a Trezor Safe 3 does 14{,}400, and phones and laptops, assumed at $10^6$ and $10^7$, take well under a second) and $2^{29}$ (bots: a CPU, all cores). The lifetime, proved at 143 bits, is a number of signatures: an obligation of the signer, since the scheme is stateless. The lifetimes are proved in Lean~4,
 in the random-oracle model and in the random-permutation model for Keccak-f[1600] (forgery probability at most
 $Q/2^{143} + Q^2/2^{509}$, $Q$ the permutation calls).
 
@@ -133,8 +133,8 @@ $Q/2^{143} + Q^2/2^{509}$, $Q$ the permutation calls).
 \toprule
 signer & keeps & key generation & signing & lifetime (signatures) \\
 \midrule
-standard users (Ledger Nano S+) & $2^9$ & 49 s & 18.3 s & $2^{19.4}$ \\
-bots & $2^{22}$ & 4.4 s & 0.2 ms & $2^{30.4}$ \\
+standard users (Ledger Nano S+) & $2^9$ & 49 s & 19 s & $2^{19.4}$ \\
+bots & $2^{22}$ & 4.4 s & 181 $\mu$s & $2^{30.4}$ \\
 \bottomrule
 \end{tabular}
 

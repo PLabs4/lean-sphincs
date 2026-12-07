@@ -8,8 +8,8 @@ message and the counters, other lengths, signatures whose bottom one-time key si
 above the target, and signatures made for a root that differs in one bit, a bit in each of its bytes). A
 rejection is the value false, not a revert. The signatures come from the reference signer below (Python, slow),
 which keeps a subtree of 2^9 leaves of the top layer, as a hardware wallet does, and rebuilds the lower trees at every
-signature: a verifier does not depend on the subtree a key keeps. The accepted signatures are of two keys, whose
-kept subtrees lie at different places of the top layer, so that the index bits of the top layer vary. The test
+signature: a verifier does not depend on the subtree a key keeps. The accepted signatures are of two keys; each
+lands in the first 2^9 leaves of the top layer, so the high bits of their indices are zero. The test
 also checks the verifier's sum of the digits of a WOTS+C code against a plain sum, on edge patterns.
 
 The scheme: Th = Keccak-256(P || ADRS || payload) truncated to n bytes (18 here), FIPS 205's 32-byte address; the
@@ -25,7 +25,7 @@ bytes32 m1, bytes sig)`, P and the root left-aligned, whose 32 - n low bytes mus
 false otherwise, so a key has one encoding). The message is two words: m0 its bytes 0 to 31, m1 its bytes 32 to 35
 left-aligned, whose 28 low bytes must be zero likewise. The signer derives its secrets with SHAKE256, 136 // n per
 call (`prf`: seven of 18 bytes, 126 bytes read, one Keccak-f permutation): a verifier never derives one. The randomizer is that of the specification
-(formal/FORS/Scheme.lean: deriveRandomizer, walkStep): see `Scheme.sign`.
+(formal/leanSphincs/Scheme/Definitions.lean: deriveRandomizer, walkStep): see `Scheme.sign`.
 
 The generator and its reference signer are written for any hash size of 16, 20 or 24 bytes, chains of length
 4, 8, 16 or 32 and any number of layers of trees; this repository uses one parameter set (`configs`).
@@ -33,8 +33,9 @@ The generator and its reference signer are written for any hash size of 16, 20 o
     python3 evm/gen.py                 writes src/ and test/ (needs pycryptodome)
     python3 evm/gen.py --measure       runs `forge test` and writes gas.json, which scripts/scheme.py reads
 
-The gas of the verifier is that of a call to it from the test contract, the address warm: the same for every
-signature within about 0.5% (the target sum fixes the number of chain steps).
+The gas of the verifier is that of a call to it from a contract, the account warm (a cold account adds 2,500):
+nearly the same for every signature (the target sum fixes the number of chain steps), so `--measure` also runs it
+on GAS_SAMPLE signatures and keeps the largest, with the least and the mean (gas.json).
 """
 
 import json
@@ -89,6 +90,7 @@ class Scheme:
         self.d, self.c, self.v = len(layers), 1 << w, -(-8 * n // w)   # the fewest chains that encode 8n bits
         self.h, self.h0, self.top = sum(layers), layers[0], layers[-1]
         self.kept = self.top if kept is None else kept
+        assert self.kept in [d["kept"] for d in scheme.DEVICES]    # the two pruning profiles
         self.tb, self.lb = -(-(self.h - self.h0) // 8), -(-self.h0 // 8)
         self.calls = 1                          # the digest is one call: its fields fit in 32 bytes
         assert 8 * (self.tb + self.lb) + k * a <= 256
@@ -200,7 +202,7 @@ class Scheme:
         # the randomizer: one PRF_msg call, SK.prf || P || M' with M' = 0x00 || 11 || "leanSPHINCS" || m, 49 bytes
         # (FIPS 205's pure framing, the tag as context), n + 81 bytes in all; its first n bytes are the base R0, its other 32 - n bytes the step,
         # with its lowest bit set; the walk R0, R0 + step, ... (little-endian, mod 2^8n) until the index lands in
-        # the kept subtree (formal/FORS/Scheme.lean: deriveRandomizer, walkStep, signDigestLoop)
+        # the kept subtree (formal/leanSphincs/Scheme/Definitions.lean: deriveRandomizer, walkStep, signDigestLoop)
         out = H(self.prf + self.P + FRAME + m)
         n, below_top = self.n, self.below(self.d - 1)
         R0, step = int.from_bytes(out[:n], "little"), int.from_bytes(out[n:32], "little") | 1
@@ -866,8 +868,7 @@ contract {s.name}Test {{
 
 
 def build(s):
-    # Accepted signatures of two keys, whose kept subtrees lie at different places of the top layer (so the index
-    # bits of the top layer vary), two messages each; then of the first key, enough more messages that one has a
+    # Accepted signatures of two keys, two messages each; then of the first key, enough more messages that one has a
     # last digit whose bits lie past the 8n bits of a hash value (when the code is wider than a hash value, a
     # verifier that read the digits from the truncated hash would reject it), and at least three in all of it.
     wide, vectors, j, tops = s.v * s.w > 8 * s.n, [], 0, {}
@@ -905,8 +906,96 @@ def build(s):
     return s.name, s.sig_size, calls
 
 
+GAS_SAMPLE = 1000       # signatures the gas is measured on
+SAMPLE_TEST = """// SPDX-License-Identifier: MIT OR Apache-2.0
+// Written and removed by evm/gen.py --measure: the gas of the verifier on the calls of cache/gas_sample.bin.
+pragma solidity ^0.8.24;
+
+import {NAME} from "../src/NAME.sol";
+
+interface Vm {
+    function readFileBinary(string calldata path) external view returns (bytes memory);
+}
+
+contract GasSampleTest {
+    event log_named_uint(string key, uint256 val);
+
+    Vm constant vm = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
+    NAME v = new NAME();
+
+    function run(bytes memory cd) internal view returns (bool ok, uint256 used) {
+        address a = address(v);
+        uint256 g = gasleft();
+        assembly {
+            let success := staticcall(gas(), a, add(cd, 32), mload(cd), 0, 32)
+            ok := and(success, mload(0))
+        }
+        used = g - gasleft();
+    }
+
+    function test_sample() public {
+        bytes memory all = vm.readFileBinary("cache/gas_sample.bin");
+        bytes memory cd = new bytes(SIZE);
+        for (uint256 at = 0; at < all.length; at += SIZE) {
+            assembly {
+                mcopy(add(cd, 32), add(add(all, 32), at), SIZE)
+            }
+            (bool ok,) = run(cd);                      // warms the account
+            require(ok, "a valid signature is rejected");
+            uint256 used;
+            (ok, used) = run(cd);
+            require(ok);
+            emit log_named_uint("sample: execution gas (call, warm)", used);
+        }
+    }
+}
+"""
+
+
+def sample_calls(job):
+    """The calls verify(P, root, m0, m1, sig) of `count` signatures of the key of seed `seed`, ABI-encoded."""
+    seed, first, count = job
+    (s,) = configs()
+    pk, out = s.keygen(seed), b""
+    for j in range(first, first + count):
+        m = (H(b"gas" + j.to_bytes(4, "big")) + H(b"gas, end" + j.to_bytes(4, "big")))[:scheme.MESSAGE]
+        sig = s.sign(m)
+        assert s.verify(pk, m, sig)[0]
+        word = lambda x: x.ljust(32, b"\0")
+        out += (bytes.fromhex(SELECTOR) + word(pk[:s.n]) + word(pk[s.n:]) + word(m[:32]) + word(m[32:])
+                + (5 * 32).to_bytes(32, "big") + len(sig).to_bytes(32, "big") + sig.ljust(-(-len(sig) // 32) * 32, b"\0"))
+    return out
+
+
+SELECTOR = keccak.new(digest_bits=256, data=b"verify(bytes32,bytes32,bytes32,bytes32,bytes)").hexdigest()[:8]
+
+
+def measure_sample(forge, s, calldata):
+    """The gas of the verifier on GAS_SAMPLE signatures, of 8 keys: (least, mean, largest)."""
+    import multiprocessing
+    per = GAS_SAMPLE // 8
+    with multiprocessing.Pool() as pool:
+        calls = b"".join(pool.map(sample_calls, [(bytes([32 + k]) * 32, k * per, per) for k in range(8)]))
+    assert len(calls) == GAS_SAMPLE * calldata
+    os.makedirs(os.path.join(HERE, "cache"), exist_ok=True)
+    data, test = os.path.join(HERE, "cache", "gas_sample.bin"), os.path.join(HERE, "test", "GasSample.t.sol")
+    try:
+        open(data, "wb").write(calls)
+        open(test, "w").write(SAMPLE_TEST.replace("NAME", s.name).replace("SIZE", str(calldata)))
+        run = subprocess.run([forge, "test", "-vv", "--match-path", "test/GasSample.t.sol"], cwd=HERE, capture_output=True, text=True)
+    finally:
+        for path in (data, test):
+            if os.path.exists(path):
+                os.remove(path)
+    assert run.returncode == 0, run.stdout[-3000:] + run.stderr[-3000:]
+    gas = [int(x) for x in re.findall(r"sample: execution gas \(call, warm\): (\d+)", run.stdout)]
+    assert len(gas) == GAS_SAMPLE, len(gas)
+    return min(gas), round(sum(gas) / len(gas)), max(gas)
+
+
 def measure():
-    """Runs the tests of the verifier and writes gas.json: the verifier's parameters and the gas of a call to it."""
+    """Runs the tests of the verifier and writes gas.json: the verifier's parameters and the gas of a call to it,
+    the largest over the test vectors and GAS_SAMPLE more signatures."""
     forge = os.environ.get("FORGE", "forge")
     version = subprocess.run([forge, "--version"], capture_output=True, text=True, check=True).stdout.split("\n")[0].split()[-1]
     (s,) = CONFIGS
@@ -915,13 +1004,15 @@ def measure():
     solc = re.search(r'^solc *= *"(.*)"', open(os.path.join(HERE, "foundry.toml")).read(), re.M).group(1)
     log = {key: [int(x) for x in re.findall(r"\w+: %s: (\d+)" % re.escape(key), run.stdout)]
            for key in ("signature bytes", "calldata bytes", "calldata zero bytes", "execution gas (call, warm)")}
-    gas = log["execution gas (call, warm)"]             # one per accepted vector: the largest is kept
+    gas = log["execution gas (call, warm)"]             # one per accepted vector
     assert len(gas) >= 3 and set(log["signature bytes"]) == {s.sig_size} and len(set(log["calldata bytes"])) == 1, log
+    least, mean, largest = measure_sample(forge, s, log["calldata bytes"][0])
     out = dict(forge=version, solc=solc, verifier=s.name, n=s.n, layers=s.layers[::-1], fors=[s.k, s.a], wots=[s.v, s.c, s.T],
                signature_bytes=s.sig_size, calldata_bytes=log["calldata bytes"][0],
-               hash_calls=s.expected_calls, execution_gas=max(gas), execution_gas_of_each_vector=gas,
+               hash_calls=s.expected_calls, execution_gas=max(gas + [largest]), execution_gas_of_each_vector=gas,
+               execution_gas_sample=dict(signatures=GAS_SAMPLE, least=least, mean=mean, largest=largest),
                calldata_zero_bytes_of_each_vector=log["calldata zero bytes"])
-    print(f"{s.name}: {max(gas)} gas ({' '.join(map(str, gas))}), {s.sig_size} bytes, {s.expected_calls} hash calls")
+    print(f"{s.name}: at most {out['execution_gas']} gas (vectors {' '.join(map(str, gas))}; {GAS_SAMPLE} signatures: {least} to {largest}, mean {mean}), {s.sig_size} bytes, {s.expected_calls} hash calls")
     open(os.path.join(HERE, "gas.json"), "w").write(json.dumps(out, indent=1) + "\n")
 
 
