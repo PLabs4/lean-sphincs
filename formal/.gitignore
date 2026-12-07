@@ -1,0 +1,5 @@
+/.lake/
+reach.txt
+/scripts/shake/.lake/
+/needs.jsonl
+__pycache__/

@@ -1,0 +1,141 @@
+\documentclass[10pt]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{array}
+\usepackage{xcolor}
+\newcommand{\no}{\textcolor{red!70!black}{no}}
+\usepackage[compact]{titlesec}
+\titlespacing*{\section}{0pt}{1.6ex}{0.8ex}
+
+\newcommand{\cat}{\,\|\,}
+
+\begin{document}
+\noindent{\Large\bfseries leanSphincs: parameters}
+
+\section*{Parameters}
+
+\begin{tabular}{ll}
+\toprule
+hash size & $n = 18$ bytes \\
+security claim & for a key within its lifetime, forgery probability at most $q / 2^{143}$, $q$ the hash calls of the whole \\
+ & SUF-CMA game (the adversary's and the honest signer's and verifier's) \\
+message & $m$: 36 bytes (288 bits) \\
+signature & 5{,}826 bytes; public key 36 bytes \\
+lifetime & $2^{19.4}$ signatures for standard users, \\
+ & $2^{30.4}$ signatures for bots \\
+hypertree & 3 layers of heights $22, 6, 6$ (top first), $h = 34$ \\
+FORS & $k = 18$ trees of height $a = 9$ \\
+WOTS+C & $v = 36$ chains of length $w = 16$ (4-bit digits, 15 steps), target sum $T = 340$, a 4-byte counter \\
+hash & Keccak-256 (Ethereum's, padding \texttt{0x01}); secrets with SHAKE256 \\
+\bottomrule
+\end{tabular}
+
+\section*{Hash functions}
+
+With $P$ the public seed ($n$ bytes), $\mathrm{ADRS}$ the 32-byte address (below) and $\lfloor x \rfloor_n$ the first
+$n$ bytes of $x$; everything not stated is FIPS~205 (SLH-DSA):
+\begin{align*}
+\mathrm{Th}(P, \mathrm{ADRS}, x) &= \lfloor \mathrm{Keccak256}(P \cat \mathrm{ADRS} \cat x) \rfloor_n \\
+\mathrm{H}_{msg}(R, P, \mathit{root}, m) &= \mathrm{Keccak256}(R \cat P \cat \mathit{root} \cat \mathtt{0x00} \cat \mathtt{0x0B} \cat
+  \texttt{"leanSPHINCS"} \cat m) \quad \text{(103 bytes)} \\
+\mathrm{PRF}_{msg}(m) &= \mathrm{Keccak256}(\mathit{SK.prf} \cat P \cat \mathtt{0x00} \cat \mathtt{0x0B} \cat
+  \texttt{"leanSPHINCS"} \cat m) \quad \text{(99 bytes)} \\
+\text{secrets} &= \mathrm{SHAKE256}(P \cat \mathrm{ADRS} \cat S) \quad
+  \text{(82 bytes in, 126 read: 7 secrets)}
+\end{align*}
+Th hashes chain steps, tree nodes, FORS leaves and nodes, one-time and FORS keys, encodings and surrogates. Every call
+fits in one Keccak-f[1600] permutation except a one-time public key (6) and the FORS key (3).
+From the 32-byte seed $S$, $P$ and $\mathit{SK.prf}$ are the first 18 and the next 32 bytes of
+\[ \mathrm{SHAKE256}(\underbrace{\texttt{"leanSPHINCS"} \cat 0^7}_{\text{18 bytes, in $P$'s place}} \cat \mathrm{ADRS}_{\text{type 12}} \cat S) \]
+(the 11 ASCII bytes of the tag, then 7 zero bytes).
+
+\section*{Hash inputs}
+
+$A(l, t, \tau, \kappa, w_2, w_3)$ is the 32-byte address: layer, tree, type, key pair and two words, big-endian, unused
+fields 0. $\mathrm{Th}(P, A, x)$ is the first 18 bytes of $\mathrm{Keccak256}(P \cat A \cat x)$. ``as F'' means the same input as FIPS~205's F.
+
+\smallskip
+{\small
+\begin{tabular}{@{}l l l@{}}
+\toprule
+call & input & FIPS 205 \\
+\midrule
+chain step & $\mathrm{Th}(P, A(l, t, 0, \kappa, i, j), x)$ & as F \\
+one-time public key & $\mathrm{Th}(P, A(l, t, 1, \kappa), \text{36 chain ends})$ & as T$_\ell$ \\
+WOTS+C encoding (to digits) & $\mathrm{Keccak256}(P \cat A(l, t, 7, \kappa) \cat M \cat \mathrm{BE32}(c))$ & \no \\
+tree node & $\mathrm{Th}(P, A(l, t, 2, 0, z, i), \mathit{left} \cat \mathit{right})$ & as H \\
+surrogate (a pruned node) & $\mathrm{Th}(P, A(0, 0, 11, 0, z), S)$ & \no \\
+FORS leaf & $\mathrm{Th}(P, A(0, t, 3, \kappa, 0, i), \mathit{secret})$ & as F \\
+FORS node & $\mathrm{Th}(P, A(0, t, 3, \kappa, z, i), \mathit{left} \cat \mathit{right})$ & as H \\
+FORS key & $\mathrm{Th}(P, A(0, t, 4, \kappa), \text{18 roots})$ & as T$_k$ \\
+secrets (of chains, FORS leaves) & $\mathrm{SHAKE256}(P \cat A(l, t, 5 \text{ or } 6, \kappa, \dots) \cat S)$ & as PRF, 7 per call \\
+digest (picks the leaves) & $\mathrm{Keccak256}(R \cat P \cat \mathit{root} \cat \mathtt{0x00} \cat \mathtt{0x0B} \cat \texttt{"leanSPHINCS"} \cat m)$ & as H$_{msg}$ \\
+randomizer ($R$) & $\mathrm{Keccak256}(\mathit{SK.prf} \cat P \cat \mathtt{0x00} \cat \mathtt{0x0B} \cat \texttt{"leanSPHINCS"} \cat m)$ & as PRF$_{msg}$ \\
+derivation of $P$ and $\mathit{SK.prf}$ & $\mathrm{SHAKE256}(\underbrace{\texttt{"leanSPHINCS"} \cat 0^7}_{\text{18 bytes}} \cat A(0, 0, 12, 0, 0, 0) \cat S)$ & \no \\
+\bottomrule
+\end{tabular}
+}
+
+\smallskip\noindent
+\textbf{Domain separation.} Keccak-256 and SHAKE256 are different functions; calls of the same function differ by their
+address type, as in FIPS~205; the digest and the randomizer have no address, and lengths (103, 99) no other Keccak-256 call has.
+
+\section*{Conventions}
+
+\textbf{Address.} layer (4 bytes, counted from the bottom) $\cat$ tree (12) $\cat$ type (4) $\cat$ key pair (4) $\cat$ word2 (4)
+$\cat$ word3 (4), big-endian. Types 0--6 are FIPS~205's (0 chain step, word2 = chain, word3 = step; 1 one-time public key;
+2 tree node, word2 = height, word3 = index; 3 FORS leaf or node, word2 = height, word3 = index $c \cdot 2^{a-z} + j$ in
+tree $c$; 4 FORS key; 5, 6 secrets of a one-time key or a FORS tree), 7 the WOTS+C encoding, 11 a surrogate (word2 = level), 12 the key derivation.
+FORS uses layer 0 and the tree and leaf of the bottom index. A derivation call carries the address of the first of its 7
+secrets: call $g$ gives chains (or leaves of one FORS tree) $7g, \dots, 7g+6$, the last call fewer; secret $j$ is bytes
+$18 (j \bmod 7)$ to $18 (j \bmod 7) + 17$ of the output.
+
+\textbf{Digest.} The first 26 bytes of $\mathrm{H}_{msg}$ (one call, untruncated): the tree index is bytes 0--3 big-endian mod
+$2^{28}$, the leaf index byte 4 mod $2^6$, and the 18 FORS indices are bytes 5--25 read as a bit string, 9 bits each, most
+significant first (the last 6 bits unused). The index is $\mathit{tree} \cdot 2^6 + \mathit{leaf}$: its low 6 bits are the
+leaf in the bottom tree, the next 6 the middle one, the top 22 the top one.
+
+\textbf{Randomizer.} $R = R_0 + i \cdot s \bmod 2^{8n}$, serialized little-endian, with $R_0$ the first $n$ bytes of
+$\mathrm{PRF}_{msg}$ and $s$ its other 14 bytes with the lowest bit set (both little-endian); the signer takes the least
+$i \ge 0$ whose index lands in its kept subtree.
+
+\textbf{WOTS+C.} A key signs $M$ (the FORS key at the bottom layer, the root of the tree below otherwise) with the least
+counter $c \ge 0$ such that the 36 digits of $\mathrm{Th}(P, \mathrm{ADRS}_{\text{type 7}}, M \cat \mathrm{BE32}(c))$ (4 bits
+each, the high half of each byte first) sum to $T$; chain $i$ is revealed after $x_i$ steps from its secret, and the
+verifier walks the remaining $15 - x_i$ (steps $x_i, \dots, 14$).
+
+\textbf{Kept subtree.} A signer keeps the first $2^b$ top leaves, $0, \dots, 2^b - 1$; above them, the sibling at level $z$
+($b \le z < 22$) is the surrogate $\mathrm{Th}(P, \mathrm{ADRS}_{\text{type 11}, z}, S)$. An index lands iff its top 22 bits are
+below $2^b$.
+
+\section*{Keys and signature}
+
+\begin{tabular}{@{}lp{14.6cm}@{}}
+\toprule
+public key & $P \cat \mathit{root}$: 36 bytes \\
+signature & $R$ ($n$) $\cat$ FORS ($k$ times: secret $\cat$ $a$ siblings from the leaf up) $\cat$ the 3 layers from the bottom up, each counter (4) $\cat$ WOTS+C ($vn$) $\cat$ path (6, 6, then 22 siblings from the leaf up) \\
+ & $= 18 + 3{,}240 + 3 \times 652 + 612 = 5{,}826$ bytes \\
+verification & 839 Keccak-f permutations (822 hash calls) \\
+EVM & \texttt{verify(bytes32 P, bytes32 root, bytes32 m0, bytes32 m1, bytes sig)}. Execution about 89.1K gas (measured; it varies by about 1\% with the signature; the 6{,}052 calldata bytes not included). $m = m_0 \cat$ the first 4 bytes of $m_1$; the low bytes of $P$, $\mathit{root}$ and $m_1$ must be zero and the signature 5{,}826 bytes, else \texttt{false}. \\
+\bottomrule
+\end{tabular}
+
+\section*{Signers}
+
+A signer keeps the first $2^b$ leaves of the top layer and grinds the randomizer until
+the index lands in it ($2^{22-b}$ attempts expected, one permutation each); the two lower trees are rebuilt per signature.
+Expected times at 5{,}800 permutations per second (a Ledger Nano S+, measured, with a 16 KiB node cache; a Trezor Safe 3 does 14{,}400, and phones and laptops, assumed at $10^6$ and $10^7$, take well under a second) and $2^{29}$ (bots: a CPU, all cores). The lifetime, proved at 143 bits, is a number of signatures: an obligation of the signer, since the scheme is stateless. The lifetimes are proved in Lean~4,
+in the random-oracle model and in the random-permutation model for Keccak-f[1600] (forgery probability at most
+$Q/2^{143} + Q^2/2^{509}$, $Q$ the permutation calls).
+
+\begin{tabular}{lrrrr}
+\toprule
+signer & keeps & key generation & signing & lifetime (signatures) \\
+\midrule
+standard users (Ledger Nano S+) & $2^9$ & 49 s & 18.3 s & $2^{19.4}$ \\
+bots & $2^{22}$ & 4.4 s & 0.2 ms & $2^{30.4}$ \\
+\bottomrule
+\end{tabular}
+
+\end{document}

@@ -1,0 +1,36 @@
+{
+ "forge": "1.5.1-v1.5.1",
+ "solc": "0.8.33",
+ "verifier": "LeanSphincs",
+ "n": 18,
+ "layers": [
+  22,
+  6,
+  6
+ ],
+ "fors": [
+  18,
+  9
+ ],
+ "wots": [
+  36,
+  16,
+  340
+ ],
+ "signature_bytes": 5826,
+ "calldata_bytes": 6052,
+ "hash_calls": 822,
+ "execution_gas": 89140,
+ "execution_gas_of_each_vector": [
+  89059,
+  89007,
+  89005,
+  89140
+ ],
+ "calldata_zero_bytes_of_each_vector": [
+  172,
+  176,
+  172,
+  176
+ ]
+}

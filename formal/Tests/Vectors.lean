@@ -1,0 +1,165 @@
+import leanSphincs.Model.Keccak
+import leanSphincs.Model.Shake
+
+/-!
+# Known answers of the Lean Keccak-256 and SHAKE256
+
+The statement's `keccak256` and `shake256` (the sponges over `keccakF1600`), evaluated
+(`#guard`: compiled evaluation, no `decide`, no `native_decide`, nothing added to the trusted base
+of the theorems) against known answers.
+
+* Keccak-256: leanVM's own vectors (`formal/lean_vm/tests/LeanVMTests/Protocol/Typed.lean`, commit
+  `a40855fd`): the empty message, `"abc"` (Ethereum's `c5d24601…` and `4e03657a…`) and the byte
+  ramps `0, 1, …, n - 1` of lengths 135, 136, 137, 272 and 300, on both sides of the 136-byte
+  block boundary. Then, from an implementation outside leanVM, OpenSSL 3.5.5's
+  `openssl dgst -keccak-256` on the ramps of lengths 0, 84, 135, 136, 137, 272 and 300 (they agree
+  with leanVM's where both exist).
+* SHAKE256 read to 126 bytes, the length `shake256` reads (seven secrets of 18 bytes): Python's
+  `hashlib.shake_256(data).digest(126)` (CPython 3, OpenSSL's implementation) on the empty message,
+  `"abc"`, the 82-byte ramp (the length of the scheme's derivation input `P ‖ ADRS ‖ SK.seed`,
+  `18 + 32 + 32` bytes), the 80- and 84-byte ramps and the ramps of lengths 135 (the one-byte padding
+  `0x9F`), 136, 137, 272 and 300.
+
+`Tests/Sponge.lean` checks the proofs' sponge on bytes (`Common.dualHashWith`) against the same
+answers.
+-/
+
+namespace Tests
+
+open LeanVM.Semantics LeanVM.Protocol LeanVM.Protocol.KeccakHash
+
+/-- The bytes `0, 1, …, n - 1`, modulo `256`. -/
+def ramp (n : ℕ) : List UInt8 := (List.range n).map Nat.toUInt8
+
+/-- The value of a hexadecimal digit. -/
+def hexDigit (c : Char) : ℕ :=
+  if c.isDigit then c.toNat - '0'.toNat else c.toNat - 'a'.toNat + 10
+
+/-- The bytes of a lowercase hexadecimal string. -/
+def hex (s : String) : List UInt8 :=
+  let rec go : List Char → List UInt8
+    | a :: b :: rest => (16 * hexDigit a + hexDigit b).toUInt8 :: go rest
+    | _ => []
+  go s.toList
+
+/-! ## Keccak-256 (leanVM's vectors) -/
+
+#guard keccak256 [] =
+  #v[0x3c23f7860146d2c5, 0xc003c7dcb27d7e92, 0x3b2782ca53b600e5, 0x70a4855d04d8fa7b]
+
+/-- Keccak-256 of `"abc"`. -/
+def abcDigest : Digest256 :=
+  #v[0x4fa945ea7a65034e, 0x67d6c826a87bd4c7, 0x36a0643ae3e6d1c0, 0x456c2da18ff544ec]
+
+#guard keccak256 [0x61, 0x62, 0x63] = abcDigest
+
+/- The digest's bytes are Ethereum's `4e03657a…6c45`, and the empty message's `c5d24601…a470`. -/
+#guard digestBytes abcDigest =
+  hex "4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45"
+
+#guard digestBytes (keccak256 []) =
+  hex "c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470"
+
+#guard keccak256 (ramp 135) =
+  #v[0x38adfae5ded9dfcb, 0xfd19a2956fb0d618, 0x2ea8f606170e0b29, 0x62cafae99c5b595a]
+
+#guard keccak256 (ramp 136) =
+  #v[0xe49c7fabf159e77c, 0x660a6bc270997137, 0xf87de1383efe11ff, 0x7e807f7d9cd2f59c]
+
+#guard keccak256 (ramp 137) =
+  #v[0x53848be6fad473ac, 0x95ce201a7c0064f7, 0x27320c1f86874199, 0xdbb1a3739ae9a8a3]
+
+#guard keccak256 (ramp 272) =
+  #v[0x0d9649e749ecf2fd, 0xd0f89a21a021853c, 0x16bd19bfb3e2303e, 0x6ed633f1eae00e15]
+
+#guard keccak256 (ramp 300) =
+  #v[0x0c30afa649e779a6, 0x8620d25522ffe736, 0xdccff982b327ab4e, 0xff36ba6335d1a45a]
+
+-- Mutation: one byte changed.
+#guard keccak256 [0x61, 0x62, 0x64] ≠ abcDigest
+
+/-! ## Keccak-256 (OpenSSL's `openssl dgst -keccak-256`) -/
+
+/-- Keccak-256 of the byte ramps: the lengths and OpenSSL's answers. -/
+def keccakRamps : List (ℕ × List UInt8) := [
+  (0, hex "c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470"),
+  (84, hex "4a40f287c7b21ed8e07bda2c39a927cb3c489a4a3b2ecb38b5fad1b114c9b082"),
+  (135, hex "cbdfd9dee5faad3818d6b06f95a219fd290b0e1706f6a82e5a595b9ce9faca62"),
+  (136, hex "7ce759f1ab7f9ce437719970c26b0a66ff11fe3e38e17df89cf5d29c7d7f807e"),
+  (137, hex "ac73d4fae68b8453f764007c1a20ce95994187861f0c3227a3a8e99a73a3b1db"),
+  (272, hex "fdf2ec49e749960d3c8521a0219af8d03e30e2b3bf19bd16150ee0eaf133d66e"),
+  (300, hex "a679e749a6af300c36e7ff2255d220864eab27b382f9cfdc5aa4d13563ba36ff")]
+
+#guard keccakRamps.all fun v ↦ digestBytes (keccak256 (ramp v.1)) = v.2
+
+/-! ## SHAKE256, read to 126 bytes (`hashlib.shake_256(data).digest(126)`)
+
+The length `shake256` reads (seven secrets of 18 bytes). -/
+
+/-- SHAKE256 of the empty message, 126 bytes. -/
+def shake126Empty : List UInt8 := hex (
+    "46b9dd2b0ba88d13233b3feb743eeb243fcd52ea62b81b82b50c27646ed5762fd75dc4ddd8c0f200cb05019d67b592f6" ++
+    "fc821c49479ab48640292eacb3b7c4be141e96616fb13957692cc7edd0b45ae3dc07223c8e92937bef84bc0eab862853" ++
+    "349ec75546f58fb7c2775c38462c5010d846c185c15111e595522a6bcd16")
+
+/-- SHAKE256 of `"abc"`, 126 bytes. -/
+def shake126Abc : List UInt8 := hex (
+    "483366601360a8771c6863080cc4114d8db44530f8f1e1ee4f94ea37e78b5739d5a15bef186a5386c75744c0527e1faa" ++
+    "9f8726e462a12a4feb06bd8801e751e41385141204f329979fd3047a13c5657724ada64d2470157b3cdc288620944d78" ++
+    "dbcddbd912993f0913f164fb2ce95131a2d09a3e6d51cbfc622720d7a75c")
+
+/-- SHAKE256 of the byte ramps, 126 bytes: the lengths and the answers. -/
+def shake126Ramps : List (ℕ × List UInt8) := [
+  (80, hex (
+    "c2a11a26513bc86d6251bb14da1e7dd654e1072daa0bc8f06eadc4e6bf0d5a50ca54790545b0f2f9ca4204572c1256bf" ++
+    "dd2742d3990021fb02e1395f17076393d4ab270d0ed110304610cfb086f27d1922b15d3a4a00595952120e29581c7cdc" ++
+    "4e9361cdde395fa34af324bce687519d7050d435e43a5b2500ea0f0ba338")),
+  (82, hex (
+    "e68da7ffeb261025a8ba45a8658002e8c33cf2ff4ced4b71e955bc691a56c812d634001639975b147ef51ce063315203" ++
+    "8798d7ff4e8b7086be29f61cd873e68194ccf7dc60f6f50202f1805e71a95395b00e8c3f36846b8dd128d3e41c89fcb1" ++
+    "fa62b033575611c4fe4699c23d85f31369098e36cd8298c083948cceee09")),
+  (84, hex (
+    "eb8f477e83693bbc41b3362c60372a89cc2a671be16ebd1c8ec7558661fbc8525fe3f0f2e812563860fb8da905f5b61c" ++
+    "466cefcf44a9d34325a7c1a8f2c3d70114bce48d13bec45a8f587e4fd7161c7222703ac54b0880a5d8f72f1fe17466a2" ++
+    "96d0b3aab447c6fa0cc23dd944f1b74834ce6936acb2b883f373934e01a8")),
+  (135, hex (
+    "c45dae624ad8a2f5aa7bac9d7557737fd91c96eedb70a6be5574d57a844eade07f4056bf081a1098101cea8132188c42" ++
+    "2136feb4687d1e2209f3fd28bedfb8f4468cba8501763511f507c9c14537403bf7804a89607b4c3f5afd484ec0c411c6" ++
+    "1e61d8784b2a0cb281ef9f44a4e32732adaba131875b0e34d587d1e63fea")),
+  (136, hex (
+    "b7ff4073b3f5a8eabd6e17705ca7f6761a31058f9df781a6a47e3a3063b9d67a757e8dbf043dac48d2154e46d59c0b9e" ++
+    "8bc36ba035153691fbe83b9eff5dae4a0aa01d73c984c49adc271297af1baa96931f24ef47a11781fed7722a293e2236" ++
+    "47e4be704fd5d63ee4e15a4a7cf7ad586b561b840e6225e6aae344dbe9a1")),
+  (137, hex (
+    "01d90952c642a5eb2a8fc9d713f843a45d7ac05132dddcb2efc9bebc27e37bcbe42130c36f3540250ab11796980e7736" ++
+    "83f28d07f0f838606fb9c45e452bd38fb9ed42c8994cbad998a1971cf3d7bc763f40cb04fefe876a20c27ece851d4895" ++
+    "39e1eaa5ecd62bb20bdad6526819462c6e4efb71a45c5b46dd012647abd1")),
+  (272, hex (
+    "8379a36d10791291fbc946794bf8009519fd0b2ff6c0bd99a2b014e8422abef08de0d667db69fa4203fd37232cbb5c79" ++
+    "80a795ea6795025551995d904cb24eabf077f63edad33b4af0316145cd7d65099eb127f921f19b9a197cc7508eea5c1a" ++
+    "e3cf5dd77924b581784f4ac6c528a6bafa9982809844d64829bfbaf82d19")),
+  (300, hex (
+    "bced6f4208dce0e6bc155ae057d0589bbfa798b46c7866d107e8d14aee3a46e9a292d82d60f77802cadfa9a46c8142a7" ++
+    "268863fbb6f64007d6e9fd44334f0ece99b18c33f33ccf7b0df916e4889508473aa6f226734cd80ae0e180985884d57e" ++
+    "990ad16b511020ed5049b23d8150043eb4a902299e0498bf33484fb8de22"))]
+
+#guard shake126Empty.length = 126 ∧ shake126Abc.length = 126 ∧
+  shake126Ramps.all fun v ↦ v.2.length = 126
+
+#guard (shake256 []).toList = shake126Empty
+
+#guard (shake256 [0x61, 0x62, 0x63]).toList = shake126Abc
+
+/- The 82-byte ramp, the length of the scheme's derivation input at 18 bytes
+(`P ‖ ADRS ‖ SK.seed`, `18 + 32 + 32` bytes), the 80- and 84-byte ones, and the ramps around the block
+boundary. -/
+#guard shake126Ramps.map (·.1) = [80, 82, 84, 135, 136, 137, 272, 300]
+
+#guard shake126Ramps.all fun v ↦ (shake256 (ramp v.1)).toList = v.2
+
+-- Mutations: one byte of the message changed; and SHAKE256 is not Keccak-256 on the first 32 bytes.
+#guard (shake256 [0x61, 0x62, 0x64]).toList ≠ shake126Abc
+
+#guard (shake256 [0x61, 0x62, 0x63]).toList.take 32 ≠ digestBytes abcDigest
+
+end Tests
