@@ -25,7 +25,7 @@ attribute [local instance] Classical.propDecidable
 
 /-- The numeric conditions on the plain rate `ρ`, for `x = total / 2^D`. Their constants are those of the
 WOTS+C code: a codeword has at most `numChains - 1` unit neighbours at one chain and
-`neighborBound = numChains (numChains - 1)` in all (1,560, 42 and 40 for the 40 chains of the key). -/
+`neighborBound = numChains (numChains - 1)` in all (1,260, 38 and 36 for the 36 chains of the key). -/
 structure Numeric (ρ x : ℝ) : Prop where
   low : 3 / 2 ≤ ρ
   high : ρ ≤ 2

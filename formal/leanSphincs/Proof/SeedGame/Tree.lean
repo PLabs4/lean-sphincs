@@ -16,7 +16,7 @@ plain function of `g` and of one 256-bit value per secret, whose first `n` bytes
 the SHAKE256 answer of its group of chains, a surrogate the first `n` bytes of its Keccak-256
 answer. It proves:
 
-* `eval_keygenFromSeed`: key generation from a seed reads `P` from `tag || S || 0`, then the root
+* `eval_keygenFromSeed`: key generation from a seed reads `P` from the SHAKE256 answer at `T || ADRS || S`, then the root
   of the secrets of the answers at `P || ADRS || S` under `P` (`secretsOf`);
 * `rootVal_congr`: the root reads `g` only at tweakable inputs under `P`, never at a seed
   derivation, so two seeds with the same secrets under `g` get the same root;

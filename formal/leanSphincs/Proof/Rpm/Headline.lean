@@ -17,8 +17,8 @@ theorem securityBitsRpm_of (P : Params) (hshake : @shakeOutputBits P = 8 * 126) 
   ⟨hshake, fun Q hQ adversary hadv ↦ @Rpm.rpm_of_bits P hshake bits h Q hQ adversary hadv⟩
 
 open Rpm.Cost in
-/-- `SecurityBits` at 143 bits gives leanVM's form, with a slack above the honest parties'
-worst-case calls. -/
+/-- `SecurityBits` at 143 bits gives the form at the adversary's own count (`StronglyUnforgeableRpm`),
+with a slack above the honest parties' worst-case calls. -/
 theorem stronglyUnforgeableRpm_of (P : Params) (hshake : @shakeOutputBits P = 8 * 126)
     (h : SecurityBits P 143) (slack : ℕ)
     (hslack : letI := P; keygenCost + signatureLimit * signCost + verifierCost + 1 ≤ slack)

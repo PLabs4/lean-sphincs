@@ -33,6 +33,8 @@
   "mean": 89058,
   "largest": 89254
  },
+ "verifier_sha256": "b82163ccc7b14d2e28803224599753669d4777cb9d51b96cb990df4504ba076b",
+ "test_sha256": "4af94c611574de6e1a7a7293161e52e92436c34bbf9310e7bb12ae75e256bdf7",
  "calldata_zero_bytes_of_each_vector": [
   175,
   177,

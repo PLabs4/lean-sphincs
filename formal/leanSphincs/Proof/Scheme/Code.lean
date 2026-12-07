@@ -20,7 +20,7 @@ in base `2^193`, which is above every coefficient, turns the product of the `v` 
 ordinary arithmetic on one large numeral.
 
 The second part relates the digits to the hash value: the `8 n` bits of a hash value are among the
-`v w` bits of the digits (`8 n ≤ v w`: 160 and 160 for the key), so the digits of an output determine
+`v w` bits of the digits (`8 n ≤ v w`: 144 and 144 for the key), so the digits of an output determine
 its hash value (`truncateHash_eq_of_outputEncoding`, `pack`).
 -/
 
@@ -79,7 +79,7 @@ theorem weight_pow (B : Nat) :
 /-- The number of codewords of digit sum `s`. -/
 def codeCount (s : Nat) : Nat := (Finset.univ.filter (fun x : Encoding => TargetSum.sum x = s)).card
 
-/-- A digit sum is at most `v (2^w - 1)`: 600 for the key. -/
+/-- A digit sum is at most `v (2^w - 1)`: 540 for the key. -/
 theorem sum_le (x : Encoding) : TargetSum.sum x ≤ numChains * (chainLength - 1) := by
   have h : TargetSum.sum x ≤ ∑ _i : ChainIndex, (chainLength - 1) :=
     Finset.sum_le_sum (fun i _ => Nat.le_sub_one_of_lt (x i).isLt)
@@ -431,7 +431,7 @@ theorem encoding_antichain {x y : Encoding} (hx : Valid x) (hy : Valid y)
     Finset.sum_lt_sum (fun j _ => hle j) ⟨i, Finset.mem_univ i, hstrict⟩
   omega
 
-/-- The chain steps of a verifier, `v (2^w - 1) - T`: 224 for the key. -/
+/-- The chain steps of a verifier, `v (2^w - 1) - T`: 200 for the key. -/
 def verifierChainSteps : Nat := numChains * (chainLength - 1) - targetSum
 
 /-- Every admissible WOTS+C encoding leaves exactly `v (2^w - 1) - T` hash steps for its verifier. -/

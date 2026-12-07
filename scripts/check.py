@@ -1,27 +1,33 @@
 #!/usr/bin/env python3
 """Checks that the figures of the page are the ones their sources state. Exits 1 and lists what differs.
 
-    python3 scripts/check.py
+    python3 scripts/check.py            (--write: also writes formal/leanSphincs/StatementsCheck.lean from the model)
 
 - site/data.json is the output of `scripts/scheme.py --json`;
-- evm/gas.json measures the verifier of this parameter set, whose source is of that set, and evm/gen.py counts the
-  same size and hash calls as the model;
-- formal/ (its Lean sources, comments removed): no proof escape (`sorry`, `admit`, `native_decide`, an `axiom`,
-  `implemented_by`, `extern`); the security definitions say q / 2^bits (and Q / 2^bits + Q^2 / 2^509 in the
-  random-permutation model); the two keys (hardwareWalletKey, botsKey) have the model's shape and limits, and each has its
-  143-bit theorem in both models; the scheme's parameters (hash size, message size, WOTS+C code) are the model's; the signature size,
-  the verification cost and the key-generation costs are the model's.
+- evm/gas.json measures the verifier and the tests that are committed (their hashes), of this parameter set, and
+  evm/gen.py counts the same size and hash calls as the model;
+- formal/ is built as this script expects: the toolchain, the build file (targets, roots, options) and the
+  dependencies' revisions are the pinned ones, every file of the library is compiled, and no source has a proof
+  escape (`sorry`, an `axiom`, `native_decide`, ...), an option that turns a check off, or a notation, macro or
+  instance where none is known;
+- formal/leanSphincs/StatementsCheck.lean is, byte for byte, the text written here from the model's figures: Lean
+  itself then compares it with the headline theorems, the security definitions and the two keys' parameters,
+  limits, size and costs, and fails to build if one differs; formal/leanSphincs/AxiomsCheck.lean, which pins the
+  axioms, is the file this script knows.
 
-It reads the Lean sources; it does not run Lean. `lake build` and `lake build leanSphincs.AxiomsCheck` (formal/README.md)
-check the proofs.
+It reads the sources; it does not run Lean. The proofs are checked by `lake build` (formal/README.md), which
+builds the two check files with the rest. What a statement means is still what formal/leanSphincs/Model and
+Scheme define: this script cannot read that for anyone.
 """
 
 import glob
+import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
+import tomllib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -40,17 +46,24 @@ def read(*path):
     return open(os.path.join(ROOT, *path)).read()
 
 
+def sha256(*path):
+    return hashlib.sha256(open(os.path.join(ROOT, *path), "rb").read()).hexdigest()
+
+
 # ---------------------------------------------------------------- the page's data and the verifier
 
 out = subprocess.run([sys.executable, os.path.join(HERE, "scheme.py"), "--json"], capture_output=True, text=True, check=True).stdout
 check(out == read("site", "data.json"), "site/data.json is not the output of scripts/scheme.py --json")
 
 gas = json.loads(read("evm", "gas.json"))
-sol = read("evm", "src", gas["verifier"] + ".sol")
+check(gas["verifier"] == "LeanSphincs", "evm/gas.json measures another verifier")
+sol = read("evm", "src", "LeanSphincs.sol")
 check("layers of heights %s (top first), FORS %dx%d" % (" + ".join(map(str, S.LAYERS)), S.FORS_TREES, S.FORS_HEIGHT) in sol
       and "%d chains of length %d, target sum %d" % (S.CHAINS, S.CHAIN_LENGTH, S.TARGET_SUM) in sol
       and "Verifies a %d-byte signature" % S.SIZE in sol,
       "the verifier's source is of another parameter set")
+check(gas.get("verifier_sha256") == sha256("evm", "src", "LeanSphincs.sol"), "evm/gas.json was measured on another source of the verifier")
+check(gas.get("test_sha256") == sha256("evm", "test", "LeanSphincs.t.sol"), "evm/gas.json was measured with other tests")
 check(gas["execution_gas"] == max(gas["execution_gas_of_each_vector"] + [gas["execution_gas_sample"]["largest"]]),
       "evm/gas.json: execution gas")
 
@@ -60,104 +73,151 @@ exec(compile(gen[gen.index("def defined("):gen.index("def configs(")], "evm/gen.
 check(ns["defined"](S.N, S.CHAINS, S.CHAIN_LENGTH, S.TARGET_SUM, list(S.LAYERS), S.FORS_TREES, S.FORS_HEIGHT) == (S.SIZE, S.VERIFY_CALLS),
       "evm/gen.py's count of the size or the hash calls differs from the model")
 
-# ---------------------------------------------------------------- formal/
+# ---------------------------------------------------------------- formal/: what Lean is asked to build
 
 
-def strip_comments(text):
-    """Lean source without its comments: nested /- ... -/ blocks (doc comments included) and -- lines."""
+def lean_code(text):
+    """Lean source without its comments (nested /- ... -/ blocks, doc comments included, and -- lines) and with its
+    string literals emptied: a comment mark inside a string is not a comment."""
     out, i, depth = [], 0, 0
     while i < len(text):
-        if text.startswith("/-", i):
-            depth, i = depth + 1, i + 2
-        elif depth and text.startswith("-/", i):
-            depth, i = depth - 1, i + 2
-        elif depth:
-            i += 1
+        if depth:
+            if text.startswith("/-", i):
+                depth, i = depth + 1, i + 2
+            elif text.startswith("-/", i):
+                depth, i = depth - 1, i + 2
+            else:
+                i += 1
+        elif text.startswith("/-", i):
+            depth, i = 1, i + 2
         elif text.startswith("--", i):
             j = text.find("\n", i)
             i = len(text) if j < 0 else j
+        elif text.startswith(("'\"'", "'\\\"'"), i):          # the character literal of a quote
+            i += 3 if text[i + 1] == '"' else 4
+        elif text[i] == '"':
+            i += 1
+            while i < len(text) and text[i] != '"':
+                i += 2 if text[i] == "\\" else 1
+            i += 1
+            out.append('""')
         else:
             out.append(text[i])
             i += 1
     return "".join(out)
 
 
+FORMAL = os.path.join(ROOT, "formal")
 sources = {}
-for path in sorted(glob.glob(os.path.join(ROOT, "formal", "**", "*.lean"), recursive=True)):
+for path in sorted(glob.glob(os.path.join(FORMAL, "**", "*.lean"), recursive=True)):
     if "/.lake/" not in path:
-        sources[os.path.relpath(path, ROOT)] = strip_comments(open(path).read())
+        sources[os.path.relpath(path, FORMAL)] = lean_code(open(path).read())
 check(sources, "formal/: no Lean source")
-code = "\n".join(sources.values())
 
-# no proof escape anywhere in formal/
+# the toolchain, the build file and the dependencies: nothing that turns a check off, nothing unpinned
+TOOLCHAIN = "leanprover/lean4:v4.36.0\n"
+MANIFEST_SHA256 = "51f03f21f797482aef2deb2cbdaf51bab6253b7c08789753634aadcb803cd509"
+LAKEFILE = {
+    "name": "leansphincs", "version": "0.1.0", "defaultTargets": ["leanSphincs", "Tests"],
+    "require": [{"name": "VCVio", "git": "https://github.com/Verified-zkEVM/VCVio.git",
+                 "rev": "f1e63c780de398fb62206dd5890f27e1ad64e0e6"}],
+    "lean_lib": [
+        {"name": "leanSphincs", "roots": ["leanSphincs", "leanSphincs.AxiomsCheck", "leanSphincs.StatementsCheck"],
+         "leanOptions": {"autoImplicit": False, "relaxedAutoImplicit": False,
+                         "weak": {"linter": {"unusedSectionVars": False, "concreteInstances": False}}}},
+        {"name": "Tests", "globs": ["Tests.+"],
+         "leanOptions": {"warningAsError": True, "autoImplicit": False, "relaxedAutoImplicit": False,
+                         "pp": {"unicode": {"fun": True}}}},
+    ],
+}
+check(read("formal", "lean-toolchain") == TOOLCHAIN, "formal/lean-toolchain is not " + TOOLCHAIN.strip())
+check(tomllib.loads(read("formal", "lakefile.toml")) == LAKEFILE,
+      "formal/lakefile.toml is not the build this script knows (targets, roots, options, dependencies)")
+check(sha256("formal", "lake-manifest.json") == MANIFEST_SHA256, "formal/lake-manifest.json: the dependencies' revisions changed")
+
+# every file of the library is compiled: leanSphincs.lean imports it, or it is one of the two check files
+ROOTS = ("leanSphincs/AxiomsCheck.lean", "leanSphincs/StatementsCheck.lean")
+imported = {m.replace(".", "/") + ".lean" for m in re.findall(r"^public import (leanSphincs\.[\w.]+)$", sources.get("leanSphincs.lean", ""), re.M)}
+for path in sources:
+    if path.startswith("leanSphincs/") and path not in imported and path not in ROOTS:
+        check(False, f"formal/{path} is not imported by leanSphincs.lean: Lean never compiles it")
+for path in ROOTS:
+    check(path in sources, f"formal/{path} is missing")
+
+# no proof escape, no option that turns a check off, and the commands that can change what a text means only where
+# they are known to be
+OPTIONS = {"Elab.async", "allowUnsafeReducibility", "backward.isDefEq.respectTransparency", "exponentiation.threshold",
+           "linter.constructorNameAsVariable", "linter.unusedSectionVars", "linter.unusedSimpArgs", "linter.unusedVariables",
+           "maxHeartbeats", "maxRecDepth"}
+ESCAPES = (r"\b(sorry|admit|sorryAx|native_decide|ofReduceBool|implemented_by|extern|axiom|unsafe|skipKernelTC|addDecl\w*)\b"
+           r"|(\+native)\b|(#exit)\b")
+META = r"^\s*(?:(?:local|scoped|private|protected)\s+)*(notation|macro|macro_rules|syntax|elab|elab_rules|infix[lr]?|prefix|postfix|run_cmd|run_elab|run_meta|initialize|builtin_initialize)\b"
+META_IN = {"leanSphincs/Proof/Transfer/CostCombinators.lean": {"notation"}, "leanSphincs/Proof/Transfer/PiOnly.lean": {"notation"},
+           "leanSphincs/Proof/Transfer/Lanes.lean": {"macro"}, "leanSphincs/AxiomsCheck.lean": {"run_cmd"},
+           "leanSphincs/StatementsCheck.lean": {"run_cmd"}}
+OPAQUE_IN = {"leanSphincs/Proof/Seed/Model.lean", "leanSphincs/Proof/GraphView/Sampling.lean", "leanSphincs/Proof/LazyRun/GraphSampling.lean"}
+SURFACE = ("leanSphincs/Model/", "leanSphincs/Scheme/", "leanSphincs/Statements/")
 for path, text in sources.items():
-    for word in re.findall(r"\b(sorry|admit|native_decide|implemented_by|extern)\b|^\s*(?:private\s+|protected\s+)?axiom\b",
-                           text, re.M):
-        check(False, f"{path}: `{word or 'axiom'}`")
+    for found in re.findall(ESCAPES, text):
+        word = next(x for x in found if x)
+        if not (word == "skipKernelTC" and path == "leanSphincs/StatementsCheck.lean"):     # where it is tested, not set
+            check(False, f"formal/{path}: `{word}`")
+    for option in set(re.findall(r"\bset_option\s+([\w.]+)", text)) - OPTIONS:
+        check(False, f"formal/{path}: set_option {option}")
+    for command in set(re.findall(META, text, re.M)) - META_IN.get(path, set()):
+        check(False, f"formal/{path}: `{command}` (a command that can change what the text means)")
+    if re.search(r"\bopaque\b", text) and path not in OPAQUE_IN:
+        check(False, f"formal/{path}: `opaque`")
+    if path.startswith(SURFACE):
+        # what a reader of the statements relies on: no instance or notation slipped in
+        for found in re.findall(r"\blocal\s+instance\b|\battribute\s*\[[^\]]*\]|\bopen\b[^\n]*\bin\b", text):
+            if found not in ("attribute [irreducible]", "open Rpm.Cost in"):
+                check(False, f"formal/{path}: `{found}`")
+
+# ---------------------------------------------------------------- formal/: what the theorems state
+#
+# leanSphincs/StatementsCheck.lean pins the headline statements, the security definitions and the keys' parameters
+# inside Lean (it fails to build if one differs), and leanSphincs/AxiomsCheck.lean pins their axioms. Here: the first
+# is the text below, written from the model's figures, and the second is the file this script knows.
+
+AXIOMS_CHECK_SHA256 = "6a63789c81697c00ea4195008a9c7397fa69fd829c37c1e0a927c77c500ccde7"
+check(sha256("formal", "leanSphincs", "AxiomsCheck.lean") == AXIOMS_CHECK_SHA256, "formal/leanSphincs/AxiomsCheck.lean changed")
+
+# scripts/StatementsCheck.lean.in is that text with the model's figures left out (@NAME@): the statements and the
+# definitions it pins are the ones this script knows (its hash), and the figures are filled in from the model.
+TEMPLATE_SHA256 = "2b464bd72e50be02af560cd1c27f5991e78aca1610d580feba38f1dce0654eb1"
+check(sha256("scripts", "StatementsCheck.lean.in") == TEMPLATE_SHA256, "scripts/StatementsCheck.lean.in changed")
+standard, bots = S.DEVICES
 
 
-def body(name):
-    """The text of the definition `name` (comments removed), up to the next declaration."""
-    m = re.search(r"\b(?:def|abbrev)\s+%s\b(.*?)(?=\n(?:@\[|theorem|lemma|def|abbrev|structure|class|instance|"
-                  r"noncomputable|namespace|end|section|example)\b|\Z)" % re.escape(name), code, re.S)
-    return " ".join(m.group(1).split()) if m else ""
+def parameters(key, device):
+    fields = dict(signatureLimit=S.LIMITS[S.reach(device["kept"])], totalHeight=S.HEIGHT, numLayers=len(S.LAYERS), lowerHeight=S.LOWER[0],
+                  subtreeHeight=S.reach(device["kept"]), forsTrees=S.FORS_TREES, forsHeight=S.FORS_HEIGHT, hashBytes=S.N,
+                  numChains=S.CHAINS, winternitzBits=S.CHAIN_LENGTH.bit_length() - 1, targetSum=S.TARGET_SUM)
+    return "".join(f"example : @leanSphincs.Params.{f} leanSphincs.{key} = {v} := rfl\n" for f, v in fields.items())
 
 
-# the security definitions: q / 2^bits in the random-oracle model, Q / 2^bits + Q^2 / 2^509 in the permutation model
-bits = body("HasClassicalSecurityBits")
-check("forgeAdvantage adversary ≤ q / ((2 ^ bits : Nat) : ℝ≥0∞)" in bits and "HasHashQueryBound adversary q" in bits,
-      "the security definition (HasClassicalSecurityBits) is not 'every adversary of q hash calls forges with probability at most q / 2^bits'")
-check("@Game.HasClassicalSecurityBits P bits" in body("SecurityBits"), "SecurityBits is not HasClassicalSecurityBits")
-check("(Q : ℝ≥0∞) / ((2 ^ bits : ℕ) : ℝ≥0∞) + (Q : ℝ≥0∞) ^ 2 / 2 ^ 509" in body("SecurityBitsRpm"),
-      "SecurityBitsRpm is not 'forgery probability at most Q / 2^bits + Q^2 / 2^509'")
-
-# the two keys (the deployed shape, the model's limits) and the theorems about them, in both models
-keys = {}
-for name, ctor, h, lay, low, b, k, a, n in re.findall(
-        r"abbrev (\w+) : Params := \.(\w+) \(H := (\d+)\) \(lay := (\d+)\) \(low := (\d+)\) \(b := (\d+)\) "
-        r"\(k := (\d+)\) \(a := (\d+)\) \(N := ([\d_]+)\)", code):
-    check((int(h), int(lay), int(k), int(a)) == (S.HEIGHT, len(S.LAYERS), S.FORS_TREES, S.FORS_HEIGHT)
-          and all(x == int(low) for x in S.LOWER), f"{name}: another hypertree or FORS shape")
-    r = int(b) + int(low) * (int(lay) - 1)
-    check(S.LIMITS.get(r) == int(n.replace("_", "")), f"{name}: Lean states N = {n} at reach {r}, the model {S.LIMITS.get(r)}")
-    keys[name] = (ctor, r)
-check(sorted(r for _, r in keys.values()) == sorted(S.LIMITS), f"the keys' reachable heights {sorted(keys)} are not the model's {sorted(S.LIMITS)}")
-stated = re.findall(r"theorem (\w+) :\s+SecurityBits(Rpm)? (\w+) (\d+) :=", code)
-for name, _, key, b_its in stated:
-    check(key in keys and int(b_its) == S.BITS, f"{name}: {key} at {b_its} bits")
-both = {(key, bool(rpm)) for _, rpm, key, b_its in stated if key in keys and int(b_its) == S.BITS}
-check(both == {(k, m) for k in keys for m in (False, True)},
-      f"formal/: not every key has its theorem in both models (found {sorted(both)})")
-ctors = {c for c, _ in keys.values()}
-
-# the parameters of the constructor the theorems use, and the message size
-check(len(ctors) == 1, f"the theorems use several constructors: {ctors}")
-for ctor in ctors:
-    m = re.search(r"abbrev Params\.%s\b(.*?)\n\n" % re.escape(ctor), code, re.S)
-    fields = dict(re.findall(r"(\w+) := (\d+)", m.group(1))) if m else {}
-    want = dict(hashBytes=S.N, winternitzBits=S.CHAIN_LENGTH.bit_length() - 1, numChains=S.CHAINS, targetSum=S.TARGET_SUM)
-    for f, v in want.items():
-        check(fields.get(f) == str(v), f"Params.{ctor}: {f} is {fields.get(f)} in Lean, {v} in the model")
-m = re.search(r"\bdef messageBits : Nat := (\d+)", code)
-check(m and int(m.group(1)) == 8 * S.MESSAGE, f"messageBits is {m and m.group(1)} in Lean, {8 * S.MESSAGE} in the model")
-
-# size, verification cost and key generation
-size = re.search(r"theorem size_h%d\b.*?\.length = (\d+)" % S.HEIGHT, code, re.S)
-check(size and int(size.group(1)) == S.SIZE, f"size: Lean {size and size.group(1)}, the model {S.SIZE}")
-perms = re.search(r"theorem keccak256_h%d\b.*?:=" % S.HEIGHT, code, re.S)
-check(perms and re.search(r"= %d\b" % S.VERIFY, perms.group(0)), f"verification: Lean's statement does not give {S.VERIFY} permutations")
-for d, costs in zip(S.DEVICES, ("costsHardwareWallet", "costsBots")):
-    r = S.reach(d["kept"])
-    for thm, want in (("keygen_h%d_b%d" % (S.HEIGHT, r), S.keygen(d["kept"])),
-                      ("keygenCalls_h%d_b%d" % (S.HEIGHT, r), S.keygen_calls(d["kept"]))):
-        m = re.search(r"theorem %s\b.*?= ([\d_]+) :=" % thm, code, re.S)
-        check(m and int(m.group(1).replace("_", "")) == want, f"{thm}: Lean {m and m.group(1)}, the model {want:,}")
-    m = re.search(r"theorem %s\b.*?keygenCost = ([\d_]+)" % costs, code, re.S)
-    check(m and int(m.group(1).replace("_", "")) == S.keygen(d["kept"]),
-          f"{costs}: Lean's key generation {m and m.group(1)}, the model {S.keygen(d['kept']):,}")
+assert all(x == S.LOWER[0] for x in S.LOWER)
+figures = {
+    "BITS": S.BITS, "MESSAGE_BITS": 8 * S.MESSAGE, "SIZE": S.SIZE, "VERIFY": S.VERIFY,
+    "KEYGEN_STANDARD": S.keygen(standard["kept"]), "KEYGEN_BOTS": S.keygen(bots["kept"]),
+    "KEYGEN_CALLS_STANDARD": S.keygen_calls(standard["kept"]), "KEYGEN_CALLS_BOTS": S.keygen_calls(bots["kept"]),
+    "PARAMETERS": parameters("hardwareWalletKey", standard) + "\n" + parameters("botsKey", bots),
+}
+expected = read("scripts", "StatementsCheck.lean.in")
+check(set(re.findall(r"@([A-Z_]+)@", expected)) == set(figures), "scripts/StatementsCheck.lean.in: other figures than the model's")
+for name, value in figures.items():
+    expected = expected.replace("@%s@" % name, str(value))
+if "--write" in sys.argv:
+    open(os.path.join(FORMAL, "leanSphincs", "StatementsCheck.lean"), "w").write(expected)
+stated = read("formal", "leanSphincs", "StatementsCheck.lean") if "leanSphincs/StatementsCheck.lean" in sources else ""
+if stated != expected:
+    lines = [(i + 1, a, b) for i, (a, b) in enumerate(zip(stated.split("\n"), expected.split("\n"))) if a != b]
+    where = "line %d: Lean checks `%s`, the model gives `%s`" % tuple(x.strip() if isinstance(x, str) else x for x in lines[0]) if lines else "the lengths differ"
+    check(False, "formal/leanSphincs/StatementsCheck.lean is not what the model states (%s)" % where)
 
 if errors:
     print("\n".join("DIFFERS: " + e for e in errors))
     sys.exit(1)
-print("ok: data.json, gas.json and the verifier are current; formal/ has no proof escape and states the model's "
-      "security level, limits, parameters, size and costs")
+print("ok: data.json, gas.json and the verifier are current; formal/ is the build this script knows, has no proof "
+      "escape, and its check files pin the model's security level, limits, parameters, size and costs")

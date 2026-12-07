@@ -48,7 +48,7 @@ the tree below at a layer above. Its code is 36 chains of length 16 with target 
 (`numChains`, `winternitzBits`, `targetSum`: its 144 bits of four-bit digits are the first
 144 bits of the 32-byte output of the encoding hash). Its chain starts are derived with SHAKE256, `s` per call: the
 derivation at `WOTS_PRF` with `word2 = s g` gives the chains `s g .. s g + s - 1` (chain `s g + i`
-starts at its bytes `n i .. n i + n - 1`); a key is `⌈v / s⌉` calls (7 for the key), and the last one
+starts at its bytes `n i .. n i + n - 1`); a key is `⌈v / s⌉` calls (6 for the key), and the last one
 gives the `v mod s` remaining chains when `s` does not divide `v`. Layers are numbered from the
 top (`topLayer = 0`). Every tweakable hash input is FIPS 205's `PK.seed || ADRS || M`: the `n`-byte
 public parameter `P`, then the 32-byte address of the call (`fieldBytes`: the layer counted from the
@@ -70,7 +70,7 @@ address: the randomizer `SK.prf || P || M'` (`n + 81` bytes, 99 at 18 bytes; FIP
 with `M'` pure SLH-DSA's framing of `m` under the tag) and the digest `R || P || root || M'`
 (`3 n + 49` bytes, 103 at 18 bytes; FIPS 205's `H_msg`). Their lengths are not those of a tweakable
 input of the scheme (`n + 32 + payload`, the payloads having `n`, `n + 4`, `2 n`, 32, `n k` and `n v`
-bytes: at 18 bytes 68, 72, 86, `50 + 18 k` and `50 + 18 v`, 374 and 698 for the key) nor of each
+bytes: at 18 bytes 68, 72, 86, 82, `50 + 18 k` and `50 + 18 v`, 374 and 698 for the key) nor of each
 other, which separates them. The layout is leanVM's leanSPHINCS except for three changes: the key
 derivation and the secrets (the WOTS+C chain starts and the FORS secrets) are SHAKE256, several
 values per call, and the digest is FIPS 205's `H_msg`.
@@ -87,7 +87,9 @@ and `FORS_PRF = 6` for the secrets, `KEYS = 12` for the key, whose `T` also sepa
 profiles (its last byte, the kept height of the top layer). The model has two random oracles, `HashSpec`
 for Keccak-256 (32-byte answers) and `ShakeSpec` for SHAKE256 (`s n`-byte answers): the two functions
 run the same permutation on inputs padded with different domain bytes, so they are independent random
-functions when the permutation is ideal, an argument that is outside this library. A verifier never
+functions when the permutation is ideal: `Proof/Transfer/` proves it (`Common.SufCma.rpm_bound`: a bound
+with the model's two random oracles holds over a random permutation with `Q² / 2^509` more, `Q` its
+calls), and `Statements/Security.lean` states the result (`hardwareWallet_rpm`, `bots_rpm`). A verifier never
 calls SHAKE256: `Concrete` needs `HashSpec` alone. The verification costs (`Cost`) count Keccak-f
 permutations.
 -/

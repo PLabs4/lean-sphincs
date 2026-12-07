@@ -32,8 +32,8 @@ def SecurityBitsRpm (P : Params) (bits : ℕ) : Prop :=
           b = true] ≤
           (Q : ℝ≥0∞) / ((2 ^ bits : ℕ) : ℝ≥0∞) + (Q : ℝ≥0∞) ^ 2 / 2 ^ 509
 
-/-- leanVM's form: an adversary that itself makes at most `q` calls of `π` and `π⁻¹` and at most `N`
-signing requests forges with probability at most `(q + slack) · 2^-bits`. -/
+/-- The form at the adversary's own count: an adversary that itself makes at most `q` calls of `π` and
+`π⁻¹` and at most `N` signing requests forges with probability at most `(q + slack) · 2^-bits`. -/
 def StronglyUnforgeableRpm (P : Params) (slack bits : ℕ) : Prop :=
   letI := P
   ∃ hshake : shakeOutputBits = 8 * 126,

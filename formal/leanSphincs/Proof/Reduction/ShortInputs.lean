@@ -10,7 +10,7 @@ set_option backward.isDefEq.respectTransparency false
 
 /-! Every hash input of the honest algorithms and of the verifier has at most `n + 32 + n v` bytes (a
 WOTS+C leaf of `v` chains, 698 bytes, and `T_k` of the largest
-FORS, `v` trees; the inputs without an address are shorter: 44, `3 n + 49` and `n + 81` bytes). Longer adversarial inputs never meet honest work, which lets them be simulated
+FORS, `v` trees; the inputs without an address are shorter: `3 n + 49` and `n + 81` bytes). Longer adversarial inputs never meet honest work, which lets them be simulated
 privately. -/
 
 open OracleComp OracleSpec
@@ -24,8 +24,7 @@ open Concrete
 attribute [local irreducible] digestAttemptLimit encodingAttemptLimit
 
 /-- The longest honest input: `n` parameter bytes, 32 address bytes and `n v` payload bytes, the `v`
-chain ends of a WOTS+C leaf or the `k ≤ v` roots `T_k` hashes: 1072 bytes, or 560 for the compact
-code. -/
+chain ends of a WOTS+C leaf or the `k ≤ v` roots `T_k` hashes: 698 bytes. -/
 def bound : Nat := hashBytes + 32 + hashBytes * numChains
 
 omit [ShakeTable] in

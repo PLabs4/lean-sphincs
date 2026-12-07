@@ -13,7 +13,7 @@ two-hash scheme (`Common.SufCma.romExperiment`): two independent random oracles,
 SHAKE256's, an adversary that may query both, and the count of every hash call of the run, of either
 hash. The library's game (`Game.experiment`, `Model/Game.lean`) is that experiment for `scheme`
 (`experiment_eq`, an equality of computations): the same two random oracles from empty caches, the
-same count, the same game. So the library's `bits` bits of classical security (`Secure143`) are the
+same count, the same game. So the library's `bits` bits of classical security (`SecurityBits`) are the
 transfer's hypothesis (`romBound_of_bits`).
 -/
 

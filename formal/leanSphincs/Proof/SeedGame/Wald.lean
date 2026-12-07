@@ -12,11 +12,11 @@ public import leanSphincs.Proof.Classification.Win
 In the seed-free run (`seedRun`), the adversary's answers are `graphFn`: the honest graph is
 programmed, and every input that names a seed is read from the uniform table. A win is key
 generation from the candidate seed `x` giving the public key, and key generation from `x` queries
-`tag || x || 0`: the run touches the derivations of `x` (`SeedSet P x`, `win_touches`).
+`T || ADRS || x`: the run touches the derivations of `x` (`SeedSet P x`, `win_touches`).
 
 For each seed `y`, whether the run touches `SeedSet P y` does not depend on the table there
 (`probEvent_hits_congr`), while whether `Gen(y)` is the public key does, and only through
-`P`'s derivation `tag || y || 0` and the secrets `P || ADRS || y`. Resampling these entries
+`P`'s derivation `T || ADRS || y` and the secrets `P || ADRS || y`. Resampling these entries
 (`Resample.evalDist_overwrite`) makes them independent uniform values: `y` is a seed of the public key
 with probability `2^-D` (its parameter) times the probability that uniform secrets give the public
 root

@@ -19,7 +19,7 @@ attempts on average; the two lower trees of a signature (64 leaves each) are reb
     bots                                 keep the whole top layer, 2^22 leaves
 
 A hash of a tree, of FORS or of a chain is Keccak-256(P || ADRS || payload) truncated to n bytes, P the n-byte
-public seed and ADRS FIPS 205's 32-byte address (the WOTS+C encoding and the digest keep more of the 32 bytes:
+public parameter and ADRS FIPS 205's 32-byte address (the WOTS+C encoding and the digest keep more of the 32 bytes:
 the 144 bits of the 36 digits, and every byte), and l bytes cost floor(l / 136) + 1 Keccak-f permutations, the
 unit of every cost here. The digest is one call in FIPS 205's H_msg layout, R || P || root || M' with
 M' = 0x00 || 11 || "leanSPHINCS" || m (103 bytes: the message m is 288 bits, 2n), read index first: one permutation,

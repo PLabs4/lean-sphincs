@@ -11,29 +11,28 @@
 \newcommand{\cat}{\,\|\,}
 
 \begin{document}
-\noindent{\Large\bfseries leanSphincs: parameters}
+\begin{center}{\Large\bfseries leanSphincs}\end{center}
 
 \section*{Parameters}
 
 \begin{tabular}{ll}
 \toprule
 hash size & $n = 18$ bytes \\
-security claim & for a key within its lifetime, forgery probability at most $q / 2^{143}$, $q$ the hash calls of the whole \\
- & SUF-CMA game (the adversary's and the honest signer's and verifier's) \\
-message & $m$: 36 bytes (288 bits) \\
+security level & 143 bits SUF-CMA in the (classical) RPM ($\approx 71$ bits in the QRPM, estimated) \\
+message & $m$: 36 bytes \\
 signature & 5{,}826 bytes; public key 36 bytes \\
 lifetime & $2^{19.4}$ signatures for standard users, \\
  & $2^{30.4}$ signatures for bots \\
 hypertree & 3 layers of heights $22, 6, 6$ (top first), $h = 34$ \\
 FORS & $k = 18$ trees of height $a = 9$ \\
-WOTS+C & $v = 36$ chains of length $w = 16$ (4-bit digits, 15 steps), target sum $T = 340$, a 4-byte counter \\
-hash & Keccak-256 (Ethereum's, padding \texttt{0x01}); secrets with SHAKE256 \\
+WOTS+C & $v = 36$ chains of length $w = 16$, target sum $T = 340$, a 4-byte counter \\
+hash & Keccak-256; secrets with SHAKE256 \\
 \bottomrule
 \end{tabular}
 
 \section*{Hash functions}
 
-With $P$ the public seed ($n$ bytes), $\mathrm{ADRS}$ the 32-byte address (below) and $\lfloor x \rfloor_n$ the first
+With $P$ the public parameter ($n$ bytes), $\mathrm{ADRS}$ the 32-byte address (below) and $\lfloor x \rfloor_n$ the first
 $n$ bytes of $x$; everything not stated is FIPS~205 (SLH-DSA):
 \begin{align*}
 \mathrm{Th}(P, \mathrm{ADRS}, x) &= \lfloor \mathrm{Keccak256}(P \cat \mathrm{ADRS} \cat x) \rfloor_n \\

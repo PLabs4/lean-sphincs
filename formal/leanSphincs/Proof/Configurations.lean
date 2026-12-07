@@ -48,12 +48,12 @@ set_option backward.isDefEq.respectTransparency false
 a surrogate: 82 bytes, one permutation. -/
 abbrev addressDeriveCost : Nat := callCost (hashBytes + 64)
 
-/-- The hash of a one-time leaf, its `v` chain ends: `n + 32 + n v` bytes (852 for the key: 7
+/-- The hash of a one-time leaf, its `v` chain ends: `n + 32 + n v` bytes (698 for the key: 6
 permutations). -/
 abbrev leafHashCost : Nat := callCost (hashBytes + 32 + hashBytes * numChains)
 
 /-- One one-time leaf of key generation: its `⌈v / s⌉` SHAKE256 derivations, its `v (2^w - 1)` chain
-steps and its leaf hash. For the key `7 + 600 + 7 = 614` permutations (`leaf` of the parameter
+steps and its leaf hash. For the key `6 + 540 + 6 = 552` permutations (`leaf` of the parameter
 search's cost model). -/
 def keygenLeafCost : Nat :=
   groupCount numChains * addressDeriveCost + numChains * (chainLength - 1) * stepCost + leafHashCost

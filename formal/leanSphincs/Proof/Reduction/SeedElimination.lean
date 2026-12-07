@@ -12,7 +12,8 @@ public import leanSphincs.Proof.Seed.Keys
 memoizing adversary, plus `2 q / 2^256` for naming the hidden key: the seed (in a derivation input)
 or `SK.prf` (in a randomizer input `SK.prf || P || M'`).
 
-`SK.prf = H(tag || S || 1)` is a seed derivation, programmed with the rest of the key material, so it
+`SK.prf`, 32 bytes of the key derivation (SHAKE256 at `T || ADRS || S`: `keyPrf`), is a seed derivation,
+programmed with the rest of the key material, so it
 is an independent uniform 256-bit value next to the seed. The eager table is split at the
 randomizer inputs of that `SK.prf` into an independent uniform randomizer table; the two runs agree
 until such an input is queried. Each query names the seed or `SK.prf` with probability at most

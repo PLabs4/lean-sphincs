@@ -9,15 +9,15 @@ public import leanSphincs.Proof.Rpm.Cost
 # From the random-oracle model to the random-permutation model
 
 `rpm_of_bits`: if the scheme has `bits` bits of classical security in the library's game (two
-random oracles, Keccak-256 and SHAKE256; `Game.HasClassicalSecurityBits`, which `Secure143`
-spells out), then in the statement's game over the random permutation (`Common.SufCma.forgeryGame`
+random oracles, Keccak-256 and SHAKE256; `Game.HasClassicalSecurityBits`, which `hardwareWallet` and `bots`
+state at 143 bits), then in the statement's game over the random permutation (`Common.SufCma.forgeryGame`
 of `rpmScheme`, SHAKE256's output 126 bytes: the adversary queries `π` and `π⁻¹`, every hash is a sponge over `π`), an adversary
 whose game makes at most `Q ≥ 1` calls of `π` and `π⁻¹` on every path, the honest parties'
 included, wins with probability at most `Q / 2^bits + Q² / 2^509`. The route: the library's
 theorem in the transfer's form (`romBound_of_bits`, `Rpm/Bridge.lean`), then the transfer
 (`Common.SufCma.rpm_bound`, the indifferentiability of the sponge: the term `Q² / 2^509`).
 
-`stronglyUnforgeable_of_bits`: the same at the adversary's own count, leanVM's form
+`stronglyUnforgeable_of_bits`: the same at the adversary's own count
 (`Common.SufCma.StronglyUnforgeable`): the game's total is at most the adversary's own calls `q`
 plus the honest parties' worst case `C = keygenCost + N · signCost + verifierCost` (`Rpm/Cost.lean`,
 `Common.SufCma.forgeryGame_cost`), so the bound is `(q + C) / 2^bits + (q + C)² / 2^509`, and the

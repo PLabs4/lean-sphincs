@@ -11,7 +11,7 @@ key `v144m`): hash values of 18 bytes (digests of `D = 144` bits), WOTS+C of 36 
 22 + 6 + 6 (top first), FORS with 18 trees of height 9. Each theorem holds for every `Params` with the key's
 fields (`Statements/Security.lean` applies them to `Params.hyper18`): the digest size, the chain bound, the total height, the kept
 subtree height `b` (`subtreeHeight`: the top layer keeps `2^(b - 12)` of its `2^22` leaves, the layers below
-are whole), the FORS shape, the keygen credit `K` (`Prefix.keygenHashCost` = `548 · 2^(b - 12) + 2 (22 - (b - 12)) + 1`)
+are whole), the FORS shape, the keygen credit `K` (`Prefix.keygenHashCost` = `548 · 2^(b - 12) + 2 (22 - (b - 12))`)
 and the limit `N`, and a kept top layer that is not empty (`0 < keptHeight topLayer`). Each is
 `ForsPotential.det_bitsFLHD` (the small route at graded rates) at the chain bound `v = 36`, applied to the certificates of the kept subtree
 (`Certificates/H34.lean`). -/

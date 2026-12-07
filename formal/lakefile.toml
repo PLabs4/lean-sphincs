@@ -7,13 +7,14 @@ name = "VCVio"
 git = "https://github.com/Verified-zkEVM/VCVio.git"
 rev = "f1e63c780de398fb62206dd5890f27e1ad64e0e6"
 
-# `leanSphincs.lean` imports every module; `leanSphincs/AxiomsCheck.lean` checks their axioms.
+# `leanSphincs.lean` imports every module; `leanSphincs/AxiomsCheck.lean` checks their axioms and
+# `leanSphincs/StatementsCheck.lean` the headline statements, the security definitions and the keys' parameters.
 # `Model/` (the setting), `Scheme/` (the scheme), `Statements/` (the headline theorems), `Proof/`.
 # Every scheme module carries the `[Params]` instance, which has no free variables: `linter.concreteInstances`
 # would reject it.
 [[lean_lib]]
 name = "leanSphincs"
-roots = ["leanSphincs", "leanSphincs.AxiomsCheck"]
+roots = ["leanSphincs", "leanSphincs.AxiomsCheck", "leanSphincs.StatementsCheck"]
 leanOptions = { autoImplicit = false, relaxedAutoImplicit = false, weak.linter.unusedSectionVars = false, weak.linter.concreteInstances = false }
 
 # Known answers of the Lean Keccak-256 and SHAKE256 (`Tests/*.lean`, `#guard`): the build runs them.

@@ -19,7 +19,7 @@ Keccak-256 alone; the adversary may query both on any input. `experiment` runs t
 sampled random oracles and counts every call of either oracle, the honest parties' included.
 
 **Target.** `SecurityBits P bits`: every adversary whose runs make at most `q ≥ 1` hash calls forges
-with probability at most `q / 2^bits`. `Statements/Security.lean` states it at 143 bits as `Secure143`.
+with probability at most `q / 2^bits`. `Statements/Security.lean` states it at 143 bits (`hardwareWallet`, `bots`).
 -/
 
 open OracleComp OracleSpec ENNReal

@@ -230,8 +230,8 @@ theorem digestCall_eq_first (call : DigestCall) : call = firstCall :=
   Fin.ext (by have := call.isLt; have := digestCalls_eq_one; simp only [firstCall]; omega)
 
 /-- The digest's input (`3 n + 49` bytes) is no tweakable input whose payload is not `2 n + 17` bytes
-(the verifier's payloads are `n`, `n + 4`, `2 n`, `n k` and `n v` bytes: 49 is none of them at 16
-bytes, nor 53 at 18 bytes, nor 57 at 20 bytes). -/
+(the verifier's payloads are `n`, `n + 4`, `2 n`, `n k` and `n v` bytes: 53 is none of them at 18
+bytes). -/
 theorem messageDigestInput_ne_tweakable (parameter parameter' : PublicParameter) (root : Digest)
     (message : Message) (randomness : Randomness) (domain : HashDomain)
     (payload : HashInput) (hlen : payload.length ≠ 2 * hashBytes + 17) :

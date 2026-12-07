@@ -27,7 +27,7 @@ left-aligned, whose 28 low bytes must be zero likewise. The signer derives its s
 call (`prf`: seven of 18 bytes, 126 bytes read, one Keccak-f permutation): a verifier never derives one. The randomizer is that of the specification
 (formal/leanSphincs/Scheme/Definitions.lean: deriveRandomizer, walkStep): see `Scheme.sign`.
 
-The generator and its reference signer are written for any hash size of 16, 20 or 24 bytes, chains of length
+The generator and its reference signer are written for any hash size of 16, 18, 20 or 24 bytes, chains of length
 4, 8, 16 or 32 and any number of layers of trees; this repository uses one parameter set (`configs`).
 
     python3 evm/gen.py                 writes src/ and test/ (needs pycryptodome)
@@ -422,6 +422,7 @@ def verifier_source(s):
 
          n    address   payload   keccak256(0, .) of a step   of a node   chain, step (mstore8)
         16     0x10      0x30              0x40                 0x50          0x2b, 0x2f
+        18     0x12      0x32              0x44                 0x56          0x2d, 0x31
         20     0x14      0x34              0x48                 0x5c          0x2f, 0x33
         24     0x18      0x38              0x50                 0x68          0x33, 0x37
 
@@ -445,7 +446,7 @@ def verifier_source(s):
     as the low bytes of a word ending at 3n + 49, and m0 at 3n + 13 over the zeros between; 3n + 49 bytes are
     hashed, and P is then written back at 0.
 
-    Three regions: the scratch space above, up to 0x80 (the last byte written is at 2n + 67); LEAF, the input
+    Three regions: the scratch space above, up to 0x80 (the last byte written is at 3n + 48, the end of the digest's input); LEAF, the input
     of a one-time key (P | ADRS | the chain ends); ROOTS, the input of the FORS key (P | ADRS | the roots).
     Chain ends and roots are stored as words at steps of n bytes, each over the tail of the one before; the
     tail of the last is in the gap left before the next region.
@@ -994,6 +995,11 @@ def measure_sample(forge, s, calldata):
     return min(gas), round(sum(gas) / len(gas)), max(gas)
 
 
+def file_sha256(*path):
+    import hashlib
+    return hashlib.sha256(open(os.path.join(HERE, *path), "rb").read()).hexdigest()
+
+
 def measure():
     """Runs the tests of the verifier and writes gas.json: the verifier's parameters and the gas of a call to it,
     the largest over the test vectors and GAS_SAMPLE more signatures."""
@@ -1012,6 +1018,7 @@ def measure():
                signature_bytes=s.sig_size, calldata_bytes=log["calldata bytes"][0],
                hash_calls=s.expected_calls, execution_gas=max(gas + [largest]), execution_gas_of_each_vector=gas,
                execution_gas_sample=dict(signatures=GAS_SAMPLE, least=least, mean=mean, largest=largest),
+               verifier_sha256=file_sha256("src", s.name + ".sol"), test_sha256=file_sha256("test", s.name + ".t.sol"),
                calldata_zero_bytes_of_each_vector=log["calldata zero bytes"])
     print(f"{s.name}: at most {out['execution_gas']} gas (vectors {' '.join(map(str, gas))}; {GAS_SAMPLE} signatures: {least} to {largest}, mean {mean}), {s.sig_size} bytes, {s.expected_calls} hash calls")
     open(os.path.join(HERE, "gas.json"), "w").write(json.dumps(out, indent=1) + "\n")

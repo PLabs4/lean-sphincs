@@ -13,8 +13,8 @@ function: wrappers, chains, one-time keys, tree and FORS nodes, encodings, messa
 signing attempts. A SHAKE256 derivation counts as one hash call (in the one-oracle world it is one
 Keccak-256 query, `Scheme/Table.lean`). The `v` chain starts of a one-time key are `⌈v / s⌉`
 derivations, `s = secretsPerHash` per derivation: a one-time key costs `⌈v / s⌉ + v (2^w - 1)` calls,
-`7 + 40 · 15 = 607` for the key. The secrets of the `2^a` leaves of a FORS tree are `⌈2^a / s⌉`
-derivations (`forsDeriveCost`, 86 for the key), and a FORS node at tree level `z` over these secrets
+`6 + 36 · 15 = 546` for the key. The secrets of the `2^a` leaves of a FORS tree are `⌈2^a / s⌉`
+derivations (`forsDeriveCost`, 74 for the key), and a FORS node at tree level `z` over these secrets
 costs `2^(z+1) - 1` calls (its leaf hashes and nodes). -/
 
 open OracleComp OracleSpec
@@ -95,7 +95,7 @@ theorem hashCalls_chainWalk (f : QueryImpl HashSpec Id) (parameter : PublicParam
       rw [chainWalk, hashCalls_bind, dite_eq_left (by omega), hashCalls_tweakableHash, ih _ _ (by omega)]
 
 /-- The `v` chain starts of a one-time key cost `⌈v / s⌉` seed derivations, `s = secretsPerHash`:
-7 for the key (six secrets each, the last four). -/
+6 for the key (seven secrets each, the last one). -/
 theorem hashCalls_otsSecrets (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
     (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex) (seed : MasterSeed) :
     hashCalls f (Seeded.otsSecrets parameter lay tree leaf seed :
@@ -104,7 +104,7 @@ theorem hashCalls_otsSecrets (f : QueryImpl HashSpec Id) (parameter : PublicPara
     hashCalls_pure, Nat.add_zero, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul,
     Nat.mul_one]
 
-/-- A one-time key costs `⌈v / s⌉ + v (2^w - 1)` calls: `7 + 40 · 15 = 607` for the key. -/
+/-- A one-time key costs `⌈v / s⌉ + v (2^w - 1)` calls: `6 + 36 · 15 = 546` for the key. -/
 theorem hashCalls_oneTimePublicKey (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
     (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex) (seed : MasterSeed) :
     hashCalls f (Seeded.oneTimePublicKey parameter lay tree leaf seed :
@@ -118,7 +118,7 @@ theorem hashCalls_oneTimePublicKey (f : QueryImpl HashSpec Id) (parameter : Publ
   simp only [walk, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
 
 /-- The hash calls of a one-time leaf with one node of its tree: `⌈v / s⌉` derivations,
-`v (2^w - 1)` chain steps, the leaf and the node. For the key, `4 + 480 + 1 + 1 = 486`. A subtree of
+`v (2^w - 1)` chain steps, the leaf and the node. For the key, `6 + 540 + 1 + 1 = 548`. A subtree of
 `2^level` leaves costs `leafCost · 2^level - 1` calls. -/
 def leafCost : Nat := groupCount numChains + numChains * (chainLength - 1) + 2
 
@@ -147,8 +147,8 @@ theorem hashCalls_treeNode (f : QueryImpl HashSpec Id) (parameter : PublicParame
       rw [pow_succ, ← Nat.mul_assoc]
       omega
 
-/-- The derivations of the secrets of one FORS tree: `⌈2^a / s⌉` SHAKE256 calls, 86 for the key
-(six secrets each, the last two). -/
+/-- The derivations of the secrets of one FORS tree: `⌈2^a / s⌉` SHAKE256 calls, 74 for the key
+(seven secrets each, the last one). -/
 def forsDeriveCost : Nat := groupCount (2 ^ forsHeight)
 
 /-- The secrets of a FORS tree cost `forsDeriveCost` calls. -/

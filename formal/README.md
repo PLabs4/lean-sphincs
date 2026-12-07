@@ -27,6 +27,10 @@ lake build                      # every proof, every certificate, and the Keccak
 lake build leanSphincs.AxiomsCheck   # the theorems use only propext, Classical.choice and Quot.sound
 ```
 
+`lake build` also builds `leanSphincs/StatementsCheck.lean`, which fails if a headline statement, a security
+definition or a parameter of the two keys is not the one written there. `python3 scripts/check.py` (from the
+repository's root) compares that file with the figures of the page and checks the build's configuration.
+
 `scripts/certificates.py regen` regenerates the certificates (`Proof/Certificates/H34`,
 `Proof/LifetimesH34.lean`) byte for byte. It needs Python 3.12 or later and numpy, and regenerates
 the same files on every platform.

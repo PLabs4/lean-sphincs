@@ -1206,8 +1206,8 @@ def q(x):
 
 # The Lean file stores only the scalars of a table, an option and a near certificate: `poisOf` (Certificates/Build.lean),
 # `buildOptD` and `buildOptND` (Certificates/BuildLevels.lean) rebuild the lists, as fill_poisT, fill_opt and make_optN
-# do here. The checkers and the builders take the digest size (`checkRateD 160`, `buildOptD 160`, ...:
-# Checkers/Levels.lean), the small-route checks also the chain bound (`checkSmallFD 160 54`).
+# do here. The checkers and the builders take the digest size (`checkRateD 144`, `buildOptD 144`, ...:
+# Checkers/Levels.lean), the small-route checks also the chain bound (`checkSmallLD 144 36`).
 
 OPT_FIELDS = ('c1', 'th', 'cthr', 's', 'eC', 'A2', 'gt', 'Jg', 'ht', 'Jh', 'Eg', 'Ee', 'B')
 
@@ -1238,7 +1238,7 @@ def lean_tab(t):
 def upper1(s): return s[:1].upper() + s[1:]
 
 def tag_of(c):
-    """the tag of a kept subtree in the Lean names and the module paths: `h27_b27`, `h27_b18`, `h27_b12`"""
+    """the tag of a kept subtree in the Lean names and the module paths: `h34_b34`, `h34_b21`"""
     return 'h%d_b%d' % (TOTAL, c['b'])
 
 def describe(c):
@@ -1372,8 +1372,8 @@ def emit_one(out, c):
 # ---------------- Module layout ----------------
 # The certificates are written as many small modules, so that the kernel checks build in parallel and start as soon
 # as the checkers are built (`leanSphincs/Proof/Checkers/*.lean`, through `Certificates/BuildLevels.lean`), not after the proofs.
-# `H27.lean` is the text of `emit` (its header and its declarations) cut into modules by name: for a kept subtree
-# with tag T (`h27_b27`, `h27_b18`, `h27_b12`: tag_of), in `H27/<T'>/` (T' = `B27`, `B18`, `B12`):
+# `H34.lean` is the text of `emit` (its header and its declarations) cut into modules by name: for a kept subtree
+# with tag T (`h34_b34`, `h34_b21`: tag_of), in `H34/<T'>/` (T' = `B34`, `B21`):
 #   * Data.lean: every definition (tables, options and their thresholds and bounds, near certificates, rates,
 #     covers), no check;
 #   * Small.lean: the checks of the tables and of the small route (`tab*_ok`, `rate_ok`, `small_ok`, `near_ok`,
@@ -1381,9 +1381,9 @@ def emit_one(out, c):
 #   * Checks<i>.lean: the checks of the cover options (`large*_ok`), cut where the estimated kernel time of a
 #     module would pass OPT_CHUNK seconds (OPT_COST: an option of the split by big indices, `.J`, takes about 2.2 s,
 #     an option of one Chernoff factor, `.F`, about 0.7 s);
-#   * H27/<T'>.lean: the checks of the covers (`cover*_ok`, `covers_ok`), importing the modules above.
-# `H27.lean` keeps the header's documentation and imports the kept subtrees. A module imports the modules that
-# declare the names it uses. With single=True each kept subtree is one module H27/<T'>.lean.
+#   * H34/<T'>.lean: the checks of the covers (`cover*_ok`, `covers_ok`), importing the modules above.
+# `H34.lean` keeps the header's documentation and imports the kept subtrees. A module imports the modules that
+# declare the names it uses. With single=True each kept subtree is one module H34/<T'>.lean.
 OPT_COST = {'J': 2.2, 'F': 0.7}
 OPT_CHUNK = 9.0
 
@@ -1540,7 +1540,7 @@ key `%(key)s`): hash values of %(n)d bytes (digests of `D = %(D)d` bits), WOTS+C
 %(layers)s (top first), FORS with %(k)d trees of height %(a)d. Each theorem holds for every `Params` with the key's
 fields (`Statements/Security.lean` applies them to `Params.%(params)s`): the digest size, the chain bound, the total height, the kept
 subtree height `b` (`subtreeHeight`: the top layer keeps `2^(b - %(below)d)` of its `2^%(t)d` leaves, the layers below
-are whole), the FORS shape, the keygen credit `K` (`Prefix.keygenHashCost` = `%(leaf)d · 2^(b - %(below)d) + 2 (%(t)d - (b - %(below)d)) + 1`)
+are whole), the FORS shape, the keygen credit `K` (`Prefix.keygenHashCost` = `%(leaf)d · 2^(b - %(below)d) + 2 (%(t)d - (b - %(below)d))`)
 and the limit `N`, and a kept top layer that is not empty (`0 < keptHeight topLayer`). Each is
 `ForsPotential.det_bitsFLHD` (the small route at graded rates) at the chain bound `v = %(v)d`, applied to the certificates of the kept subtree
 (`Certificates/H%(h)d.lean`). -/
@@ -1783,7 +1783,7 @@ def scan_limits(jobs, b, lx0, lx1, n0, n1, step, den=32):
     return best
 
 def search_limits(jobs, kept=None):
-    """`limits`: the limits (N, lx) of the kept subtrees at 159 bits, searched in parallel (one worker per kept
+    """`limits`: the limits (N, lx) of the kept subtrees at D - 1 bits, searched in parallel (one worker per kept
     subtree), printed as the lines of LIMITS"""
     kept = KEPT if kept is None else kept
     import concurrent.futures as cf, multiprocessing as mp
@@ -1830,7 +1830,7 @@ if __name__ == '__main__':
         regen(argv[0] if argv else ROOT, jobs)
         print('written')
     elif cmd == 'limits':
-        # limits [B] [--jobs N]: search the limits at 159 bits (of every kept subtree, or of one), to pin in LIMITS
+        # limits [B] [--jobs N]: search the limits at D - 1 bits (of every kept subtree, or of one), to pin in LIMITS
         search_limits(jobs, (int(argv[0]),) if argv else KEPT)
     elif cmd == 'scan':
         # scan B LX0 LX1 N0 N1 STEP [--jobs N]: both routes on the grid of N and of the splits from LX0 down to LX1

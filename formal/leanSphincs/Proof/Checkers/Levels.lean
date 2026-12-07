@@ -5,20 +5,20 @@ public import leanSphincs.Proof.Checkers.Covers
 @[expose] public section
 
 /-! **Checkers at a digest of `D` bits and a WOTS+C code of at most `v` chains.** The checks of the
-certificates, with two numbers as parameters: the digest size `D` (160 for the key of `Statements/Security.lean`) and the
-chain bound `v` (32). What depends on `D`:
+certificates, with two numbers as parameters: the digest size `D` (144 for the key of `Statements/Security.lean`) and the
+chain bound `v` (36). What depends on `D`:
 
 * the unit `2^D` of a budget, the target `q / 2^(D - 1)`, the baseline `(2 (2^D - q) + 1) / 2^(2 D)`;
 * the fixed-point precision of the cover tables, `D + 63` bits (the precision of the moment tables and of
   the Chernoff factors, 128 bits, does not follow `D`: these are not of the order of `2^-D`);
-* the slack term `(q + K + N) / 2^(slackOf D)`, `slackOf D = min (D + 72) 254` (200 at `D = 128`): it pays
+* the slack term `(q + K + N) / 2^(slackOf D)`, `slackOf D = min (D + 72) 254` (216 at `D = 144`): it pays
   the failing searches, the cap terms and the guesses of the seed and of `SK.prf`, `2 q / 2^256`; and the
-  limit `N ≤ 2^(slackOf D - D - 2)` (`2^70` at `D = 128`);
+  limit `N ≤ 2^(slackOf D - D - 2)` (`2^70` at `D = 144`);
 * the constants of the small route: a codeword has at most `v - 1` unit neighbours at one chain and
   `v (v - 1)` in all, and the rate conditions read `v (v - 1)`, `v + 2` and `v`.
 
-Like the other checkers, this module imports no proof: the certificates (`Certificates/H32`,
-`Certificates/Bits100`) evaluate these definitions with `decide +kernel`. -/
+Like the other checkers, this module imports no proof: the certificates (`Certificates/H34`) evaluate
+these definitions with `decide +kernel`. -/
 
 set_option exponentiation.threshold 512
 
