@@ -83,10 +83,10 @@ theorem digest_eq_of_bytes {left right : MessageDigest}
   have := congrArg Fin.val ((finFunctionFinEquiv (m := 256) (n := digestBytes)).symm.injective hfun)
   exact this
 
-/-- The leaf indices are the base-`2^a` digits of the top `k a` bits of the leaf bytes, the leaf of
-tree `κ` digit `k - 1 - κ`. -/
+/-- The leaf indices are the base-`2^a` digits of the top `k a` bits of the leaf bytes (the first
+`MD` bytes of the digest), the leaf of tree `κ` digit `k - 1 - κ`. -/
 theorem digestLeaves_val (digest : MessageDigest) (κ : FTree) :
-    (digestLeaves digest κ).val = digestInt digest (treeIndexBytes + leafIndexBytes) forsMessageBytes /
+    (digestLeaves digest κ).val = digestInt digest 0 forsMessageBytes /
       2 ^ (8 * forsMessageBytes - forsTrees * forsHeight) / (2 ^ forsHeight) ^ (forsTrees - 1 - κ.val) %
         2 ^ forsHeight := by
   have hκ := κ.isLt
@@ -111,12 +111,12 @@ theorem div_lt_of_lt_pow {value width total : Nat} (h : value < 2 ^ total) (hw :
   rwa [← pow_add, Nat.add_sub_cancel' hw]
 
 def digestRest (digest : MessageDigest) : DigestRest :=
-  (⟨digestInt digest (treeIndexBytes + leafIndexBytes) forsMessageBytes %
+  (⟨digestInt digest 0 forsMessageBytes %
         2 ^ (8 * forsMessageBytes - forsTrees * forsHeight),
       Nat.mod_lt _ (Nat.two_pow_pos _)⟩,
-    ⟨digestInt digest 0 treeIndexBytes / 2 ^ (totalHeight - bottomHeight),
+    ⟨digestInt digest forsMessageBytes treeIndexBytes / 2 ^ (totalHeight - bottomHeight),
       div_lt_of_lt_pow (digestInt_lt _ _ _) eight_treeIndexBytes⟩,
-    ⟨digestInt digest treeIndexBytes leafIndexBytes / 2 ^ bottomHeight,
+    ⟨digestInt digest (forsMessageBytes + treeIndexBytes) leafIndexBytes / 2 ^ bottomHeight,
       div_lt_of_lt_pow (digestInt_lt _ _ _) eight_leafIndexBytes⟩)
 
 /-- The view and the unread bits. -/
@@ -147,26 +147,28 @@ theorem digestSplit_injective : Function.Injective digestSplit := by
     have := congrArg (· % 2 ^ bottomHeight) hidx
     rwa [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hkl, Nat.mul_comm, Nat.mul_add_mod,
       Nat.mod_eq_of_lt hkr] at this
-  have h1 : digestInt left 0 treeIndexBytes = digestInt right 0 treeIndexBytes :=
+  have h1 : digestInt left forsMessageBytes treeIndexBytes =
+      digestInt right forsMessageBytes treeIndexBytes :=
     eq_of_div_mod hr1 htree
-  have h2 : digestInt left treeIndexBytes leafIndexBytes = digestInt right treeIndexBytes leafIndexBytes :=
+  have h2 : digestInt left (forsMessageBytes + treeIndexBytes) leafIndexBytes =
+      digestInt right (forsMessageBytes + treeIndexBytes) leafIndexBytes :=
     eq_of_div_mod hr2 hkey
   -- the leaf bytes: the top `k a` bits are the leaves' digits
   set s := 8 * forsMessageBytes - forsTrees * forsHeight
   have hhigh : ∀ digest : MessageDigest,
-      digestInt digest (treeIndexBytes + leafIndexBytes) forsMessageBytes / 2 ^ s <
+      digestInt digest 0 forsMessageBytes / 2 ^ s <
         (2 ^ forsHeight) ^ forsTrees := by
     intro digest
     rw [← pow_mul, Nat.mul_comm forsHeight]
-    have := div_lt_of_lt_pow (digestInt_lt digest (treeIndexBytes + leafIndexBytes) forsMessageBytes)
+    have := div_lt_of_lt_pow (digestInt_lt digest 0 forsMessageBytes)
       (Nat.sub_le (8 * forsMessageBytes)
       (forsTrees * forsHeight))
     rwa [Nat.sub_sub_self eight_forsMessageBytes] at this
   have hdigits : finFunctionFinEquiv.symm
-      (⟨digestInt left (treeIndexBytes + leafIndexBytes) forsMessageBytes / 2 ^ s, hhigh left⟩ :
+      (⟨digestInt left 0 forsMessageBytes / 2 ^ s, hhigh left⟩ :
         Fin ((2 ^ forsHeight) ^ forsTrees)) =
       finFunctionFinEquiv.symm
-        ⟨digestInt right (treeIndexBytes + leafIndexBytes) forsMessageBytes / 2 ^ s, hhigh right⟩ := by
+        ⟨digestInt right 0 forsMessageBytes / 2 ^ s, hhigh right⟩ := by
     funext i
     apply Fin.ext
     rw [finFunctionFinEquiv_symm_apply_val, finFunctionFinEquiv_symm_apply_val]
@@ -175,17 +177,16 @@ theorem digestSplit_injective : Function.Injective digestSplit := by
     rw [digestLeaves_val, digestLeaves_val, show forsTrees - 1 - (forsTrees - 1 - i.val) = i.val by omega]
       at hκ
     exact hκ
-  have h0 : digestInt left (treeIndexBytes + leafIndexBytes) forsMessageBytes =
-      digestInt right (treeIndexBytes + leafIndexBytes) forsMessageBytes :=
+  have h0 : digestInt left 0 forsMessageBytes = digestInt right 0 forsMessageBytes :=
     eq_of_div_mod (congrArg Fin.val (finFunctionFinEquiv.symm.injective hdigits)) hr0
   apply digest_eq_of_bytes
   intro i hi
-  by_cases ht : i < treeIndexBytes
-  · simpa using digestByte_of_digestInt h1 i ht
-  · by_cases hl : i < treeIndexBytes + leafIndexBytes
-    · have := digestByte_of_digestInt h2 (i - treeIndexBytes) (by omega)
+  by_cases hm : i < forsMessageBytes
+  · simpa using digestByte_of_digestInt h0 i hm
+  · by_cases ht : i < forsMessageBytes + treeIndexBytes
+    · have := digestByte_of_digestInt h1 (i - forsMessageBytes) (by omega)
       rwa [Nat.add_sub_cancel' (by omega)] at this
-    · have := digestByte_of_digestInt h0 (i - (treeIndexBytes + leafIndexBytes))
+    · have := digestByte_of_digestInt h2 (i - (forsMessageBytes + treeIndexBytes))
         (by unfold digestBytes at hi; omega)
       rwa [Nat.add_sub_cancel' (by omega)] at this
 
@@ -245,10 +246,18 @@ theorem byte_mod_pow (n i M : Nat) (h : 8 * i + 8 ≤ M) :
   rw [pow_add, Nat.mod_mul_right_div_self, pow_add, show (256 : Nat) = 2 ^ 8 by norm_num,
     Nat.mod_mod_of_dvd _ (Dvd.intro _ rfl : (2 : Nat) ^ 8 ∣ 2 ^ 8 * 2 ^ r)]
 
-/-- The index lies in the first `TB + LB ≤ 6` bytes, all in the first call. -/
+/-- The index is `TB + LB ≤ 6` bytes. -/
 theorem indexBytes_le : treeIndexBytes + leafIndexBytes ≤ 6 := by
   have := bottomHeight_le; have := totalHeight_le_34
   unfold treeIndexBytes leafIndexBytes
+  omega
+
+/-- The digest is at most 32 bytes (`MD ≤ 26`, `Params.forsBits_le`): the index, its last `TB + LB`
+bytes, lies in the first call. -/
+theorem digestBytes_le : digestBytes ≤ 32 := by
+  have := Params.forsBits_le
+  have := indexBytes_le
+  unfold digestBytes forsMessageBytes
   omega
 
 theorem digestInt_congr {left right : MessageDigest} {start count : Nat}
@@ -260,13 +269,14 @@ theorem digestInt_congr {left right : MessageDigest} {start count : Nat}
 /-- **The index of the digest is the index of the first call.** -/
 theorem digestIndex_truncate (outputs : DigestCall → HashOutput) :
     digestIndex (truncateMessageDigest outputs) = blockIndex (outputs firstCall) := by
-  have hbyte : ∀ i, i < treeIndexBytes + leafIndexBytes →
+  have hbytes : digestBytes = treeIndexBytes + leafIndexBytes + forsMessageBytes := rfl
+  have hbyte : ∀ i, i < digestBytes →
       digestByte (truncateMessageDigest outputs) i =
         digestByte (BitVec.ofNat messageDigestBits (outputs firstCall).toNat) i := by
     intro i hi
-    have h5 := indexBytes_le
+    have h32 := digestBytes_le
     have hdb : 8 * i + 8 ≤ messageDigestBits := by
-      unfold messageDigestBits digestBytes; omega
+      unfold messageDigestBits; omega
     simp only [digestByte, truncateMessageDigest, BitVec.toNat_ofNat]
     rw [byte_mod_pow _ _ _ hdb, byte_mod_pow _ _ _ hdb, ← digestValue_mod,
       byte_mod_pow _ _ hashOutputBits (by unfold hashOutputBits; omega)]

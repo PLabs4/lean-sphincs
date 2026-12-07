@@ -36,10 +36,10 @@ generation builds a kept subtree of the top layer; the kept instances are those 
 * a tree is hashed up to its root (levels `1 .. a`), and the FORS key of an instance is
   `T_k(root_0 || ... || root_{k-1})`, one `n`-byte hash of the `k` roots (FIPS 205's `fors_pkFromSig`);
 * the digest is FIPS 205's `H_msg`, one call `H(R || P || root || M')` (`M'` the framing of the
-  randomizer) cut to its first `DIGEST_BYTES = TB + LB + MD ≤ 32` bytes, whose fields are FIPS 205
-  Algorithm 19's with the index first: the tree and the leaf of the bottom layer (big-endian
-  integers), which make the index `idx`, then the `k` leaf indices (`a` bits each, most significant
-  bit first). A grinding attempt is that one call;
+  randomizer) cut to its first `DIGEST_BYTES = MD + TB + LB ≤ 32` bytes, whose fields are FIPS 205
+  Algorithm 19's in its order: the `k` leaf indices (`a` bits each, most significant bit first),
+  then the tree and the leaf of the bottom layer (big-endian integers), which make the index `idx`.
+  A grinding attempt is that one call;
 * an opening reveals, per tree, the secret of the selected leaf and its `a` auth nodes, the siblings
   at heights `0 .. a - 1`: the verifier folds all `a` levels to the root.
 
@@ -390,25 +390,26 @@ def secretOf (i : Nat) (output : ShakeOutput) : Digest :=
 
 /-! ### The message digest: `DIGEST_BYTES` bytes from `⌈DIGEST_BYTES / 32⌉` calls
 
-The digest is FIPS 205's `H_msg` output with the index first: `TB` bytes of the bottom layer's tree,
-then `LB` bytes of its leaf, then `MD` bytes of FORS leaf indices. `TB + LB ≤ 6` since `h ≤ 34`
-(`indexBytes_le`, `Scheme/DigestView.lean`; 4 + 1 for the key of `Statements/Security.lean`), so the index lies in the
-first call. -/
+The digest is FIPS 205's `H_msg` output, read in FIPS 205's order (`slh_sign_internal`): `MD` bytes
+of FORS leaf indices, then `TB` bytes of the bottom layer's tree, then `LB` bytes of its leaf (21,
+then 4, then 1 for the key of `Statements/Security.lean`). `TB + LB ≤ 6` since `h ≤ 34` and
+`MD ≤ 26` (`Params.forsBits_le`), so `DIGEST_BYTES ≤ 32` (`indexBytes_le`, `digestBytes_le`,
+`Scheme/DigestView.lean`) and the index lies in the first call, the only one. -/
 
 /-- `h_bottom`, the height of the bottom layer: `h` for a one-layer key, `lowerHeight` for a layered
-one. The index is the bottom layer's tree, then its leaf. -/
+one. The index is the bottom layer's tree, then its leaf, after the `k` leaf indices. -/
 def bottomHeight : Nat := layerHeight bottomLayer
 
-/-- `MD = ⌈k a / 8⌉`, the bytes of the `k` leaf indices. -/
+/-- `MD = ⌈k a / 8⌉`, the bytes of the `k` leaf indices: the first bytes of the digest. -/
 def forsMessageBytes : Nat := (forsTrees * forsHeight + 7) / 8
 
-/-- `TB = ⌈(h - h_bottom) / 8⌉`, the bytes of the bottom layer's tree. -/
+/-- `TB = ⌈(h - h_bottom) / 8⌉`, the bytes of the bottom layer's tree: the bytes after the `MD`. -/
 def treeIndexBytes : Nat := (totalHeight - bottomHeight + 7) / 8
 
-/-- `LB = ⌈h_bottom / 8⌉`, the bytes of the bottom layer's leaf. -/
+/-- `LB = ⌈h_bottom / 8⌉`, the bytes of the bottom layer's leaf: the last bytes of the digest. -/
 def leafIndexBytes : Nat := (bottomHeight + 7) / 8
 
-/-- `DIGEST_BYTES = TB + LB + MD`. -/
+/-- `DIGEST_BYTES = TB + LB + MD`; the bytes lie in the order `MD`, `TB`, `LB`. -/
 def digestBytes : Nat := treeIndexBytes + leafIndexBytes + forsMessageBytes
 
 /-- The digest's length in bits. -/
@@ -896,21 +897,23 @@ def digestByte (digest : MessageDigest) (i : Nat) : Nat := digest.toNat / 2 ^ (8
 def digestInt (digest : MessageDigest) (start count : Nat) : Nat :=
   ∑ i : Fin count, digestByte digest (start + (count - 1 - i.val)) * 256 ^ i.val
 
-/-- The bottom layer's tree: the first `TB` bytes, a big-endian integer cut to `h - h_bottom` bits. -/
-def digestTree (digest : MessageDigest) : Nat :=
-  digestInt digest 0 treeIndexBytes % 2 ^ (totalHeight - bottomHeight)
-
-/-- The bottom layer's leaf: the `LB` bytes after the tree, a big-endian integer cut to `h_bottom`
-bits. -/
-def digestKeypair (digest : MessageDigest) : Nat :=
-  digestInt digest treeIndexBytes leafIndexBytes % 2 ^ bottomHeight
-
-/-- The leaf indices of a digest (FIPS 205's `base_2b(md, a, k)`): the leaf of tree `κ` is bits
-`a κ .. a κ + a - 1` of the `MD` bytes after the index, most significant bit first. -/
+/-- The leaf indices of a digest (FIPS 205's `base_2b(md, a, k)`, `md` the first `MD` bytes): the leaf
+of tree `κ` is bits `a κ .. a κ + a - 1` of the digest, most significant bit first (bit `8 i + j` is
+bit `7 - j` of byte `i`; the last `8 MD - k a` bits of the `MD` bytes are not read). -/
 def digestLeaves (digest : MessageDigest) : FTree → FLeaf := fun κ =>
-  ⟨digestInt digest (treeIndexBytes + leafIndexBytes) forsMessageBytes /
+  ⟨digestInt digest 0 forsMessageBytes /
       2 ^ (8 * forsMessageBytes - forsHeight * (κ.val + 1)) % 2 ^ forsHeight,
     Nat.mod_lt _ (Nat.two_pow_pos _)⟩
+
+/-- The bottom layer's tree (FIPS 205's `idx_tree`): the `TB` bytes after the `MD`, a big-endian
+integer cut to `h - h_bottom` bits. -/
+def digestTree (digest : MessageDigest) : Nat :=
+  digestInt digest forsMessageBytes treeIndexBytes % 2 ^ (totalHeight - bottomHeight)
+
+/-- The bottom layer's leaf (FIPS 205's `idx_leaf`): the `LB` bytes after the tree, the last of the
+digest, a big-endian integer cut to `h_bottom` bits. -/
+def digestKeypair (digest : MessageDigest) : Nat :=
+  digestInt digest (forsMessageBytes + treeIndexBytes) leafIndexBytes % 2 ^ bottomHeight
 
 theorem bottomHeight_le : bottomHeight ≤ totalHeight :=
   (layerHeight_le bottomLayer).trans (Nat.sub_le _ _)
@@ -929,8 +932,9 @@ def digestIndex (digest : MessageDigest) : Index :=
       _ ≤ 2 ^ (totalHeight - bottomHeight) * 2 ^ bottomHeight :=
           Nat.mul_le_mul_right _ (Nat.succ_le_of_lt ht)⟩
 
-/-- The index the first digest call selects, its first `TB + LB` bytes: the index of every digest
-whose first call it is (`digestIndex_truncate`). -/
+/-- The index the first digest call selects, its `TB + LB` bytes after the first `MD`: the index of
+every digest whose first call it is (`digestIndex_truncate`; the digest is the first `DIGEST_BYTES ≤ 32`
+bytes of that call). -/
 def blockIndex (first : HashOutput) : Index :=
   digestIndex (BitVec.ofNat messageDigestBits first.toNat)
 
