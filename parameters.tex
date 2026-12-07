@@ -51,8 +51,10 @@ From the 32-byte seed $S$, $P$ and $\mathit{SK.prf}$ are the first 18 and the ne
 
 \section*{Hash inputs}
 
-$A(l, t, \tau, \kappa, w_2, w_3)$ is the 32-byte address: layer, tree, type, key pair and two words, big-endian, unused
-fields 0. $\mathrm{Th}(P, A, x)$ is the first 18 bytes of $\mathrm{Keccak256}(P \cat A \cat x)$. ``as F'' means the input layout of FIPS~205's F, with our sizes (a 32-byte $S$ and $\mathit{SK.prf}$) and our reading of the output (the digest's fields, the randomizer's walk).
+$A(l, t, \tau, \kappa, w_2, w_3)$ is the 32-byte address, FIPS~205's ADRS: layer $l$ (4 bytes, 0 at the bottom) $\cat$ tree
+$t$ (12) $\cat$ type $\tau$ (4) $\cat$ key pair $\kappa$ (4) $\cat$ $w_2$ (4) $\cat$ $w_3$ (4), each big-endian and 0 when
+unused. It says where a hash sits: a tree (its layer and its index in the layer), a leaf of that tree (the key pair), and
+in $w_2$, $w_3$ a chain and a step of it, or the height and the index of a node. $\mathrm{Th}(P, A, x)$ is the first 18 bytes of $\mathrm{Keccak256}(P \cat A \cat x)$. ``as F'' means the input layout of FIPS~205's F, with our sizes (a 32-byte $S$ and $\mathit{SK.prf}$) and our reading of the output (the digest's fields, the randomizer's walk).
 
 \smallskip
 {\small
@@ -82,10 +84,9 @@ address type, as in FIPS~205; the digest and the randomizer have no address, and
 
 \section*{Conventions}
 
-\textbf{Address.} layer (4 bytes, counted from the bottom) $\cat$ tree (12) $\cat$ type (4) $\cat$ key pair (4) $\cat$ word2 (4)
-$\cat$ word3 (4), big-endian. Types 0--6 are FIPS~205's (0 chain step, word2 = chain, word3 = step; 1 one-time public key;
-2 tree node, word2 = height, word3 = index; 3 FORS leaf or node, word2 = height, word3 = index $c \cdot 2^{a-z} + j$ in
-tree $c$; 4 FORS key; 5, 6 secrets of a one-time key or a FORS tree), 7 the WOTS+C encoding, 11 a surrogate (word2 = level), 12 the key derivation.
+\textbf{Address types.} 0 to 6 are FIPS~205's: 0 chain step ($w_2$ = chain, $w_3$ = step); 1 one-time public key;
+2 tree node ($w_2$ = height, $w_3$ = index); 3 FORS leaf or node ($w_2$ = height, $w_3$ = index $c \cdot 2^{a-z} + j$ in
+tree $c$); 4 FORS key; 5, 6 secrets of a one-time key or of a FORS tree. Ours: 7 the WOTS+C encoding, 11 a surrogate ($w_2$ = level), 12 the key derivation.
 FORS uses layer 0 and the tree and leaf of the bottom index. A derivation call carries the address of the first of its 7
 secrets: call $g$ gives chains (or leaves of one FORS tree) $7g, \dots, 7g+6$, the last call fewer; secret $j$ is bytes
 $18 (j \bmod 7)$ to $18 (j \bmod 7) + 17$ of the output.
