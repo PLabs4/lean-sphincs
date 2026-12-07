@@ -176,12 +176,10 @@ def RichWin (result : ((Option Outcome × List HiddenGraph.Coordinate) × List (
     QueryCache HashSpec) : Prop :=
   ∃ value, result.1.1.1 = some value ∧ outcomeWins value = true
 
-/-- The data of one public/structural sample, with the walk steps `steps` (the steps matter only
-to the signer; the keys and paths do not depend on them). -/
+/-- The data of one public/structural sample. -/
 noncomputable def sampleData (keyOutput : HashOutput) (fixed : HiddenGraph.Table)
-    (highs : CoordinateHighs) (remaining : RemainingOutputs) (steps : Message → Randomness := fun _ => 0) :
-    PublicData :=
+    (highs : CoordinateHighs) (remaining : RemainingOutputs) : PublicData :=
   GraphView.publicData (labelsOf (splitMaterial keyOutput highs remaining fixed)
-    (splitAnswers highs remaining fixed)) steps
+    (splitAnswers highs remaining fixed))
 
 end leanSphincs.Security.HiddenBridge

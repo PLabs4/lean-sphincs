@@ -70,9 +70,9 @@ attribute [local irreducible] ReferenceChoice.search encodingAttemptLimit Concre
 omit [ShakeTable] in
 /-- A signing loop that returns a signature revealed exactly that signature's coordinates. -/
 theorem signLoop_revealed (parameter : PublicParameter) (data : PublicData) (message : Message)
-    (step : Randomness) (attempts : Nat) (randomness : Randomness) (result : RunResult (Option Signature))
+    (attempts : Nat) (randomness : Randomness) (result : RunResult (Option Signature))
     (hresult : result ∈ support (costRun f table (withReveals
-      (signCostSourceLoop parameter data message step attempts randomness)))) :
+      (signCostSourceLoop parameter data message attempts randomness)))) :
     ∀ signature, result.1.1 = some signature →
       (∃ pair, assembledEncodings f parameter data (digestIndex (evalWithAnswerFn f
         (messageDigest parameter data.root message signature.randomness : OracleComp HashSpec MessageDigest))) = some pair) ∧
@@ -96,7 +96,7 @@ theorem signLoop_revealed (parameter : PublicParameter) (data : PublicData) (mes
           (hvalue ▸ hsome)
         rw [hrandomness]
         exact ⟨hpair, hreveals⟩
-      · exact ih (randomness + step) r4 h4
+      · exact ih (randomness + 1) r4 h4
 
 omit [ShakeTable] in
 /-- A signature returned by the signer revealed exactly that signature's coordinates. -/
@@ -112,7 +112,7 @@ theorem sign_revealed (parameter : PublicParameter) (data : PublicData) (message
   obtain ⟨hr1, -⟩ := costRun_withReveals_liftProb f table _ r1 h1
   dsimp only
   rw [hr1, List.nil_append]
-  exact signLoop_revealed f table parameter data message _ _ _ r2 h2
+  exact signLoop_revealed f table parameter data message _ _ r2 h2
 
 omit [ShakeTable] in
 /-- **Signed entries reveal their coordinates, along the interaction.** -/

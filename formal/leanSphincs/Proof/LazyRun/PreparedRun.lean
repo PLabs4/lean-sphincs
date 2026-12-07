@@ -138,18 +138,18 @@ def badFor (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : Coordin
 /-- One table: the stopped run against the comparison run. -/
 theorem stopped_table_le (hb : 0 < keptHeight topLayer) (adversary : Adversary) (q : ℕ) (hq : q < 2 ^ 256)
     (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
-    (remaining : RemainingOutputs) (steps : Message → Randomness)
+    (remaining : RemainingOutputs)
     (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
     (hprepared : prepared ∈ support (preparation keyOutput fixed highs remaining))
     (table : Coordinate → Digest) (hagree : Agrees (knownOf fixed) table) :
     Pr{let x ← HiddenOutside.stopped (sampleModel keyOutput highs) table
         (erase (trace (richProgram (internalize adversary) q (truncateHash keyOutput)
-          (sampleData keyOutput fixed highs remaining steps))))
+          (sampleData keyOutput fixed highs remaining))))
         (knownOf fixed) prepared.2}[(HiddenReveal.StopOr RichWin) x] ≤
       Pr{let r ←
         fixedRun (sampleModel keyOutput highs) table
           (erase (trace (richProgram (internalize adversary) q (truncateHash keyOutput)
-            (sampleData keyOutput fixed highs remaining steps))))
+            (sampleData keyOutput fixed highs remaining))))
           (DebtState.start prepared.2 (knownOf fixed))}[CorrectGuess table r.2 ∨
           badFor keyOutput fixed highs remaining prepared.1 table (r.1, r.2.cache)] := by
   have htable := (agrees_iff_extending _ table).1 hagree
@@ -161,7 +161,7 @@ theorem stopped_table_le (hb : 0 < keptHeight topLayer) (adversary : Adversary) 
   · obtain ⟨outcome, hres, hw⟩ := hwin
     simp only at hres
     subst hres
-    rcases win_implies_bad hb adversary q hq keyOutput fixed highs remaining steps prepared hprepared table htable
+    rcases win_implies_bad hb adversary q hq keyOutput fixed highs remaining prepared hprepared table htable
       outcome reveals entries cacheF hr hw with h | h
     · exact Or.inl h
     · exact Or.inr ⟨outcome, rfl, h⟩
@@ -170,17 +170,17 @@ set_option maxRecDepth 100000 in
 /-- **From the stopped experiment to the interpreted run.** -/
 theorem stopped_le_interp (hb : 0 < keptHeight topLayer) (adversary : Adversary) (q : ℕ) (hq : q < 2 ^ 256)
     (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
-    (remaining : RemainingOutputs) (steps : Message → Randomness)
+    (remaining : RemainingOutputs)
     (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
     (hprepared : prepared ∈ support (preparation keyOutput fixed highs remaining))
     (tg : Targeting HashInput HashOutput Coordinate) :
     Pr{let x ← HiddenOutside.stoppedExperiment (sampleModel keyOutput highs)
         (erase (trace (richProgram (internalize adversary) q (truncateHash keyOutput)
-          (sampleData keyOutput fixed highs remaining steps))))
+          (sampleData keyOutput fixed highs remaining))))
         (knownOf fixed) prepared.2}[(HiddenReveal.StopOr RichWin) x] ≤
       Pr{let x ←
         interp tg prepared.2 (sampleModel keyOutput highs)
-          (costGameX (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining steps)
+          (costGameX (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining)
             (internalize adversary)) q (DebtState.start prepared.2 (knownOf fixed)) >>=
           fun result => (fun table => (table, result)) <$> completion result.2.known}[CorrectGuess x.1 x.2.2 ∨
           badFor keyOutput fixed highs remaining prepared.1 x.1 (((x.2.1.1, x.2.1.2.1), x.2.1.2.2.1), x.2.2.cache)] := by
@@ -189,7 +189,7 @@ theorem stopped_le_interp (hb : 0 < keptHeight topLayer) (adversary : Adversary)
   calc _ ≤ ∑' table, Pr{let x ← completion (knownOf fixed)}[x = table] *
         Pr{let r ← (fixedRun (sampleModel keyOutput highs) table
             (erase (trace (richProgram (internalize adversary) q (truncateHash keyOutput)
-              (sampleData keyOutput fixed highs remaining steps))))
+              (sampleData keyOutput fixed highs remaining))))
             (DebtState.start prepared.2 (knownOf fixed)))}[CorrectGuess table r.2 ∨
             badFor keyOutput fixed highs remaining prepared.1 table (r.1, r.2.cache)] := by
         refine tsum_le_tsum fun table => ?_
@@ -199,13 +199,13 @@ theorem stopped_le_interp (hb : 0 < keptHeight topLayer) (adversary : Adversary)
             rw [support_map] at htab
             obtain ⟨t, _, rfl⟩ := htab
             exact fun c v hc => completion_known _ c v hc t
-          have := stopped_table_le hb adversary q hq keyOutput fixed highs remaining steps prepared
+          have := stopped_table_le hb adversary q hq keyOutput fixed highs remaining prepared
             hprepared table hag
           exact mul_le_mul_right this _
         · rw [(prEvent_eq_zero_of_not_mem_support _) htab, zero_mul, zero_mul]
     _ = Pr{let x ← (withTable (fun table => fixedRun (sampleModel keyOutput highs) table
             (erase (trace (richProgram (internalize adversary) q (truncateHash keyOutput)
-              (sampleData keyOutput fixed highs remaining steps))))
+              (sampleData keyOutput fixed highs remaining))))
             (DebtState.start prepared.2 (knownOf fixed)))
             (knownOf fixed))}[CorrectGuess x.1 x.2.2 ∨
             badFor keyOutput fixed highs remaining prepared.1 x.1 (x.2.1, x.2.2.cache)] := by
@@ -215,7 +215,7 @@ theorem stopped_le_interp (hb : 0 < keptHeight topLayer) (adversary : Adversary)
         rw [prEvent_map]
     _ = Pr{let x ← (lazyRun (sampleModel keyOutput highs)
             (erase (trace (richProgram (internalize adversary) q (truncateHash keyOutput)
-              (sampleData keyOutput fixed highs remaining steps))))
+              (sampleData keyOutput fixed highs remaining))))
             (DebtState.start prepared.2 (knownOf fixed)) >>= fun result =>
               (fun table => (table, result)) <$> completion result.2.known)}[CorrectGuess x.1 x.2.2 ∨
             badFor keyOutput fixed highs remaining prepared.1 x.1 (x.2.1, x.2.2.cache)] :=
@@ -226,13 +226,13 @@ theorem stopped_le_interp (hb : 0 < keptHeight topLayer) (adversary : Adversary)
         have hcomp : ((fun out : Run HashInput Coordinate HiddenBridge.Outcome × State =>
               (((out.1.1, out.1.2.1), out.1.2.2.1), out.2)) <$>
             interp tg prepared.2 (sampleModel keyOutput highs)
-              (costGameX (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining steps)
+              (costGameX (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining)
                 (internalize adversary)) q (DebtState.start prepared.2 (knownOf fixed))) >>=
               (fun result => (fun table => (table, result)) <$> completion result.2.known) =
             (fun x : (Coordinate → Digest) × (Run HashInput Coordinate HiddenBridge.Outcome × State) =>
               (x.1, (((x.2.1.1, x.2.1.2.1), x.2.1.2.2.1), x.2.2))) <$>
             (interp tg prepared.2 (sampleModel keyOutput highs)
-              (costGameX (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining steps)
+              (costGameX (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining)
                 (internalize adversary)) q (DebtState.start prepared.2 (knownOf fixed)) >>=
               fun result => (fun table => (table, result)) <$> completion result.2.known) := by
           rw [bind_map_left, map_bind]
@@ -360,14 +360,14 @@ end Dep
 
 /-- **A failed layer search is a failed prepared search.** -/
 theorem layerCostSearch_fail (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
-    (remaining : RemainingOutputs) (steps : Message → Randomness)
+    (remaining : RemainingOutputs)
     (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
     (hprepared : prepared ∈ support (preparation keyOutput fixed highs remaining))
     (tg : Targeting HashInput HashOutput Coordinate) (index : Index) (lay : Layer)
     (budget : ℕ) (s1 : State) (hprep : Prepared prepared.2 s1)
     (out : Run HashInput Coordinate (Option (Counter × Encoding)) × State)
     (hout : out ∈ support (interp tg prepared.2 (sampleModel keyOutput highs)
-      (layerCostSearch (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining steps)
+      (layerCostSearch (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining)
         index lay) budget s1))
     (hnone : out.1.1 = some none) : prepared.1 (keyAt index lay) = none := by
   set model := sampleModel keyOutput highs
@@ -410,14 +410,14 @@ theorem layerCostSearch_fail (keyOutput : HashOutput) (fixed : HiddenGraph.Table
 
 /-- **A failed final assembly is at a failing index.** -/
 theorem finishRest_fail (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
-    (remaining : RemainingOutputs) (steps : Message → Randomness)
+    (remaining : RemainingOutputs)
     (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
     (hprepared : prepared ∈ support (preparation keyOutput fixed highs remaining))
     (tg : Targeting HashInput HashOutput Coordinate) (m : Message) (ρ : Randomness) (digest : MessageDigest)
     (budget : ℕ) (s1 : State) (hprep : Prepared prepared.2 s1)
     (out : Run HashInput Coordinate (Option Signature) × State)
     (hout : out ∈ support (interp tg prepared.2 (sampleModel keyOutput highs)
-      (finishRest (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining steps) m ρ digest) budget s1))
+      (finishRest (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining) m ρ digest) budget s1))
     (hnone : out.1.1 = some none) :
     (Lifetime.localDigestView digest).1 ∈ failSet prepared.1 := by
   set model := sampleModel keyOutput highs
@@ -435,12 +435,12 @@ theorem finishRest_fail (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (hi
   · rw [hres2, hn] at hnone; cases hnone
   rcases found with _ | found
   · exact interp_sequenceDep_none tg prepared.2 model (Prepared prepared.2)
-      (layerCostSearch (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining steps)
+      (layerCostSearch (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining)
         (digestIndex digest))
       (fun lay => prepared.1 (keyAt (digestIndex digest) lay) = none)
       (fun lay budget s hs out hout x v hx =>
         (interp_extends tg prepared.2 model _ budget s out hout).1 x v (hs x v hx))
-      (fun lay budget s hs out hout hnone => layerCostSearch_fail keyOutput fixed highs remaining steps
+      (fun lay budget s hs out hout hnone => layerCostSearch_fail keyOutput fixed highs remaining
         prepared hprepared tg (digestIndex digest) lay budget s hs out hout hnone)
       _ o1.2 (fun x v hx => hext1.1 x v (hprep x v hx)) o3 ho3 hfound
   · exfalso

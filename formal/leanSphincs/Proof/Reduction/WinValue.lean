@@ -198,18 +198,18 @@ theorem tsum_prob_mul_le {ρ : Type} (p : ProbComp ρ) (C : ℝ≥0∞) :
 /-! ### One message: a derived randomizer base read once is a fresh uniform start -/
 
 omit [ShakeTable] in
-/-- Averaging the planted base `R0` of one message, its step fixed: the deterministic signer (one
+/-- Averaging the planted base `R0` of one message: the deterministic signer (one
 tick, then the scan from the base) wins at most as often as the scan from a uniform start. -/
 theorem row_le {α : Type} (E : α → Prop) (parameter : PublicParameter) (data : PublicData)
     (message : Message) (k : Option Signature → OracleComp CostSpec α) (n b : ℕ) :
     ∑' r, Pr{let x ← ($ᵗ Randomness : ProbComp Randomness)}[x = r] *
         val g c E ((HiddenCost.tick 1 >>= fun _ =>
-          signCostSourceLoop parameter data message (data.step message) n r) >>= k) b ≤
+          signCostSourceLoop parameter data message n r) >>= k) b ≤
       val g c E (((liftM ($ᵗ Randomness : ProbComp Randomness) : OracleComp CostSpec Randomness) >>=
-        fun start => signCostSourceLoop parameter data message (data.step message) n start) >>= k) b := by
+        fun start => signCostSourceLoop parameter data message n start) >>= k) b := by
   calc
     _ ≤ ∑' r, Pr{let x ← ($ᵗ Randomness : ProbComp Randomness)}[x = r] *
-          val g c E (signCostSourceLoop parameter data message (data.step message) n r >>= k) b := by
+          val g c E (signCostSourceLoop parameter data message n r >>= k) b := by
       refine tsum_le_tsum fun r => mul_le_mul' le_rfl ?_
       rw [bind_assoc]
       exact val_tick_le g c E 1 _ b
@@ -363,14 +363,14 @@ noncomputable instance ltableSampleable : SampleableType Det.LTable := Sampleabl
 
 omit [ShakeTable] in
 /-- **Averaging the derived base randomizers.** For a program that never repeats a request, the
-deterministic game whose base randomizers are uniform and whose step halves are those of `data`
-wins (within budget) at most as often as the fresh-randomizer game. The step halves are ones that a
-randomizer output holds (`hsteps`). -/
+deterministic game whose base randomizers are uniform wins (within budget) at most as often as the
+fresh-randomizer game, whatever the bytes `highs` of the randomizer outputs after their first `n`:
+the signer does not read them. -/
 theorem avg_advDet (E : Bool → Prop) (parameter : PublicParameter) (data : PublicData)
-    (hsteps : ∀ m, Det.clipHigh (data.steps m) = data.steps m) :
+    (highs : Det.LTable) :
     ∀ (M : OracleComp AdvSpec Forgery) (S : List Message) (L : QueryLog SigningSpec), NoRepeat M S → ∀ b,
       ∑' lows, Pr{let x ← ($ᵗ Det.LTable : ProbComp Det.LTable)}[x = lows] *
-          val g c E (advDet parameter data (Det.joinTable lows data.steps) M L) b ≤
+          val g c E (advDet parameter data (Det.joinTable lows highs) M L) b ≤
         val g c E (advRand parameter data M L) b := by
   intro M
   induction M using OracleComp.inductionOn with
@@ -387,23 +387,23 @@ theorem avg_advDet (E : Bool → Prop) (parameter : PublicParameter) (data : Pub
         simp only [advDet_sign, advRand_sign]
         rw [tsum_uniform_update m]
         have hloc : ∀ (low : Randomness) (lows : Det.LTable),
-            (Det.signCostDet parameter data (Det.joinTable (Function.update lows m low) data.steps) m >>= fun r =>
-              advDet parameter data (Det.joinTable (Function.update lows m low) data.steps) (next r)
+            (Det.signCostDet parameter data (Det.joinTable (Function.update lows m low) highs) m >>= fun r =>
+              advDet parameter data (Det.joinTable (Function.update lows m low) highs) (next r)
                 (L ++ [⟨m, r⟩])) =
             ((HiddenCost.tick 1 >>= fun _ =>
-                signCostSourceLoop parameter data m (data.step m) digestAttemptLimit low) >>= fun r =>
-              advDet parameter data (Det.joinTable lows data.steps) (next r) (L ++ [⟨m, r⟩])) := by
+                signCostSourceLoop parameter data m digestAttemptLimit low) >>= fun r =>
+              advDet parameter data (Det.joinTable lows highs) (next r) (L ++ [⟨m, r⟩])) := by
           intro low lows
           rw [Det.joinTable_update]
           unfold Det.signCostDet
-          rw [Function.update_self, Det.truncateHash_joinHalves, Det.upperHash_joinHalves, hsteps m]
+          rw [Function.update_self, Det.truncateHash_joinHalves]
           exact bind_congr fun r => advDet_update parameter data (next r) (S ++ [m]) _ _ m _ (hrest r)
             (List.mem_append_right _ (List.mem_singleton_self m))
         simp_rw [hloc]
         calc
           _ ≤ ∑' low, Pr{let x ← ($ᵗ Randomness : ProbComp Randomness)}[x = low] *
                 val g c E ((HiddenCost.tick 1 >>= fun _ =>
-                    signCostSourceLoop parameter data m (data.step m) digestAttemptLimit low) >>= fun r =>
+                    signCostSourceLoop parameter data m digestAttemptLimit low) >>= fun r =>
                   advRand parameter data (next r) (L ++ [⟨m, r⟩])) b := by
             refine tsum_le_tsum fun low => mul_le_mul' le_rfl ?_
             exact val_bind_le_avg g c E _ _ _ _ (fun r _ b' => ih r (S ++ [m]) _ (hrest r) b') b
@@ -516,8 +516,8 @@ theorem finishCostSource_det (parameter : PublicParameter) (data : PublicData) (
 
 omit [ShakeTable] in
 theorem signCostDetLoop_det (parameter : PublicParameter) (data : PublicData)
-    (message : Message) (step : Randomness) : ∀ (n : ℕ) (start : Randomness),
-    ∃ x, simulateQ (fixedCostP g c) (signCostSourceLoop parameter data message step n start) = pure x := by
+    (message : Message) : ∀ (n : ℕ) (start : Randomness),
+    ∃ x, simulateQ (fixedCostP g c) (signCostSourceLoop parameter data message n start) = pure x := by
   intro n
   induction n with
   | zero => intro start; exact ⟨none, rfl⟩
@@ -526,14 +526,14 @@ theorem signCostDetLoop_det (parameter : PublicParameter) (data : PublicData)
       simp only [signCostSourceLoop, simulateQ_bind, pure_bind, fixedCostP_liftHash]
       split
       · exact finishCostSource_det g c parameter data message _
-      · exact ih (start + step)
+      · exact ih (start + 1)
 
 omit [ShakeTable] in
 theorem signCostDet_det (parameter : PublicParameter) (data : PublicData) (rnd : Det.RTable)
     (message : Message) :
     ∃ x, simulateQ (fixedCostP g c) (Det.signCostDet parameter data rnd message) = pure x := by
   obtain ⟨x, hx⟩ := signCostDetLoop_det g c parameter data message
-    (walkStep (upperHash (rnd message))) digestAttemptLimit (truncateHash (rnd message))
+    digestAttemptLimit (truncateHash (rnd message))
   exact ⟨x, by rw [Det.signCostDet, simulateQ_bind, fixedCostP_tick, pure_bind, hx]⟩
 
 /-! ### Memoizing at the cost level -/
@@ -637,34 +637,34 @@ theorem memo_game_le (parameter : PublicParameter) (data : PublicData) (rnd : De
 
 omit [ShakeTable] in
 theorem avg_game (parameter : PublicParameter) (data : PublicData)
-    (hsteps : ∀ m, Det.clipHigh (data.steps m) = data.steps m) (adversary : Adversary)
+    (highs : Det.LTable) (adversary : Adversary)
     (hnr : adversary.NoRepeat) (b : ℕ) :
     ∑' lows, Pr{let x ← ($ᵗ Det.LTable : ProbComp Det.LTable)}[x = lows] *
-        val g c (· = true) (Det.costGameDet parameter data (Det.joinTable lows data.steps) adversary) b ≤
+        val g c (· = true) (Det.costGameDet parameter data (Det.joinTable lows highs) adversary) b ≤
       val g c (· = true) (costGame parameter data adversary) b := by
   unfold Det.costGameDet costGame
   refine val_bind_le_avg g c _ _ _ _ _ (fun _ _ b' => ?_) b
   simp only [costRestDet_eq, costRest_eq]
-  exact avg_advDet g c _ parameter data hsteps _ [] [] (hnr _) b'
+  exact avg_advDet g c _ parameter data highs _ [] [] (hnr _) b'
 
 omit [ShakeTable] in
-/-- **Deterministic randomizers, memoized and averaged.** With uniform base randomizers and the step
-halves of `data`, the deterministic game of any adversary wins (within budget) at most as often as
-the fresh-randomizer game of its memoizing version. -/
+/-- **Deterministic randomizers, memoized and averaged.** With uniform base randomizers, and
+whatever the other bytes `highs` of the randomizer outputs, the deterministic game of any adversary
+wins (within budget) at most as often as the fresh-randomizer game of its memoizing version. -/
 theorem win_avg_le (parameter : PublicParameter) (data : PublicData)
-    (hsteps : ∀ m, Det.clipHigh (data.steps m) = data.steps m) (adversary : Adversary)
+    (highs : Det.LTable) (adversary : Adversary)
     (hnr : (Memo.memoAdv adversary).NoRepeat) (b : ℕ) :
     Pr{let x ← (do
         let lows ← ($ᵗ Det.LTable : ProbComp Det.LTable)
-        costRun g c (cap (Det.costGameDet parameter data (Det.joinTable lows data.steps) adversary) b))}[Reduce.Win x] ≤
+        costRun g c (cap (Det.costGameDet parameter data (Det.joinTable lows highs) adversary) b))}[Reduce.Win x] ≤
       Pr{let x ← costRun g c (cap (costGame parameter data (Memo.memoAdv adversary)) b)}[Reduce.Win x] := by
   rw [OracleComp.prEvent_bind_eq_tsum]
   calc
     _ ≤ ∑' lows, Pr{let z ← ($ᵗ Det.LTable : ProbComp Det.LTable)}[z = lows] *
-          val g c (· = true) (Det.costGameDet parameter data (Det.joinTable lows data.steps)
+          val g c (· = true) (Det.costGameDet parameter data (Det.joinTable lows highs)
             (Memo.memoAdv adversary)) b :=
       tsum_le_tsum fun lows => mul_le_mul' le_rfl
         (memo_game_le g c parameter data _ adversary b)
-    _ ≤ _ := avg_game g c parameter data hsteps _ hnr b
+    _ ≤ _ := avg_game g c parameter data highs _ hnr b
 
 end leanSphincs.Security.DetValue

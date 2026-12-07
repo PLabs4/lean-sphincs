@@ -277,10 +277,10 @@ theorem map_signLayer (secretKey : SecretKey) (index : Index) (lay : Layer) :
   | none => simp only [φ.map_pure]
   | some pair => simp only [φ.map_bind, φ.map_pure, map_treePath]
 
-theorem map_signDigestLoop (secretKey : SecretKey) (message : Message) (step : Randomness)
+theorem map_signDigestLoop (secretKey : SecretKey) (message : Message)
     (attempts : Nat) (randomness : Randomness) :
-    φ.map (signDigestLoop secretKey message step attempts randomness) =
-      signDigestLoop secretKey message step attempts randomness := by
+    φ.map (signDigestLoop secretKey message attempts randomness) =
+      signDigestLoop secretKey message attempts randomness := by
   induction attempts generalizing randomness with
   | zero => simp only [signDigestLoop, φ.map_pure]
   | succ attempts ih =>
@@ -288,7 +288,7 @@ theorem map_signDigestLoop (secretKey : SecretKey) (message : Message) (step : R
       congr 1
       funext result
       cases result with
-      | none => exact ih (randomness + step)
+      | none => exact ih (randomness + 1)
       | some index => simp only [φ.map_pure]
 
 /-- **Signing is natural.** -/
@@ -296,7 +296,7 @@ theorem map_sign (secretKey : SecretKey) (message : Message) :
     φ.map (sign secretKey message) = sign secretKey message := by
   simp only [sign, φ.map_bind, map_deriveRandomizer, map_signDigestLoop]
   congr 1
-  funext walk
+  funext base
   congr 1
   funext landed
   cases landed with

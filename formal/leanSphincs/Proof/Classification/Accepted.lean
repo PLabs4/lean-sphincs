@@ -639,7 +639,7 @@ attribute [local irreducible] encodingAt
 /-- The message of every key read from the graph labels: the root label of the tree below, or the
 FORS key label at the bottom. For a retained key it is the key's canonical message. -/
 def labelMessage (labels : CanonicalGraphLabels) (key : OtsKey) : HashInput :=
-  (GraphView.publicData labels fun _ => 0).keyMessage key.1 key.2.1 key.2.2
+  (GraphView.publicData labels).keyMessage key.1 key.2.1 key.2.2
 
 /-- One encoding target per key, at its label message, exempting its canonical search input. -/
 noncomputable def encodingEntry (f : QueryImpl HashSpec Id) (parameter : PublicParameter)

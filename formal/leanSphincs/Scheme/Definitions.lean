@@ -378,11 +378,6 @@ def heightBelow (lay : Layer) : Nat := lowerHeight * (numLayers - 1 - lay.val)
 def truncateHash (output : HashOutput) : Digest :=
   output.extractLsb' 0 digestBits
 
-/-- The output bytes after the first `n` (bytes `n` to 31), zero-extended to `n` bytes: the step of
-the randomizer walk (`32 - n` bytes of the output). -/
-def upperHash (output : HashOutput) : Digest :=
-  output.extractLsb' digestBits digestBits
-
 /-- The part of the output of its derivation that starts chain `i` (or is the secret of leaf `i`):
 secret `i mod s` of the call, its bytes `n (i mod s) .. n (i mod s) + n - 1`. -/
 def secretOf (i : Nat) (output : ShakeOutput) : Digest :=
@@ -1052,18 +1047,13 @@ def keyParameter (keys : ShakeOutput) : PublicParameter := keys.extractLsb' 0 pu
 randomizer. -/
 def keyPrf (keys : ShakeOutput) : HashOutput := keys.extractLsb' digestBits hashOutputBits
 
-/-- The step of a randomizer walk: its lowest bit is set, so the walk `R0 + i * step` does not come
-back before `2^digestBits` attempts. -/
-def walkStep (half : Randomness) : Randomness := half ||| 1#digestBits
-
-/-- One hash per message, `PRF_msg(SK.prf, P, M')`: its first `n` bytes are the base randomizer `R0`
-(leanVM's randomizer), its last `32 - n` bytes, zero-extended to `n` bytes, give the step of the walk
-(`upperHash`). -/
+/-- One hash per message, `PRF_msg(SK.prf, P, M')`, its first `n` bytes (FIPS 205's deterministic
+`PRF_msg`, the output truncated as the tweakable hash's): the base randomizer `R0` (leanVM's
+randomizer). The other `32 - n` bytes of the output are not read. -/
 def deriveRandomizer {m : Type → Type} [Monad m] [HasQuery HashSpec m]
     (prf : HashOutput) (parameter : PublicParameter)
-    (message : Message) : m (Randomness × Randomness) := do
-  let output ← Concrete.oracleHash (randomizerHashInput prf parameter message)
-  return (truncateHash output, walkStep (upperHash output))
+    (message : Message) : m Randomness := do
+  return truncateHash (← Concrete.oracleHash (randomizerHashInput prf parameter message))
 
 noncomputable def sampleMasterSeed : ProbComp MasterSeed :=
   letI := SampleableType.ofFintype MasterSeed
@@ -1262,23 +1252,24 @@ def signLayer (secretKey : SecretKey) (index : Index) (lay : Layer) : m (Option 
   let path ← treePath secretKey.parameter lay tree secretKey.seed leaf
   return some ⟨counter, values, path⟩
 
-/-- Try `randomness, randomness + step, randomness + 2 step, ...`, stopping at the first that lands
-in the kept subtree. -/
-def signDigestLoop (secretKey : SecretKey) (message : Message) (step : Randomness) : Nat → Randomness →
+/-- Try `randomness, randomness + 1, randomness + 2, ...` (the `n` bytes of a randomizer read as a
+little-endian integer, the sum taken modulo `2^(8 n)`), stopping at the first that lands in the kept
+subtree. -/
+def signDigestLoop (secretKey : SecretKey) (message : Message) : Nat → Randomness →
     m (Option (Randomness × Index))
   | 0, _ => pure none
   | attempts + 1, randomness => do
       match ← signAttempt secretKey message randomness with
       | some index => return some (randomness, index)
-      | none => signDigestLoop secretKey message step attempts (randomness + step)
+      | none => signDigestLoop secretKey message attempts (randomness + 1)
 
-/-- `Sign`: derive the randomizer base `R0` and the step `delta` of the message (one hash of `SK.prf`),
-scan `R0, R0 + delta, ...` into the kept subtree (a key that keeps every index signs with `R0`),
+/-- `Sign`: derive the randomizer base `R0` of the message (one hash of `SK.prf`), scan
+`R0, R0 + 1, R0 + 2, ...` into the kept subtree (a key that keeps every index signs with `R0`),
 compute the digest, open FORS, and at every layer sign the message of the layer below (the FORS key at
 the bottom) with WOTS+C and attach the path. -/
 def sign (secretKey : SecretKey) (message : Message) : m (Option Signature) := do
-  let walk ← deriveRandomizer secretKey.prf secretKey.parameter message
-  let some (randomness, _) ← signDigestLoop secretKey message walk.2 digestAttemptLimit walk.1
+  let base ← deriveRandomizer secretKey.prf secretKey.parameter message
+  let some (randomness, _) ← signDigestLoop secretKey message digestAttemptLimit base
     | return none
   let digest ← messageDigest secretKey.parameter secretKey.root message randomness
   let index := digestIndex digest

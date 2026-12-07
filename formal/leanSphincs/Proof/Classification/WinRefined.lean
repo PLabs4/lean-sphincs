@@ -424,7 +424,7 @@ with the final cache on the run's queries, an accepted fresh forgery yields a ca
 hit, a WOTS event at a retained key, a FORS contact at a revealed leaf, two FORS contacts at one
 instance, a near cover, or a cover of a cached, landed, unsigned digest. -/
 theorem badA_of_accepted [ShakeTable] (hb : 0 < keptHeight topLayer) (keyOutput : HashOutput) (fixed : HiddenGraph.Table)
-    (highs : CoordinateHighs) (remaining : RemainingOutputs) (steps : Message → Randomness) (table : HiddenGraph.Table)
+    (highs : CoordinateHighs) (remaining : RemainingOutputs) (table : HiddenGraph.Table)
     (htable : tableExtending (knownOf fixed) table = table)
     (results : OtsKey → Option (Counter × Encoding)) (cacheF : QueryCache HashSpec)
     (reveals : List Coordinate) (entries : List (HiddenCost.Entry HashInput))
@@ -436,7 +436,7 @@ theorem badA_of_accepted [ShakeTable] (hb : 0 < keptHeight topLayer) (keyOutput 
       (labelsOf (materialT keyOutput fixed highs remaining table)
         (answersT fixed highs remaining table)))
     (hdata : GraphView.DataCorrect f (truncateHash keyOutput) seed
-      (sampleData keyOutput fixed highs remaining steps))
+      (sampleData keyOutput fixed highs remaining))
     (hcoord : GraphView.CoordinatesCorrect f (truncateHash keyOutput) seed table)
     (hfull : fullTable f (truncateHash keyOutput) seed
         (labelsOf (materialT keyOutput fixed highs remaining table)
@@ -455,9 +455,9 @@ theorem badA_of_accepted [ShakeTable] (hb : 0 < keptHeight topLayer) (keyOutput 
     (forgery : Forgery) (log : QueryLog SigningSpec)
     (htrace : ∀ input ∈ SignatureWitness.trace f ⟨(sampleData keyOutput fixed highs remaining).root,
       truncateHash keyOutput⟩ forgery.message forgery.signature, Sum.inl input ∈ entries)
-    (hgood : LogGood f (truncateHash keyOutput) seed (sampleData keyOutput fixed highs remaining steps)
+    (hgood : LogGood f (truncateHash keyOutput) seed (sampleData keyOutput fixed highs remaining)
       log reveals)
-    (hsigned : SignedRevealed f (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining steps)
+    (hsigned : SignedRevealed f (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining)
       log reveals)
     (hverify : evalWithAnswerFn f (Concrete.verify ⟨(sampleData keyOutput fixed highs remaining).root,
       truncateHash keyOutput⟩ forgery.message forgery.signature : OracleComp HashSpec Bool) = true)
@@ -618,7 +618,7 @@ theorem badA_of_accepted [ShakeTable] (hb : 0 < keptHeight topLayer) (keyOutput 
     simp only [hidx, hparam] at hwots
     rcases hwots with henc | hleafMatch | hchain
     · obtain ⟨message, counter, hlen, hexempt, hmem, hout, hdecode⟩ := henc
-      have hmsg := labelMessage_eq keyOutput fixed highs remaining steps table f seed hdata
+      have hmsg := labelMessage_eq keyOutput fixed highs remaining table f seed hdata
         (lay, treeIndexAt idx lay, leafIndexAt idx lay) hactive
       obtain ⟨input, hinput, hhit⟩ := encodingMatch_hit f (truncateHash keyOutput) seed
         (labelsOf (materialT keyOutput fixed highs remaining table)
@@ -705,7 +705,7 @@ knowledge that contains the fixed knowledge and otherwise only above-word chain 
 winning outcome yields the refined bad event of the table. -/
 theorem win_implies_badA (hb : 0 < keptHeight topLayer) (adversary : Adversary) (q : Nat) (hq : q < 2 ^ 256)
     (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
-    (remaining : RemainingOutputs) (steps : Message → Randomness)
+    (remaining : RemainingOutputs)
     (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
     (hprepared : prepared ∈ support (preparation keyOutput fixed highs remaining))
     (known : HiddenReveal.Knowledge Coordinate)
@@ -718,7 +718,7 @@ theorem win_implies_badA (hb : 0 < keptHeight topLayer) (adversary : Adversary) 
     (hstop : some (((some outcome, reveals), entries), cacheF) ∈ support
       (HiddenOutside.stopped (sampleModel keyOutput highs) table
         (HiddenCost.erase (HiddenCost.trace (richProgram (Internalize.internalize adversary) q
-          (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining steps))))
+          (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining))))
         known prepared.2))
     (hwin : outcomeWins outcome = true) :
     badA keyOutput fixed highs remaining prepared.1 table (((some outcome, reveals), entries), cacheF) := by
@@ -731,7 +731,7 @@ theorem win_implies_badA (hb : 0 < keptHeight topLayer) (adversary : Adversary) 
   obtain ⟨-, hcached⟩ := lazy_cached (sampleModel keyOutput highs) table _
     known prepared.2 cacheF _ entries hstop
   have hOnly : OnlyC (richProgram (Internalize.internalize adversary) q (truncateHash keyOutput)
-      (sampleData keyOutput fixed highs remaining steps)) :=
+      (sampleData keyOutput fixed highs remaining)) :=
     OnlyC.withReveals (OnlyC.cap (OnlyC.costGameX _ _ adversary) q)
   have hshortE := costRun_entries_short _ table _ hOnly _ hrun
   have hcost := costRun_withReveals_cap_cost _ table _ q _ hrun
@@ -766,8 +766,8 @@ theorem win_implies_badA (hb : 0 < keptHeight topLayer) (adversary : Adversary) 
     (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF)
     (SeedModel.materialTable_agreement _ seed)
   have hdata : GraphView.DataCorrect f' (truncateHash keyOutput) seed
-      (sampleData keyOutput fixed highs remaining steps) := by
-    have h := GraphView.publicData_correct f' _ seed _ hcons hbound steps
+      (sampleData keyOutput fixed highs remaining) := by
+    have h := GraphView.publicData_correct f' _ seed _ hcons hbound
     rwa [publicData_T] at h
   have hcoord : GraphView.CoordinatesCorrect f' (truncateHash keyOutput) seed table := by
     have h := GraphView.coordinates_correct f' _ seed _ hcons
@@ -778,10 +778,10 @@ theorem win_implies_badA (hb : 0 < keptHeight topLayer) (adversary : Adversary) 
     unfold Assembly.sampleCoordinates at heq
     rwa [heq] at h
   obtain ⟨hverified, htrace, hgood⟩ := rich_support f' table (Internalize.internalize adversary) q
-    (truncateHash keyOutput) seed (sampleData keyOutput fixed highs remaining steps) hdata hcoord
+    (truncateHash keyOutput) seed (sampleData keyOutput fixed highs remaining) hdata hcoord
     outcome reveals entries hrun'
   have hsigned := rich_revealed f' table (Internalize.internalize adversary) q (truncateHash keyOutput)
-    (sampleData keyOutput fixed highs remaining steps) outcome reveals entries hrun'
+    (sampleData keyOutput fixed highs remaining) outcome reveals entries hrun'
   have hencAgree : ∀ (key : OtsKey) (counter : Counter),
       f' (Wots.encodingInput (truncateHash keyOutput) key.1 key.2.1 key.2.2
         (keyMessages (sampleData keyOutput fixed highs remaining) key) counter) =
@@ -808,7 +808,7 @@ theorem win_implies_badA (hb : 0 < keptHeight topLayer) (adversary : Adversary) 
   obtain ⟨forgery, log, verified⟩ := outcome
   simp only [outcomeWins, Bool.and_eq_true, decide_eq_true_eq] at hwin
   obtain ⟨⟨hvalid, hnotContains⟩, rfl⟩ := hwin
-  exact badA_of_accepted hb keyOutput fixed highs remaining steps table htable' prepared.1 cacheF reveals entries
+  exact badA_of_accepted hb keyOutput fixed highs remaining table htable' prepared.1 cacheF reveals entries
     f' seed hcons hbound hdata hcoord hfull hword hagree hcached known hknown hguess forgery log
     htrace hgood hsigned hverified.symm hvalid hnotContains
 

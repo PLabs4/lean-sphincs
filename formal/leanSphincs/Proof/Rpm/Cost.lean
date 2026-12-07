@@ -524,9 +524,9 @@ theorem CostAtMost.messageDigest (parameter : PublicParameter) (root : Digest) (
   have := CostAtMost.oracleHash (spec := spec) (messageDigestInput parameter root message randomness)
   rwa [Security.messageDigestInput_length'] at this
 
-theorem CostAtMost.signDigestLoop (secretKey : Seeded.SecretKey) (message : Message)
-    (step : Randomness) : ∀ attempts randomness,
-      CostAtMost (Seeded.signDigestLoop secretKey message step attempts randomness :
+theorem CostAtMost.signDigestLoop (secretKey : Seeded.SecretKey) (message : Message) :
+    ∀ attempts randomness,
+      CostAtMost (Seeded.signDigestLoop secretKey message attempts randomness :
         OracleComp TwoHash (Option (Randomness × Index))) (attempts * digestCallCost)
   | 0, _ => CostAtMost.pure _ _
   | attempts + 1, randomness => by
@@ -541,21 +541,21 @@ theorem CostAtMost.signDigestLoop (secretKey : Seeded.SecretKey) (message : Mess
       refine hattempt.bind (b := attempts * digestCallCost) (fun result ↦ ?_)
         (by rw [Nat.succ_mul]; omega)
       rcases result with _ | index
-      · exact CostAtMost.signDigestLoop secretKey message step attempts _
+      · exact CostAtMost.signDigestLoop secretKey message attempts _
       · exact CostAtMost.pure _ _
 
 theorem CostAtMost.sign (secretKey : Seeded.SecretKey) (message : Message) :
     CostAtMost (Seeded.sign secretKey message : OracleComp TwoHash (Option Signature)) signCost := by
-  have hwalk : CostAtMost (leanSphincs.deriveRandomizer secretKey.prf secretKey.parameter message :
-      OracleComp TwoHash (Randomness × Randomness)) randomizerCost := by
+  have hbase : CostAtMost (leanSphincs.deriveRandomizer secretKey.prf secretKey.parameter message :
+      OracleComp TwoHash Randomness) randomizerCost := by
     unfold leanSphincs.deriveRandomizer
     refine (CostAtMost.oracleHash _).bind (fun _ ↦ CostAtMost.pure _ 0) ?_
     rw [Security.randomizerHashInput_length]
     simp [randomizerCost]
   unfold Seeded.sign Concrete.sequenceLayers
-  refine hwalk.bind (b := digestAttemptLimit * digestCallCost + (digestCalls * digestCallCost +
-      (forsTrees * treeOpenCost + ∑ lay : Layer, signLayerCost lay))) (fun walk ↦
-    (CostAtMost.signDigestLoop _ _ _ _ _).bind (fun found ↦ ?_) le_rfl)
+  refine hbase.bind (b := digestAttemptLimit * digestCallCost + (digestCalls * digestCallCost +
+      (forsTrees * treeOpenCost + ∑ lay : Layer, signLayerCost lay))) (fun base ↦
+    (CostAtMost.signDigestLoop _ _ _ _).bind (fun found ↦ ?_) le_rfl)
     (by simp only [signCost]; omega)
   rcases found with _ | ⟨randomness, _⟩
   · exact CostAtMost.pure _ _

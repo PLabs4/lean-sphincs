@@ -174,7 +174,7 @@ set_option maxRecDepth 100000 in
 theorem sample_boundH (hb : 0 < keptHeight topLayer) (adversary : Adversary) (hnr : adversary.NoRepeat) (q : ℕ)
     (hq : q < 2 ^ 256)
     (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
-    (remaining : RemainingOutputs) (steps : Message → Randomness)
+    (remaining : RemainingOutputs)
     (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
     (hprepared : prepared ∈ support (preparation keyOutput fixed highs remaining))
     (tg : Targeting HashInput HashOutput Coordinate)
@@ -189,26 +189,26 @@ theorem sample_boundH (hb : 0 < keptHeight topLayer) (adversary : Adversary) (hn
     (Fail : Finset (Fin (2 ^ subtreeHeight)))
     (hfail : ∀ m ρ digest budget (s1 : State), Prepared prepared.2 s1 →
       ∀ out ∈ support (interp tg prepared.2 (sampleModel keyOutput highs)
-        (finishRest (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining steps) m ρ digest) budget s1),
+        (finishRest (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining) m ρ digest) budget s1),
         out.1.1 = some none → (Lifetime.localDigestView digest).1 ∈ Fail)
     (wbar : ℝ≥0∞) (htotal : 2 * ((q - keygenCost : ℕ) : ℝ) + 2 ≤ spaceReal) (Lmax : ℕ)
     (hfair : FairS wbar ((q - keygenCost) / 2) Lmax) :
     Pr{let x ← HiddenOutside.stoppedExperiment (sampleModel keyOutput highs)
         (erase (trace (richProgram (internalize adversary) q (truncateHash keyOutput)
-          (sampleData keyOutput fixed highs remaining steps))))
+          (sampleData keyOutput fixed highs remaining))))
         (knownOf fixed) prepared.2}[(HiddenReveal.StopOr RichWin) x] ≤
       (1 - budget 0 (q - keygenCost)) + ((q - keygenCost : ℕ) * (hValueH (truncateHash keyOutput)
-        (sampleData keyOutput fixed highs remaining steps) (q - keygenCost) wbar (baselineW (q - keygenCost))
+        (sampleData keyOutput fixed highs remaining) (q - keygenCost) wbar (baselineW (q - keygenCost))
         (DebtState.start prepared.2 (knownOf fixed)) [] [] 0 signatureLimit
         (q - keygenCost) + failMass Fail) + signatureLimit * failMass Fail) + lam Lmax 0 (q - keygenCost) := by
   set param := truncateHash keyOutput with hparam
-  set data := sampleData keyOutput fixed highs remaining steps with hdata
+  set data := sampleData keyOutput fixed highs remaining with hdata
   set known := knownOf fixed with hknown
   set model := sampleModel keyOutput highs with hmodel
   set start : State := DebtState.start prepared.2 known with hstart
   have hparse : ∀ p call, model.parse (pblk param data p call) = none := fun p call =>
     hcompat.digestParse _ (hmsg _ (msgInput_digestInput param data.root p.1 p.2 call)).2
-  refine le_trans (stopped_le_interp hb adversary q hq keyOutput fixed highs remaining steps prepared hprepared tg) ?_
+  refine le_trans (stopped_le_interp hb adversary q hq keyOutput fixed highs remaining prepared hprepared tg) ?_
   -- a correct guess or a bad cache is a decided hit
   refine le_trans (prEvent_mono_of_support _ _ (fun r => Hit tg prepared.2 r.1 r.2.2 ∨ CoverOf param data r.2)
     fun x hx hp => ?_) ?_
@@ -257,7 +257,7 @@ win is at most the weighted saturation budget, `q - keygenCost` times the one-co
 with one spare slot at the baseline `baselineW (q - keygenCost)`, and the failing share of the
 prepared searches. -/
 theorem large_seedFree_boundH (hb : 0 < keptHeight topLayer) (adversary : Adversary) (hnr : adversary.NoRepeat) (q : ℕ)
-    (steps : Message → Randomness) (hq : q < 2 ^ 256)
+    (hq : q < 2 ^ 256)
     (htarget : ∀ keyOutput fixed highs remaining prepared,
       prepared ∈ support (preparation keyOutput fixed highs remaining) →
       ∃ tg : Targeting HashInput HashOutput Coordinate,
@@ -272,11 +272,11 @@ theorem large_seedFree_boundH (hb : 0 < keptHeight topLayer) (adversary : Advers
       prepared ∈ support (preparation keyOutput fixed highs remaining) → ∀ x, IsMsgInput x → prepared.2 x = none)
     (wbar : ℝ≥0∞) (Lmax : ℕ) (hfair : FairS wbar ((q - keygenCost) / 2) Lmax)
     (htotal : 2 * ((q - keygenCost : ℕ) : ℝ) + 2 ≤ spaceReal) :
-    Pr{let x ← seedFreeExperiment (internalize adversary) q steps}[Win x] ≤
+    Pr{let x ← seedFreeExperiment (internalize adversary) q}[Win x] ≤
       ((1 - budget 0 (q - keygenCost)) + (q - keygenCost : ℕ) * startExcessH wbar (baselineW (q - keygenCost))
         (q - keygenCost) + lam Lmax 0 (q - keygenCost)) +
       ((q - keygenCost : ℕ) + signatureLimit) * expectedFail := by
-  refine le_trans (HiddenBridge.seedFree_le_prep adversary q steps) ?_
+  refine le_trans (HiddenBridge.seedFree_le_prep adversary q) ?_
   set A := (1 - budget 0 (q - keygenCost)) + (q - keygenCost : ℕ) * startExcessH wbar (baselineW (q - keygenCost))
     (q - keygenCost) + lam Lmax 0 (q - keygenCost) with hA
   set C : ℝ≥0∞ := ((q - keygenCost : ℕ) + signatureLimit) with hC
@@ -285,13 +285,13 @@ theorem large_seedFree_boundH (hb : 0 < keptHeight topLayer) (adversary : Advers
       prepared ∈ support (preparation keyOutput fixed highs remaining) →
       Pr{let x ← HiddenOutside.stoppedExperiment (sampleModel keyOutput highs)
           (erase (trace (richProgram (internalize adversary) q (truncateHash keyOutput)
-            (sampleData keyOutput fixed highs remaining steps))))
+            (sampleData keyOutput fixed highs remaining))))
           (knownOf fixed) prepared.2}[(HiddenReveal.StopOr RichWin) x] ≤ A + C * failMass (failSet prepared.1) := by
     intro keyOutput fixed highs remaining prepared hprepared
     obtain ⟨tg, hcompat, htrunc, hmsg, hhit⟩ := htarget keyOutput fixed highs remaining prepared hprepared
-    refine le_trans (sample_boundH hb adversary hnr q hq keyOutput fixed highs remaining steps prepared hprepared tg hhit
+    refine le_trans (sample_boundH hb adversary hnr q hq keyOutput fixed highs remaining prepared hprepared tg hhit
       hcompat htrunc hmsg (hclean _ _ _ _ _ hprepared) (failSet prepared.1)
-      (fun m ρ digest budget s1 hprep out hout hnone => finishRest_fail keyOutput fixed highs remaining steps prepared
+      (fun m ρ digest budget s1 hprep out hout hnone => finishRest_fail keyOutput fixed highs remaining prepared
         hprepared tg m ρ digest budget s1 hprep out hout hnone) wbar htotal Lmax hfair) (le_of_eq ?_)
     rw [hValueH_start, hA, hC]
     push_cast
@@ -333,8 +333,8 @@ theorem det_largeH (hb : 0 < keptHeight topLayer) (G : ℕ) (hG : G ≤ 254) (ad
     unfold spaceReal
     have : (2 * q' + 2 : ℕ) ≤ 2 ^ digestBits := by omega
     exact_mod_cast this
-  have hmain := fun (gs : Absorb.STab) steps => large_seedFree_boundH hb (Memo.memoAdv (Absorb.absorb gs adversary)) (Memo.memoAdv_noRepeat _) q
-    steps (lt_two_pow_256 hq) (fun _ _ _ _ _ hprep => targetingAll hb _ _ _ _ _ hprep)
+  have hmain := fun (gs : Absorb.STab) => large_seedFree_boundH hb (Memo.memoAdv (Absorb.absorb gs adversary)) (Memo.memoAdv_noRepeat _) q
+    (lt_two_pow_256 hq) (fun _ _ _ _ _ hprep => targetingAll hb _ _ _ _ _ hprep)
     (fun _ _ _ _ _ hprep => prepared_clean _ _ _ _ _ hprep) wbar Lmax hfair htotal
   refine le_trans (Det.forgeAdvantage_le_seedFree adversary q hbound _ hmain) ?_
   -- the negligible terms fit in the slack

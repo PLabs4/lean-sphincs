@@ -208,15 +208,15 @@ noncomputable local instance transferLabelsSampleable : SampleableType Canonical
 
 /-- The public root of the graph view is the root of the material's secrets. -/
 theorem honest_root (material : Material) (answers : CanonicalGraphLabels) (table : Eager.Table)
-    (seed : MasterSeed) (steps : Message → Randomness) :
-    (publicData (labelsOf material answers) steps).root =
+    (seed : MasterSeed) :
+    (publicData (labelsOf material answers)).root =
       rootVal (graphFn material answers table) (SeedModel.parameter material)
         (materialSecrets material) := by
   let : ShakeTable := materialTable material
   have hagree := materialTable_agreement material seed
   have hdata := GraphView.publicData_correct _ _ _ _
     (sample_consistent material seed answers table hagree)
-    (sample_boundary material seed answers table hagree) steps
+    (sample_boundary material seed answers table hagree)
   rw [hdata.root, eval_treeRoot]
   have htrunc : ∀ position, truncateHash (secretsOf (sampleFn material seed answers table)
       ShakeTable.fn (SeedModel.parameter material) seed position) =
@@ -335,14 +335,14 @@ theorem tsum_mul_le_of {α : Type} (mx : ProbComp α) (g : α → ℝ≥0∞) (c
 
 /-- For fixed material, the root collision under the graph view is the root collision under a uniform
 table. -/
-theorem probEvent_root_material (steps : Message → Randomness) (material : Material) :
+theorem probEvent_root_material (material : Material) :
     Pr{let x ← (do
         let answers ← $ᵗ CanonicalGraphLabels
         let table ← ($ᵗ Eager.Table : ProbComp Eager.Table)
         let v ← ($ᵗ Outputs : ProbComp Outputs)
         pure (answers, table, v) : ProbComp (CanonicalGraphLabels × Eager.Table × Outputs))}[
         rootVal (graphFn material x.1 x.2.1) (SeedModel.parameter material)
-          (secretsOfOutputs x.2.2) = (publicData (labelsOf material x.1) steps).root] =
+          (secretsOfOutputs x.2.2) = (publicData (labelsOf material x.1)).root] =
       Pr{let x ← (do
         let table ← ($ᵗ Eager.Table : ProbComp Eager.Table)
         let v ← ($ᵗ Outputs : ProbComp Outputs)
@@ -369,7 +369,7 @@ theorem probEvent_root_material (steps : Message → Randomness) (material : Mat
             (fun v => (answers, table, v)) <$> ($ᵗ Outputs : ProbComp Outputs) by
           rw [bind_pure_comp], prEvent_map]
         refine prEvent_congr _ _ _ fun v => ?_
-        rw [honest_root material answers table 0 steps]
+        rw [honest_root material answers table 0]
     _ = _ := h'
     _ = _ := by
         refine tsum_congr fun table => ?_
@@ -382,7 +382,7 @@ theorem probEvent_root_material (steps : Message → Randomness) (material : Mat
 set_option maxHeartbeats 1000000 in
 /-- **The root bound.** Averaged over the material, the labels and the table, uniform secrets give
 the public root with probability at most `(h_top + 2^w + 1) / 2^D`. -/
-theorem probEvent_root_le (steps : Message → Randomness) :
+theorem probEvent_root_le :
     Pr{let x ← (do
         let material ← sampleMaterial
         let answers ← $ᵗ CanonicalGraphLabels
@@ -390,7 +390,7 @@ theorem probEvent_root_le (steps : Message → Randomness) :
         let v ← ($ᵗ Outputs : ProbComp Outputs)
         pure (material, answers, table, v))}[rootVal (graphFn x.1 x.2.1 x.2.2.1)
           (SeedModel.parameter x.1) (secretsOfOutputs x.2.2.2) =
-          (publicData (labelsOf x.1 x.2.1) steps).root] ≤
+          (publicData (labelsOf x.1 x.2.1)).root] ≤
       ((maxLayerHeight + chainLength + 1 : ℕ) : ℝ≥0∞) * eps := by
   set bound := ((maxLayerHeight + chainLength + 1 : ℕ) : ℝ≥0∞) * eps
   rw [OracleComp.prEvent_bind_eq_tsum]
@@ -402,7 +402,7 @@ theorem probEvent_root_le (steps : Message → Randomness) :
           pure (material, answers, table, v) :
             ProbComp (Material × CanonicalGraphLabels × Eager.Table × Outputs))}[
           rootVal (graphFn x.1 x.2.1 x.2.2.1) (SeedModel.parameter x.1)
-            (secretsOfOutputs x.2.2.2) = (publicData (labelsOf x.1 x.2.1) steps).root] =
+            (secretsOfOutputs x.2.2.2) = (publicData (labelsOf x.1 x.2.1)).root] =
         Pr{let x ← (do
             let table ← ($ᵗ Eager.Table : ProbComp Eager.Table)
             let v ← ($ᵗ Outputs : ProbComp Outputs)
@@ -411,7 +411,7 @@ theorem probEvent_root_le (steps : Message → Randomness) :
               rootVal (answersOf x.1) (SeedModel.parameter material)
                 (materialSecrets material)] := by
     intro material
-    rw [← probEvent_root_material steps material]
+    rw [← probEvent_root_material material]
     have hmap : (($ᵗ CanonicalGraphLabels) >>= fun answers =>
         ($ᵗ Eager.Table : ProbComp Eager.Table) >>= fun table =>
           ($ᵗ Outputs : ProbComp Outputs) >>= fun v =>

@@ -5,7 +5,7 @@ public import leanSphincs.Proof.ScanSigner.Scan
 
 @[expose] public section
 
-/-! The bounds of the scan signer `R = R0 + i δ`, weighted by the final survival weight. The
+/-! The bounds of the scan signer `R = R0 + i`, weighted by the final survival weight. The
 message-digest blocks are untargeted, so their reads keep the weight; everything after the digest
 read of the final assembly lowers it in expectation. Each bound of `ScanSigner/Scan` therefore holds with
 the integrand multiplied by the final weight and the walk value multiplied by the initial weight.
@@ -570,11 +570,11 @@ theorem loop_boundSW
     ∀ attempts, attempts ≤ 2 ^ digestBits → ∀ budget state ρ, Related parameter data message reference state →
       PairInv parameter data message state →
       (∀ i, i < attempts → ∀ call,
-        state.cache (pblk parameter data message ((nextRand (data.steps message) ^ i) ρ) call) =
-        reference.cache (pblk parameter data message ((nextRand (data.steps message) ^ i) ρ) call)) →
-      ∑' out, Pr{let x ← interp tg initial model (signCostSourceLoop parameter data message (data.step message) attempts ρ) budget state}[x = out] *
+        state.cache (pblk parameter data message ((nextRand ^ i) ρ) call) =
+        reference.cache (pblk parameter data message ((nextRand ^ i) ρ) call)) →
+      ∑' out, Pr{let x ← interp tg initial model (signCostSourceLoop parameter data message attempts ρ) budget state}[x = out] *
           (weight tg initial out.2 * V out.1.1 out.2) ≤
-        weight tg initial state * walk (nextRand (data.steps message)) ForsPrice.landing (stOf parameter data message reference)
+        weight tg initial state * walk nextRand ForsPrice.landing (stOf parameter data message reference)
           (poolValue parameter data message reference gp) (Domination.freshAvg Finset.univ gf) 0 attempts ρ := by
   intro attempts
   induction attempts with
@@ -591,18 +591,18 @@ theorem loop_boundSW
       rw [signCostSourceLoop_succ]
       have hnext : ∀ s', Related parameter data message reference s' → PairInv parameter data message s' →
           (∀ x, (∀ call, x ≠ pblk parameter data message ρ call) → s'.cache x = state.cache x) → ∀ b,
-          ∑' out, Pr{let x ← interp tg initial model (signCostSourceLoop parameter data message (data.step message) attempts (nextRand (data.steps message) ρ)) b s'}[x = out] *
+          ∑' out, Pr{let x ← interp tg initial model (signCostSourceLoop parameter data message attempts (nextRand ρ)) b s'}[x = out] *
             (weight tg initial out.2 * V out.1.1 out.2) ≤
-          weight tg initial s' * walk (nextRand (data.steps message)) ForsPrice.landing (stOf parameter data message reference)
+          weight tg initial s' * walk nextRand ForsPrice.landing (stOf parameter data message reference)
             (poolValue parameter data message reference gp) (Domination.freshAvg Finset.univ gf) 0 attempts
-            (nextRand (data.steps message) ρ) := by
+            (nextRand ρ) := by
         intro s' hrel' hinv' hsame b
-        refine ih (Nat.le_of_succ_le hA) b s' (nextRand (data.steps message) ρ) hrel' hinv'
+        refine ih (Nat.le_of_succ_le hA) b s' (nextRand ρ) hrel' hinv'
           fun i hi call => ?_
-        have hpow : (nextRand (data.steps message) ^ i) (nextRand (data.steps message) ρ) = (nextRand (data.steps message) ^ (i + 1)) ρ := by
+        have hpow : (nextRand ^ i) (nextRand ρ) = (nextRand ^ (i + 1)) ρ := by
           rw [pow_succ, Equiv.Perm.mul_apply]
         rw [hpow, hsame _ fun call' => pblk_ne_of_ne parameter data message
-          (nextRand_pow_ne (data.steps message) ρ (i + 1) (Nat.succ_pos i) (by omega)) call call']
+          (nextRand_pow_ne ρ (i + 1) (Nat.succ_pos i) (by omega)) call call']
         exact hahead (i + 1) (Nat.succ_lt_succ hi) call
       refine le_trans (trial_boundSW tg initial model parameter data message hparse hkind reference ρ gf gp V
         hVabort hVstore (hVfin ρ) _ state hrel hinv (hahead 0 (Nat.succ_pos attempts)) _ hnext budget)
@@ -749,12 +749,12 @@ theorem loop_bound_combSW
     ∀ attempts, attempts ≤ 2 ^ digestBits → ∀ budget state ρ, Related parameter data message reference state →
       PairInv parameter data message state →
       (∀ i, i < attempts → ∀ call,
-        state.cache (pblk parameter data message ((nextRand (data.steps message) ^ i) ρ) call) =
-        reference.cache (pblk parameter data message ((nextRand (data.steps message) ^ i) ρ) call)) →
-      ∑' out, Pr{let x ← interp tg initial model (signCostSourceLoop parameter data message (data.step message) attempts ρ) budget state}[x = out] *
+        state.cache (pblk parameter data message ((nextRand ^ i) ρ) call) =
+        reference.cache (pblk parameter data message ((nextRand ^ i) ρ) call)) →
+      ∑' out, Pr{let x ← interp tg initial model (signCostSourceLoop parameter data message attempts ρ) budget state}[x = out] *
           (weight tg initial out.2 * (freshNewWeight parameter data message reference gf out +
             outWeight parameter data message reference 0 gp out)) ≤
-        weight tg initial state * walk (nextRand (data.steps message)) ForsPrice.landing (stOf parameter data message reference)
+        weight tg initial state * walk nextRand ForsPrice.landing (stOf parameter data message reference)
           (poolValue parameter data message reference gp) (Domination.freshAvg Finset.univ gf) 0 attempts ρ :=
   loop_boundSW tg initial model parameter data message hparse hkind reference gf gp
     (fun r s' => freshNewWeight parameter data message reference gf ((r, [], [], []), s') +

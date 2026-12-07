@@ -96,14 +96,14 @@ message: the mean over the starts of the walk value with payoff 1 at every cache
 elsewhere. -/
 noncomputable def hitMass (s : State) (m : Message) : ℝ≥0∞ :=
   (Fintype.card Randomness : ℝ≥0∞)⁻¹ *
-    ∑ ρ, walk (nextRand (data.steps m)) landing (stOf parameter data m s) (fun _ => 1) 0 0 digestAttemptLimit ρ
+    ∑ ρ, walk nextRand landing (stOf parameter data m s) (fun _ => 1) 0 0 digestAttemptLimit ρ
 
 /-- A walk paying 1 at the cached landed pairs and `x` at a fresh landing pays at most `x` plus the
 walk of the cached landed pairs alone. -/
-theorem walk_hit_split (half : Randomness) (st : Randomness → St) (x : ℝ≥0∞) (attempts : ℕ) (ρ : Randomness) :
-    walk (nextRand half) landing st (fun _ => 1) x 0 attempts ρ ≤
-      x + walk (nextRand half) landing st (fun _ => 1) 0 0 attempts ρ := by
-  have h := walk_add (σ := (nextRand half)) (p := landing) st (fun _ => 0) (fun _ => 1) x 0 0 0 attempts ρ
+theorem walk_hit_split (st : Randomness → St) (x : ℝ≥0∞) (attempts : ℕ) (ρ : Randomness) :
+    walk nextRand landing st (fun _ => 1) x 0 attempts ρ ≤
+      x + walk nextRand landing st (fun _ => 1) 0 0 attempts ρ := by
+  have h := walk_add (σ := nextRand) (p := landing) st (fun _ => 0) (fun _ => 1) x 0 0 0 attempts ρ
   simp only [zero_add, add_zero] at h
   rw [h]
   exact add_le_add (walk_le landing_le_one st (fun _ => bot_le) le_rfl bot_le attempts ρ) le_rfl
@@ -174,9 +174,9 @@ theorem reveal_scan_all (hparse : ∀ p call, model.parse (pblk parameter data p
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     {s : State} (hpi : PairInv parameter data m s) (attempts : ℕ) (hA : attempts ≤ 2 ^ digestBits) (budget : ℕ)
     (start : Randomness) (index : Index) (κ : FTree) (leaf : FLeaf) :
-    ∑' o1, Pr{let x ← interp tg initial model (signCostSourceLoop parameter data m (data.step m) attempts start) budget s}[x = o1] *
+    ∑' o1, Pr{let x ← interp tg initial model (signCostSourceLoop parameter data m attempts start) budget s}[x = o1] *
         (if ∃ q, Coordinate.fors index κ leaf q ∈ o1.1.2.1 then 1 else 0) ≤
-      walk (nextRand (data.steps m)) landing (stOf parameter data m s) (fun _ => 1) revRate 0 attempts start := by
+      walk nextRand landing (stOf parameter data m s) (fun _ => 1) revRate 0 attempts start := by
   have hparse' : ∀ ρ call, model.parse (pblk parameter data (m, ρ) call) = none := fun ρ => hparse (m, ρ)
   have hkind' : ∀ ρ call, tg.kind (pblk parameter data (m, ρ) call) = .none := fun ρ => hkind (m, ρ)
   set g : View → ℝ≥0∞ := opensAt index κ leaf with hgdef
@@ -245,11 +245,11 @@ theorem reveal_le_all (hparse : ∀ p call, model.parse (pblk parameter data p c
   simp only [hpr]
   rw [ENNReal.tsum_mul_left, tsum_fintype]
   calc _ ≤ cinv * ∑ start : Randomness, (revRate +
-          walk (nextRand (data.steps m)) landing (stOf parameter data m s) (fun _ => 1) 0 0 digestAttemptLimit start) :=
+          walk nextRand landing (stOf parameter data m s) (fun _ => 1) 0 0 digestAttemptLimit start) :=
         mul_le_mul' le_rfl (Finset.sum_le_sum fun start _ =>
           le_trans (reveal_scan_all tg initial model parameter data m hparse hkind hpi digestAttemptLimit
             digestAttemptLimit_le budget start index κ leaf)
-            (walk_hit_split _ _ _ _ _))
+            (walk_hit_split _ _ _ _))
     _ = revRate + hitMass parameter data s m := by
         rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_add, ← mul_assoc, hcard,
           one_mul]

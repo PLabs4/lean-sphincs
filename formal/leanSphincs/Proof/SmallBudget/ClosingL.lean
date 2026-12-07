@@ -47,7 +47,7 @@ open Completeness SeedModel _root_.leanSphincs.Security.Graph Assembly Reduce In
 set_option maxRecDepth 100000 in
 /-- **Small budgets at graded rates, seed-free win.** -/
 theorem small_seedFree_boundL (hb : 0 < keptHeight topLayer) (adversary : Adversary) (hnr : adversary.NoRepeat)
-    (q : ℕ) (steps : Message → Randomness) (hq : q < 2 ^ 256)
+    (q : ℕ) (hq : q < 2 ^ 256)
     (ρ : ℕ → ℝ) (hρ0 : ∀ j, 0 ≤ ρ j)
     (hN : ∀ y < q - keygenCost, NumericS (avgR ρ y) (ρ y) ((y : ℝ) / 2 ^ digestBits))
     (ρc : ℝ) (κ : ℕ → ℝ) (hκ0 : ∀ j, 0 ≤ κ j) (hκ1 : ∀ j, κ j ≤ 1)
@@ -60,10 +60,10 @@ theorem small_seedFree_boundL (hb : 0 < keptHeight topLayer) (adversary : Advers
     (hval : startExcessO (H0.wbarOf (q - keygenCost)) (ENNReal.ofReal (ρc / 2 ^ digestBits)) (q - keygenCost) ≤
       ENNReal.ofReal (B : ℝ))
     (hnear : startNearF (H0.wbarOf (q - keygenCost)) (q - keygenCost) ≤ ENNReal.ofReal (cN : ℝ)) :
-    Pr{let x ← seedFreeExperiment (internalize adversary) q steps}[Win x] ≤
+    Pr{let x ← seedFreeExperiment (internalize adversary) q}[Win x] ≤
       (smallMainL ρ κ q B cN + 2 * lam (H0.LmaxOf (q - keygenCost)) 0 (q - keygenCost)) +
         smallFailF q * expectedFail := by
-  refine le_trans (seedFree_le_exposeP adversary q steps) ?_
+  refine le_trans (seedFree_le_exposeP adversary q) ?_
   set A := smallMainL ρ κ q B cN + 2 * lam (H0.LmaxOf (q - keygenCost)) 0 (q - keygenCost) with hA
   set C := smallFailF q with hC
   have hsample : ∀ keyOutput fixed highs remaining prepared,
@@ -72,10 +72,10 @@ theorem small_seedFree_boundL (hb : 0 < keptHeight topLayer) (adversary : Advers
         (knownOf fixed)),
       Pr{let x ← HiddenOutside.stoppedExperiment (sampleModel keyOutput highs)
           (erase (trace (richProgram (internalize adversary) q (truncateHash keyOutput)
-            (sampleData keyOutput fixed highs remaining steps)))) known prepared.2}[(HiddenReveal.StopOr RichWin) x] ≤
+            (sampleData keyOutput fixed highs remaining)))) known prepared.2}[(HiddenReveal.StopOr RichWin) x] ≤
         A + C * failMass (failSet prepared.1) := by
     intro keyOutput fixed highs remaining prepared hprepared known hk
-    refine le_trans (sample_boundL hb adversary hnr q hq keyOutput fixed highs remaining steps
+    refine le_trans (sample_boundL hb adversary hnr q hq keyOutput fixed highs remaining
       prepared hprepared known hk ρ hρ0 hN ρc κ hκ0 hκ1 hκ hdrop B cN hfair hval hnear) (le_of_eq ?_)
     rw [hA, hC]
     unfold smallMainL smallFailF
@@ -117,8 +117,8 @@ theorem det_smallL (hb : 0 < keptHeight topLayer) (adversary : Game.Adversary) (
     Game.forgeAdvantage adversary ≤
       smallMainL ρ κ q B cN + smallFailF q * (2 : ℝ≥0∞)⁻¹ ^ n +
         2 * lam (H0.LmaxOf (q - keygenCost)) 0 (q - keygenCost) + 2 * ((q : ℝ≥0∞) / 2 ^ 256) := by
-  refine le_trans (Det.forgeAdvantage_le_seedFree adversary q hbound _ fun (gs : Absorb.STab) steps =>
-    small_seedFree_boundL hb (Memo.memoAdv (Absorb.absorb gs adversary)) (Memo.memoAdv_noRepeat _) q steps hq
+  refine le_trans (Det.forgeAdvantage_le_seedFree adversary q hbound _ fun (gs : Absorb.STab) =>
+    small_seedFree_boundL hb (Memo.memoAdv (Absorb.absorb gs adversary)) (Memo.memoAdv_noRepeat _) q hq
       ρ hρ0 hN ρc κ hκ0 hκ1 hκ hdrop B cN hfair hval hnear)
     (add_le_add ?_ le_rfl)
   rw [add_right_comm]

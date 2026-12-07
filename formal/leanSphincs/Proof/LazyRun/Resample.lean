@@ -98,7 +98,7 @@ theorem evalDist_completion_bind {β : Type} (known : HiddenReveal.Knowledge Coo
   exact (evalDist_uniform_congr HiddenReveal.tableSampleable hiddenTableSampleable).bind_left _
 
 /-- One public/structural sample's hidden-row run at coordinate table `table`. -/
-noncomputable def hiddenRun (adversary : Adversary) (q : Nat) (steps : Message → Randomness) (keyOutput : HashOutput)
+noncomputable def hiddenRun (adversary : Adversary) (q : Nat) (keyOutput : HashOutput)
     (fixed : HiddenGraph.Table) (highs : CoordinateHighs) (remaining : RemainingOutputs)
     (outsideTable : Eager.Table) (table : HiddenGraph.Table) :
     ProbComp (Option Bool × List (HiddenCost.Entry HashInput)) :=
@@ -110,12 +110,12 @@ noncomputable def hiddenRun (adversary : Adversary) (q : Nat) (steps : Message �
     table
     (HiddenCost.cap (GraphView.costGame (truncateHash keyOutput)
       (GraphView.publicData (labelsOf (splitMaterial keyOutput highs remaining fixed)
-        (splitAnswers highs remaining fixed)) steps) adversary) q)
+        (splitAnswers highs remaining fixed))) adversary) q)
 
 /-- **Hidden decomposition.** The seed-free experiment samples every public and structural
 value first and then the coordinate table as an exact completion of the known coordinates. -/
-theorem evalDist_seedFree_completion (adversary : Adversary) (q : Nat) (steps : Message → Randomness) :
-    (seedFreeExperiment adversary q steps) =ᵈ
+theorem evalDist_seedFree_completion (adversary : Adversary) (q : Nat) :
+    (seedFreeExperiment adversary q) =ᵈ
       (do
         let keyOutput ← $ᵗ HashOutput
         let fixed ← $ᵗ HiddenGraph.Table
@@ -123,7 +123,7 @@ theorem evalDist_seedFree_completion (adversary : Adversary) (q : Nat) (steps : 
         let remaining ← $ᵗ RemainingOutputs
         let outsideTable ← $ᵗ Eager.Table
         let table ← HiddenReveal.completion (knownOf fixed)
-        hiddenRun adversary q steps keyOutput fixed highs remaining outsideTable table) := by
+        hiddenRun adversary q keyOutput fixed highs remaining outsideTable table) := by
   unfold seedFreeExperiment
   refine (evalDist_material_graph_continuation _).trans ?_
   refine EvalDistEq.bind_right _ fun keyOutput => ?_
@@ -133,7 +133,7 @@ theorem evalDist_seedFree_completion (adversary : Adversary) (q : Nat) (steps : 
   simp only [joinedPair]
   change ($ᵗ HiddenGraph.Table) >>= (fun fresh => ($ᵗ CoordinateHighs) >>= fun highs =>
       ($ᵗ RemainingOutputs) >>= fun remaining => ($ᵗ Eager.Table) >>= fun outsideTable =>
-        seedFreeRun adversary q steps
+        seedFreeRun adversary q
           (splitMaterial keyOutput highs remaining (mix fixed fresh))
           (splitAnswers highs remaining (mix fixed fresh)) outsideTable) =ᵈ _
   simp only [seedFreeRun_mix]
@@ -165,30 +165,30 @@ noncomputable def sampleModel (keyOutput : HashOutput) (highs : CoordinateHighs)
     (fun address => highs address.outputCoordinate)
 
 /-- The capped graph-view program of one sample. -/
-noncomputable def sampleProgram (adversary : Adversary) (q : Nat) (steps : Message → Randomness) (keyOutput : HashOutput)
+noncomputable def sampleProgram (adversary : Adversary) (q : Nat) (keyOutput : HashOutput)
     (fixed : HiddenGraph.Table) (highs : CoordinateHighs) (remaining : RemainingOutputs) :
     OracleComp GraphView.CostSpec (Option Bool) :=
   HiddenCost.cap (GraphView.costGame (truncateHash keyOutput)
     (GraphView.publicData (labelsOf (splitMaterial keyOutput highs remaining fixed)
-      (splitAnswers highs remaining fixed)) steps) adversary) q
+      (splitAnswers highs remaining fixed))) adversary) q
 
-theorem hiddenRun_eq (adversary : Adversary) (q : Nat) (steps : Message → Randomness) (keyOutput : HashOutput)
+theorem hiddenRun_eq (adversary : Adversary) (q : Nat) (keyOutput : HashOutput)
     (fixed : HiddenGraph.Table) (highs : CoordinateHighs) (remaining : RemainingOutputs)
     (outsideTable : Eager.Table) (table : HiddenGraph.Table) :
-    hiddenRun adversary q steps keyOutput fixed highs remaining outsideTable table =
+    hiddenRun adversary q keyOutput fixed highs remaining outsideTable table =
       Stop.costRun (HiddenRows.answer (sampleModel keyOutput highs) table
         (outsideFn (splitMaterial keyOutput highs remaining fixed)
           (splitAnswers highs remaining fixed) outsideTable)) table
-        (sampleProgram adversary q steps keyOutput fixed highs remaining) := by
+        (sampleProgram adversary q keyOutput fixed highs remaining) := by
   unfold hiddenRun sampleModel sampleProgram
   rw [rowModel_answer]
 
 /-- **Seed-free to stopped.** Every event of the seed-free experiment is bounded by the same
 event or a hidden-input stop in the existing stopped hidden-row experiment, averaged over the
 public and structural samples. -/
-theorem seedFree_le_stopped (adversary : Adversary) (q : Nat) (steps : Message → Randomness)
+theorem seedFree_le_stopped (adversary : Adversary) (q : Nat)
     (event : Option Bool × List (HiddenCost.Entry HashInput) → Prop) :
-    Pr{let x ← seedFreeExperiment adversary q steps}[event x] ≤
+    Pr{let x ← seedFreeExperiment adversary q}[event x] ≤
       Pr{let x ← (do
         let keyOutput ← $ᵗ HashOutput
         let fixed ← $ᵗ HiddenGraph.Table
@@ -199,9 +199,9 @@ theorem seedFree_le_stopped (adversary : Adversary) (q : Nat) (steps : Message �
           (outsideFn (splitMaterial keyOutput highs remaining fixed)
             (splitAnswers highs remaining fixed) outsideTable)
           (HiddenCost.erase (HiddenCost.trace
-            (sampleProgram adversary q steps keyOutput fixed highs remaining)))
+            (sampleProgram adversary q keyOutput fixed highs remaining)))
           (knownOf fixed))}[(HiddenReveal.StopOr event) x] := by
-  rw [(evalDist_seedFree_completion adversary q steps).prEvent_eq]
+  rw [(evalDist_seedFree_completion adversary q).prEvent_eq]
   refine probEvent_bind_mono_support _ _ _ _ _ fun keyOutput _ => ?_
   refine probEvent_bind_mono_support _ _ _ _ _ fun fixed _ => ?_
   refine probEvent_bind_mono_support _ _ _ _ _ fun highs _ => ?_
@@ -215,7 +215,7 @@ theorem seedFree_le_stopped (adversary : Adversary) (q : Nat) (steps : Message �
     (tableExtending (knownOf fixed) fresh)
     (outsideFn (splitMaterial keyOutput highs remaining fixed)
       (splitAnswers highs remaining fixed) outsideTable)
-    (sampleProgram adversary q steps keyOutput fixed highs remaining)
+    (sampleProgram adversary q keyOutput fixed highs remaining)
     (knownOf fixed) hagree event
   rw [hiddenRun_eq]
   exact h

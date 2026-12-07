@@ -28,8 +28,8 @@ attribute [local instance] sampleCellFintypeInst sampleCellDecEq hiddenTableSamp
 
 set_option maxRecDepth 100000 in
 /-- **The seed-free win in the stopped prepared world.** -/
-theorem seedFree_le_prep (adversary : Adversary) (q : Nat) (steps : Message → Randomness) :
-    Pr{let x ← seedFreeExperiment (internalize adversary) q steps}[Win x] ≤
+theorem seedFree_le_prep (adversary : Adversary) (q : Nat) :
+    Pr{let x ← seedFreeExperiment (internalize adversary) q}[Win x] ≤
       Pr{let x ← (do
         let keyOutput ← $ᵗ HashOutput
         let fixed ← $ᵗ HiddenGraph.Table
@@ -38,18 +38,18 @@ theorem seedFree_le_prep (adversary : Adversary) (q : Nat) (steps : Message → 
         let prepared ← preparation keyOutput fixed highs remaining
         HiddenOutside.stoppedExperiment (sampleModel keyOutput highs)
           (erase (trace (richProgram (internalize adversary) q (truncateHash keyOutput)
-            (sampleData keyOutput fixed highs remaining steps))))
+            (sampleData keyOutput fixed highs remaining))))
           (knownOf fixed) prepared.2)}[(HiddenReveal.StopOr RichWin) x] := by
-  refine (seedFree_le_stopped (internalize adversary) q steps Win).trans (le_of_eq ?_)
+  refine (seedFree_le_stopped (internalize adversary) q Win).trans (le_of_eq ?_)
   refine probEvent_bind_congr₂ _ _ _ _ _ fun keyOutput => ?_
   refine probEvent_bind_congr₂ _ _ _ _ _ fun fixed => ?_
   refine probEvent_bind_congr₂ _ _ _ _ _ fun highs => ?_
   refine probEvent_bind_congr₂ _ _ _ _ _ fun remaining => ?_
   have hshort : OnlyShort (HiddenCost.erase (HiddenCost.trace
-      (sampleProgram (internalize adversary) q steps keyOutput fixed highs remaining))) :=
+      (sampleProgram (internalize adversary) q keyOutput fixed highs remaining))) :=
     OnlyC.erase (OnlyC.trace (OnlyC.cap (OnlyC.costGame (truncateHash keyOutput)
       (GraphView.publicData (labelsOf (splitMaterial keyOutput highs remaining fixed)
-        (splitAnswers highs remaining fixed)) steps) adversary) q))
+        (splitAnswers highs remaining fixed))) adversary) q))
   unfold outsideFn
   rw [(evalDist_stoppedExperiment_prep (sampleModel keyOutput highs) _ (truncateHash keyOutput)
       (sampleData keyOutput fixed highs remaining) _ hshort _).prEvent_eq]
@@ -57,9 +57,9 @@ theorem seedFree_le_prep (adversary : Adversary) (q : Nat) (steps : Message → 
   rw [probEvent_stopOr_map]
   unfold HiddenOutside.stoppedExperiment
   refine probEvent_bind_congr₂ _ _ _ _ _ fun table => ?_
-  have hprog : sampleProgram (internalize adversary) q steps keyOutput fixed highs remaining =
+  have hprog : sampleProgram (internalize adversary) q keyOutput fixed highs remaining =
       (fun result => Option.map outcomeWins result.1) <$> richProgram (internalize adversary) q
-        (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining steps) :=
+        (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining) :=
     cap_costGame_eq _ _ _ _
   rw [hprog, trace_map, erase_map, outside_stopped_map, probEvent_stopOr_map]
   have hevent : (HiddenReveal.StopOr ((Win ∘ Prod.fst) ∘ fun result :
@@ -74,8 +74,8 @@ theorem seedFree_le_prep (adversary : Adversary) (q : Nat) (steps : Message → 
 
 set_option maxRecDepth 100000 in
 /-- **The seed-free win in the stopped prepared world, with the above-word values exposed.** -/
-theorem seedFree_le_exposeP (adversary : Adversary) (q : Nat) (steps : Message → Randomness) :
-    Pr{let x ← seedFreeExperiment (internalize adversary) q steps}[Win x] ≤
+theorem seedFree_le_exposeP (adversary : Adversary) (q : Nat) :
+    Pr{let x ← seedFreeExperiment (internalize adversary) q}[Win x] ≤
       Pr{let x ← (do
         let keyOutput ← $ᵗ HashOutput
         let fixed ← $ᵗ HiddenGraph.Table
@@ -86,9 +86,9 @@ theorem seedFree_le_exposeP (adversary : Adversary) (q : Nat) (steps : Message �
           (knownOf fixed)
         HiddenOutside.stoppedExperiment (sampleModel keyOutput highs)
           (erase (trace (richProgram (internalize adversary) q (truncateHash keyOutput)
-            (sampleData keyOutput fixed highs remaining steps))))
+            (sampleData keyOutput fixed highs remaining))))
           known prepared.2)}[(HiddenReveal.StopOr RichWin) x] := by
-  refine (seedFree_le_expose (internalize adversary) q steps Win
+  refine (seedFree_le_expose (internalize adversary) q Win
     (fun keyOutput fixed highs remaining outsideTable =>
       aboveList
         (resultsOf (truncateHash keyOutput) (keyMessages (sampleData keyOutput fixed highs remaining))
@@ -99,10 +99,10 @@ theorem seedFree_le_exposeP (adversary : Adversary) (q : Nat) (steps : Message �
   refine probEvent_bind_congr₂ _ _ _ _ _ fun highs => ?_
   refine probEvent_bind_congr₂ _ _ _ _ _ fun remaining => ?_
   have hshort : OnlyShort (HiddenCost.erase (HiddenCost.trace
-      (sampleProgram (internalize adversary) q steps keyOutput fixed highs remaining))) :=
+      (sampleProgram (internalize adversary) q keyOutput fixed highs remaining))) :=
     OnlyC.erase (OnlyC.trace (OnlyC.cap (OnlyC.costGame (truncateHash keyOutput)
       (GraphView.publicData (labelsOf (splitMaterial keyOutput highs remaining fixed)
-        (splitAnswers highs remaining fixed)) steps) adversary) q))
+        (splitAnswers highs remaining fixed))) adversary) q))
   unfold outsideFn
   rw [(evalDist_expose_prep (sampleModel keyOutput highs) _ (truncateHash keyOutput)
       (keyMessages (sampleData keyOutput fixed highs remaining))
@@ -113,9 +113,9 @@ theorem seedFree_le_exposeP (adversary : Adversary) (q : Nat) (steps : Message �
   rw [probEvent_stopOr_map]
   unfold HiddenOutside.stoppedExperiment
   refine probEvent_bind_congr₂ _ _ _ _ _ fun table => ?_
-  have hprog : sampleProgram (internalize adversary) q steps keyOutput fixed highs remaining =
+  have hprog : sampleProgram (internalize adversary) q keyOutput fixed highs remaining =
       (fun result => Option.map outcomeWins result.1) <$> richProgram (internalize adversary) q
-        (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining steps) :=
+        (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining) :=
     cap_costGame_eq _ _ _ _
   rw [hprog, trace_map, erase_map, outside_stopped_map, probEvent_stopOr_map]
   have hevent : (HiddenReveal.StopOr ((Win ∘ Prod.fst) ∘ fun result :

@@ -171,11 +171,11 @@ theorem loop_boundV
     ∀ attempts, attempts ≤ 2 ^ digestBits → ∀ budget state ρ, Related parameter data message reference state →
       PairInv parameter data message state →
       (∀ i, i < attempts → ∀ call,
-        state.cache (pblk parameter data message ((nextRand (data.steps message) ^ i) ρ) call) =
-        reference.cache (pblk parameter data message ((nextRand (data.steps message) ^ i) ρ) call)) →
-      ∑' out, Pr{let x ← interp tg initial model (signCostSourceLoop parameter data message (data.step message) attempts ρ) budget state}[x = out] *
+        state.cache (pblk parameter data message ((nextRand ^ i) ρ) call) =
+        reference.cache (pblk parameter data message ((nextRand ^ i) ρ) call)) →
+      ∑' out, Pr{let x ← interp tg initial model (signCostSourceLoop parameter data message attempts ρ) budget state}[x = out] *
           V out.1.2.1 ≤
-        walk (nextRand (data.steps message)) ForsPrice.landing (stOf parameter data message reference)
+        walk nextRand ForsPrice.landing (stOf parameter data message reference)
           (poolValue parameter data message reference gp) (Domination.freshAvg Finset.univ gf) 0 attempts ρ := by
   intro attempts
   induction attempts with
@@ -191,17 +191,17 @@ theorem loop_boundV
       rw [signCostSourceLoop_succ]
       have hnext : ∀ s', Related parameter data message reference s' → PairInv parameter data message s' →
           (∀ x, (∀ call, x ≠ pblk parameter data message ρ call) → s'.cache x = state.cache x) → ∀ b,
-          ∑' out, Pr{let x ← interp tg initial model (signCostSourceLoop parameter data message (data.step message) attempts (nextRand (data.steps message) ρ)) b s'}[x = out] *
+          ∑' out, Pr{let x ← interp tg initial model (signCostSourceLoop parameter data message attempts (nextRand ρ)) b s'}[x = out] *
             V out.1.2.1 ≤
-          walk (nextRand (data.steps message)) ForsPrice.landing (stOf parameter data message reference)
+          walk nextRand ForsPrice.landing (stOf parameter data message reference)
             (poolValue parameter data message reference gp) (Domination.freshAvg Finset.univ gf) 0 attempts
-            (nextRand (data.steps message) ρ) := by
+            (nextRand ρ) := by
         intro s' hrel' hinv' hsame b
-        refine ih (Nat.le_of_succ_le hA) b s' (nextRand (data.steps message) ρ) hrel' hinv' fun i hi call => ?_
-        have hpow : (nextRand (data.steps message) ^ i) (nextRand (data.steps message) ρ) = (nextRand (data.steps message) ^ (i + 1)) ρ := by
+        refine ih (Nat.le_of_succ_le hA) b s' (nextRand ρ) hrel' hinv' fun i hi call => ?_
+        have hpow : (nextRand ^ i) (nextRand ρ) = (nextRand ^ (i + 1)) ρ := by
           rw [pow_succ, Equiv.Perm.mul_apply]
         rw [hpow, hsame _ fun call' => pblk_ne_of_ne parameter data message
-          (nextRand_pow_ne (data.steps message) ρ (i + 1) (Nat.succ_pos i) (by omega)) call call']
+          (nextRand_pow_ne ρ (i + 1) (Nat.succ_pos i) (by omega)) call call']
         exact hahead (i + 1) (Nat.succ_lt_succ hi) call
       refine le_trans (trial_boundV tg initial model parameter data message hparse hkind reference ρ gf gp V hV0
         (hVfin ρ) _ state hrel hinv (hahead 0 (Nat.succ_pos attempts)) _ hnext budget) ?_
@@ -213,9 +213,9 @@ theorem loop_boundV
           have hst : stOf parameter data message reference ρ = .fresh := by simp [stOf, hc]
           rw [walk_succ_fresh _ _ _ _ hst]
           simp only [Option.elim]
-          set bound := walk (nextRand (data.steps message)) ForsPrice.landing (stOf parameter data message reference)
+          set bound := walk nextRand ForsPrice.landing (stOf parameter data message reference)
             (poolValue parameter data message reference gp) (Domination.freshAvg Finset.univ gf) 0 attempts
-            (nextRand (data.steps message) ρ)
+            (nextRand ρ)
           have hsplit : (∑' u, Pr{let z ← ($ᵗ (DigestCall → HashOutput) : ProbComp (DigestCall → HashOutput))}[z = u] *
               (if Landed (blockIndex (u firstCall)) then gf (viewOf u) else bound)) =
               (∑' u, Pr{let z ← ($ᵗ (DigestCall → HashOutput) : ProbComp (DigestCall → HashOutput))}[z = u] *

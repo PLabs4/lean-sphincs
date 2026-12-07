@@ -64,7 +64,7 @@ theorem probEvent_seedFree_le (adversary : Adversary) (q : Nat) :
       _).trans (EvalDistEq.bind_right _ fun rnd => ?_)
     exact OracleComp.EvalDistEq.bind_bind_swap _ _ _
   rw [hreorder.prEvent_eq]
-  refine le_trans ?_ (mul_le_mul' le_rfl (probEvent_root_le (fun _ => 0)))
+  refine le_trans ?_ (mul_le_mul' le_rfl probEvent_root_le)
   refine probEvent_bind_le_mul _ _ _ _ _ _ fun material => ?_
   refine probEvent_bind_le_mul _ _ _ _ _ _ fun answers => ?_
   refine probEvent_bind_le _ _ _ _ fun rnd => ?_
@@ -80,7 +80,6 @@ theorem probEvent_seedFree_le (adversary : Adversary) (q : Nat) :
             (pure (table, v) : ProbComp (Eager.Table × Outputs))) := by
     simp [map_bind]
   rw [hmap, prEvent_map]
-  rfl
 
 /-- The advantage against the seed is at most `(h + c + 3) q / 2^256`, `h` the height of the top
 layer and `c` the length of a chain. -/

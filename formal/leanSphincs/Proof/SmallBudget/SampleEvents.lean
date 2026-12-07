@@ -106,10 +106,10 @@ variable (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : Coordinat
 include hprepared hk in
 /-- **Pointwise split.** A correct guess or the refined bad event of a valid finished run is a
 payoff event of the linear potential, the contact event A4, or a cover without a decided hit. -/
-theorem small_pointwiseF (steps : Message → Randomness) (out : Run HashInput Coordinate HiddenBridge.Outcome × State)
+theorem small_pointwiseF (out : Run HashInput Coordinate HiddenBridge.Outcome × State)
     (hout : out ∈ support (interp (targetingA keyOutput fixed highs remaining prepared.1) prepared.2
       (sampleModel keyOutput highs)
-      (costGameX (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining steps)
+      (costGameX (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining)
         (internalize adversary)) q (DebtState.start prepared.2 known)))
     (T : Coordinate → Digest) (hTe : tableExtending out.2.known T = T)
     (h : CorrectGuess T out.2 ∨ badAV keyOutput fixed highs remaining prepared.1 T
@@ -118,14 +118,14 @@ theorem small_pointwiseF (steps : Message → Randomness) (out : Run HashInput C
       (∃ outcome, out.1.1 = some outcome ∧ SigningTranscript.Valid outcome.2.1 ∧
         A4ev (ctxA keyOutput fixed highs remaining prepared known ρ)
           (sampleData keyOutput fixed highs remaining).root T out.2 outcome out.1.2.1) ∨
-      finalValue (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining steps)
+      finalValue (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining)
         (targetingA keyOutput fixed highs remaining prepared.1) prepared.2 [] out = 1 := by
   set K := ctxA keyOutput fixed highs remaining prepared known ρ with hK
   have hinv := inv_final keyOutput fixed highs remaining prepared known ρ hk
     (targetingA keyOutput fixed highs remaining prepared.1) _ q out hout
   have hfix := knownOf_extending_final (keyOutput := keyOutput) (fixed := fixed) (highs := highs)
     (prepared := prepared) (known := known) hk (tg := targetingA keyOutput fixed highs remaining prepared.1)
-    (comp := costGameX (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining steps)
+    (comp := costGameX (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining)
       (internalize adversary)) (total := q) out hout T hTe
   have hpay : Hit K.tg prepared.2 T out.2 → payoffA keyOutput fixed highs remaining prepared known ρ T out.2 = 1 := by
     intro hh

@@ -25,17 +25,14 @@ attribute [local irreducible] firstEncoding encodingAttemptLimit Seeded.forsKey 
 set_option backward.isDefEq.respectTransparency false
 set_option maxRecDepth 10000
 
-/-- The values the graph view fixes: the public key, the roots and paths of the layers' trees, the
-FORS keys and paths, and the step halves of the randomizer walks (`steps m` gives the step
-`walkStep (steps m)` of message `m`). The steps are secret in the scheme; the proof bounds the game
-for every table of steps. -/
+/-- The values the graph view fixes: the public key, the roots and paths of the layers' trees, and
+the FORS keys and paths. -/
 structure PublicData where
   root : Digest
   forsKey : Index → ForsKey
   treeRoot : Layer → TreeIndex → Digest
   treePath : (lay : Layer) → TreeIndex → LeafIndex → Fin (layerHeight lay) → Digest
   forsPath : Index → FTree → FLeaf → Fin forsHeight → Digest
-  steps : Message → Randomness
 
 /-- The message of the key at leaf `leaf` of tree `tree` of layer `lay`, read from the public data:
 the root of the tree below, or the FORS key at the bottom layer. -/
@@ -45,8 +42,7 @@ def PublicData.keyMessage (data : PublicData) (lay : Layer) (tree : TreeIndex) (
     rootPayload (data.treeRoot ⟨lay.val + 1, hbelow⟩ (childTree lay tree leaf))
   else rootPayload (data.forsKey (childTree lay tree leaf))
 
-def publicData (labels : CanonicalGraphLabels) (steps : Message → Randomness) : PublicData where
-  steps := steps
+def publicData (labels : CanonicalGraphLabels) : PublicData where
   root := truncateHash (labels (treePosition topLayer rootTree (layerHeight topLayer)
     (layerHeight_le _) ⟨0, Nat.two_pow_pos _⟩))
   forsKey := fun index => keyLabels labels index
@@ -78,8 +74,8 @@ structure DataCorrect (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
 theorem publicData_correct (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
     (seed : MasterSeed) (labels : CanonicalGraphLabels)
     (hconsistent : Consistent f parameter seed labels)
-    (hboundary : BoundaryCorrect f parameter seed labels) (steps : Message → Randomness) :
-    DataCorrect f parameter seed (publicData labels steps) := by
+    (hboundary : BoundaryCorrect f parameter seed labels) :
+    DataCorrect f parameter seed (publicData labels) := by
   constructor
   · exact tree_root_value f parameter seed labels hconsistent hboundary topLayer rootTree
       (treeActive_rootTree)

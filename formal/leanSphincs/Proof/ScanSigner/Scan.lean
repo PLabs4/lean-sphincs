@@ -6,7 +6,7 @@ public import leanSphincs.Proof.ScanSigner.LoopWalk
 
 @[expose] public section
 
-/-! The scan signer `R = R0 + i δ` in the interpreted lazy run: from a start, the weight of the signed
+/-! The scan signer `R = R0 + i` in the interpreted lazy run: from a start, the weight of the signed
 pair is at most the walk value of `LoopWalk` over the digest cache of the message (cached landed
 pairs are hits, cached rejected ones are misses, the others are fresh and land with probability
 `landing`). Averaged over the uniform start this is the selection law of the scan signer.
@@ -26,13 +26,13 @@ set_option backward.isDefEq.respectTransparency false
 set_option maxRecDepth 10000
 attribute [local instance] Classical.propDecidable
 
-/-- The successor of a randomizer in a walk whose step is `walkStep half`. -/
-def nextRand (half : Randomness) : Equiv.Perm Randomness := Equiv.addRight (walkStep half)
+/-- The successor of a randomizer in the walk: the next one, `ρ + 1`. -/
+def nextRand : Equiv.Perm Randomness := Equiv.addRight 1
 
-theorem nextRand_apply (half ρ : Randomness) : nextRand half ρ = ρ + walkStep half := rfl
+theorem nextRand_apply (ρ : Randomness) : nextRand ρ = ρ + 1 := rfl
 
-theorem nextRand_pow (half : Randomness) (j : ℕ) (ρ : Randomness) :
-    (nextRand half ^ j) ρ = ρ + (j : Randomness) * walkStep half := by
+theorem nextRand_pow (j : ℕ) (ρ : Randomness) :
+    (nextRand ^ j) ρ = ρ + (j : Randomness) := by
   induction j with
   | zero => simp
   | succ j ih =>
@@ -40,21 +40,19 @@ theorem nextRand_pow (half : Randomness) (j : ℕ) (ρ : Randomness) :
       ring
 
 /-- The scan does not return to a randomizer within `2^D` steps. -/
-theorem nextRand_pow_ne (half ρ : Randomness) (j : ℕ) (h0 : 0 < j) (hj : j < 2 ^ digestBits) :
-    (nextRand half ^ j) ρ ≠ ρ := by
-  obtain ⟨i, rfl⟩ : ∃ i, j = i + 1 := ⟨j - 1, by omega⟩
-  have h := walk_iterate_ne half ρ i hj
-  rwa [walk_iterate, show ρ + walkStep half + (i : Randomness) * walkStep half =
-    ρ + ((i + 1 : ℕ) : Randomness) * walkStep half by rw [Nat.cast_succ]; ring, ← nextRand_pow] at h
+theorem nextRand_pow_ne (ρ : Randomness) (j : ℕ) (h0 : 0 < j) (hj : j < 2 ^ digestBits) :
+    (nextRand ^ j) ρ ≠ ρ := by
+  rw [nextRand_pow]
+  exact walk_add_ne ρ j h0 hj
 
 
 theorem signCostSourceLoop_succ (parameter : PublicParameter) (data : PublicData) (message : Message)
     (attempts : ℕ) (randomness : Randomness) :
-    signCostSourceLoop parameter data message (data.step message) (attempts + 1) randomness =
+    signCostSourceLoop parameter data message (attempts + 1) randomness =
       liftM (CostSpec.query (.inl (.inr (.inl
         (Security.digestInput parameter data.root message randomness firstCall))))) >>= fun first =>
           if Landed (blockIndex first) then finishCostSource parameter data message randomness
-          else signCostSourceLoop parameter data message (data.step message) attempts (nextRand (data.steps message) randomness) := by
+          else signCostSourceLoop parameter data message attempts (nextRand randomness) := by
   rw [signCostSourceLoop]
   rfl
 
@@ -332,11 +330,11 @@ theorem scan_boundW
     ∀ attempts, attempts ≤ 2 ^ digestBits → ∀ budget state ρ, Related parameter data message reference state →
       PairInv parameter data message state →
       (∀ i, i < attempts → ∀ call,
-        state.cache (pblk parameter data message ((nextRand (data.steps message) ^ i) ρ) call) =
-        reference.cache (pblk parameter data message ((nextRand (data.steps message) ^ i) ρ) call)) →
-      ∑' out, Pr{let x ← interp tg initial model (signCostSourceLoop parameter data message (data.step message) attempts ρ) budget state}[x = out] *
+        state.cache (pblk parameter data message ((nextRand ^ i) ρ) call) =
+        reference.cache (pblk parameter data message ((nextRand ^ i) ρ) call)) →
+      ∑' out, Pr{let x ← interp tg initial model (signCostSourceLoop parameter data message attempts ρ) budget state}[x = out] *
           W out.1.1 out.2 ≤
-        walk (nextRand (data.steps message)) ForsPrice.landing (stOf parameter data message reference)
+        walk nextRand ForsPrice.landing (stOf parameter data message reference)
           (poolValue parameter data message reference gp) (Domination.freshAvg Finset.univ gf) 0 attempts ρ := by
   intro attempts
   induction attempts with
@@ -352,17 +350,17 @@ theorem scan_boundW
       rw [signCostSourceLoop_succ]
       have hnext : ∀ s', Related parameter data message reference s' → PairInv parameter data message s' →
           (∀ x, (∀ call, x ≠ pblk parameter data message ρ call) → s'.cache x = state.cache x) → ∀ b,
-          ∑' out, Pr{let x ← interp tg initial model (signCostSourceLoop parameter data message (data.step message) attempts (nextRand (data.steps message) ρ)) b s'}[x = out] *
+          ∑' out, Pr{let x ← interp tg initial model (signCostSourceLoop parameter data message attempts (nextRand ρ)) b s'}[x = out] *
             W out.1.1 out.2 ≤
-          walk (nextRand (data.steps message)) ForsPrice.landing (stOf parameter data message reference)
+          walk nextRand ForsPrice.landing (stOf parameter data message reference)
             (poolValue parameter data message reference gp) (Domination.freshAvg Finset.univ gf) 0 attempts
-            (nextRand (data.steps message) ρ) := by
+            (nextRand ρ) := by
         intro s' hrel' hinv' hsame b
-        refine ih (Nat.le_of_succ_le hA) b s' (nextRand (data.steps message) ρ) hrel' hinv' fun i hi call => ?_
-        have hpow : (nextRand (data.steps message) ^ i) (nextRand (data.steps message) ρ) = (nextRand (data.steps message) ^ (i + 1)) ρ := by
+        refine ih (Nat.le_of_succ_le hA) b s' (nextRand ρ) hrel' hinv' fun i hi call => ?_
+        have hpow : (nextRand ^ i) (nextRand ρ) = (nextRand ^ (i + 1)) ρ := by
           rw [pow_succ, Equiv.Perm.mul_apply]
         rw [hpow, hsame _ fun call' => pblk_ne_of_ne parameter data message
-          (nextRand_pow_ne (data.steps message) ρ (i + 1) (Nat.succ_pos i) (by omega)) call call']
+          (nextRand_pow_ne ρ (i + 1) (Nat.succ_pos i) (by omega)) call call']
         exact hahead (i + 1) (Nat.succ_lt_succ hi) call
       refine le_trans (trial_boundS tg initial model parameter data message hparse hkind reference ρ gf gp W hWabort
         hWstore (hWfin ρ) _ state hrel hinv (hahead 0 (Nat.succ_pos attempts)) _ hnext budget) ?_
@@ -374,9 +372,9 @@ theorem scan_boundW
           have hst : stOf parameter data message reference ρ = .fresh := by simp [stOf, hc]
           rw [walk_succ_fresh _ _ _ _ hst]
           simp only [Option.elim]
-          set bound := walk (nextRand (data.steps message)) ForsPrice.landing (stOf parameter data message reference)
+          set bound := walk nextRand ForsPrice.landing (stOf parameter data message reference)
             (poolValue parameter data message reference gp) (Domination.freshAvg Finset.univ gf) 0 attempts
-            (nextRand (data.steps message) ρ)
+            (nextRand ρ)
           have hsplit : (∑' u, Pr{let z ← ($ᵗ (DigestCall → HashOutput) : ProbComp (DigestCall → HashOutput))}[z = u] *
               (if Landed (blockIndex (u firstCall)) then gf (viewOf u) else bound)) =
               (∑' u, Pr{let z ← ($ᵗ (DigestCall → HashOutput) : ProbComp (DigestCall → HashOutput))}[z = u] *
@@ -412,7 +410,7 @@ theorem scan_post (hparse : ∀ ρ call, model.parse (pblk parameter data messag
       ∀ out ∈ support (interp tg initial model (finishRest parameter data message ρ digest) budget s1),
         out.1.1 = some none → (Lifetime.localDigestView digest).1 ∈ Fail) :
     ∀ attempts budget (s : DebtState HashInput HashOutput Coordinate) (ρ : Randomness), Prepared initial s →
-      ∀ out ∈ support (interp tg initial model (signCostSourceLoop parameter data message (data.step message) attempts ρ) budget s),
+      ∀ out ∈ support (interp tg initial model (signCostSourceLoop parameter data message attempts ρ) budget s),
         ∀ r, out.1.1 = some r → SignPost parameter data message Fail s out.2 out.1.2.1 r := by
   intro attempts
   induction attempts with
@@ -474,7 +472,7 @@ theorem scan_post (hparse : ∀ ρ call, model.parse (pblk parameter data messag
               · exact Or.inr ⟨hn, res.1, hb0, hl⟩
               · exact Or.inl (hb0.trans hs.symm)
             · exact Or.inl (hrest _ (blk_ne_of_ne parameter data message hρ))
-          rcases ih _ res.2 (nextRand (data.steps message) ρ) hprep1 o ho r hr with ⟨hrn, hrv, hrel⟩ | ⟨ρs, u, hsel, hrev, hsig, hfl⟩
+          rcases ih _ res.2 (nextRand ρ) hprep1 o ho r hr with ⟨hrn, hrv, hrel⟩ | ⟨ρs, u, hsel, hrev, hsig, hfl⟩
           · exact Or.inl ⟨hrn, hrv, fun ρ' => (hrel1 ρ').trans parameter data message (hrel ρ')⟩
           · obtain ⟨hs0, hland, hs0r, hothers⟩ := hsel
             have hr1 := hrel1 ρs
@@ -533,7 +531,7 @@ block of its own pair alone, and the final assembly reads only the pair it signs
 theorem scan_pairFresh (hparse : ∀ ρ call, model.parse (pblk parameter data message ρ call) = none) :
     ∀ attempts budget (s : DebtState HashInput HashOutput Coordinate) (ρ : Randomness),
       PairFresh parameter data message s →
-      ∀ out ∈ support (interp tg initial model (signCostSourceLoop parameter data message (data.step message) attempts ρ) budget s),
+      ∀ out ∈ support (interp tg initial model (signCostSourceLoop parameter data message attempts ρ) budget s),
         PairFresh parameter data message out.2 := by
   intro attempts
   induction attempts with
@@ -596,7 +594,7 @@ landed pair half read, so the second half of the invariant needs the result. -/
 theorem scan_pairInv (hparse : ∀ ρ call, model.parse (pblk parameter data message ρ call) = none) :
     ∀ attempts budget (s : DebtState HashInput HashOutput Coordinate) (ρ : Randomness),
       PairInv parameter data message s →
-      ∀ out ∈ support (interp tg initial model (signCostSourceLoop parameter data message (data.step message) attempts ρ) budget s),
+      ∀ out ∈ support (interp tg initial model (signCostSourceLoop parameter data message attempts ρ) budget s),
         ∀ r, out.1.1 = some r → PairInv parameter data message out.2 := by
   intro attempts
   induction attempts with
@@ -693,7 +691,7 @@ theorem source_pairInv (hparse : ∀ ρ call, model.parse (pblk parameter data m
 theorem avoids_scan :
     ∀ attempts ρ, Avoids (D := HashInput) (R := HashOutput) (ι := Coordinate)
       (fun x => IsMsgInput x ∧ ∀ ρ call, x ≠ pblk parameter data message ρ call)
-      (signCostSourceLoop parameter data message (data.step message) attempts ρ) := by
+      (signCostSourceLoop parameter data message attempts ρ) := by
   intro attempts
   induction attempts with
   | zero => intro ρ; exact avoids_pure _ _

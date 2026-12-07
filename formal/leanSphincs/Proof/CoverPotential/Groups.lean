@@ -41,7 +41,7 @@ noncomputable def extOf (s : State) (excl : Pair → Prop) (m : Message) (ρ : R
 /-- **The group of a message.** -/
 noncomputable def grpM (s : State) (excl : Pair → Prop) (m : Message) (F : Multiset View → ℝ≥0∞)
     (d : Multiset View) : ℝ≥0∞ :=
-  grp (nextRand (data.steps m)) landing digestAttemptLimit Finset.univ (stOf parameter data m s) (extOf parameter data s excl m) F d
+  grp nextRand landing digestAttemptLimit Finset.univ (stOf parameter data m s) (extOf parameter data s excl m) F d
 
 /-- The groups of a list of messages. -/
 noncomputable def grpAll (s : State) (excl : Pair → Prop) : List Message → (Multiset View → ℝ≥0∞) →
@@ -51,7 +51,7 @@ noncomputable def grpAll (s : State) (excl : Pair → Prop) : List Message → (
 
 /-- The mass that the group of a message leaves on the identity. -/
 noncomputable def idMassM (s : State) (m : Message) : ℝ≥0∞ :=
-  idMass (nextRand (data.steps m)) landing digestAttemptLimit (stOf parameter data m s)
+  idMass nextRand landing digestAttemptLimit (stOf parameter data m s)
 
 end Defs
 
@@ -225,7 +225,7 @@ theorem grpAll_withPair_other (s : State) (p : Pair) (u : DigestCall → HashOut
 theorem grpM_withPair_self (s : State) (p : Pair) (u : DigestCall → HashOutput) (excl : Pair → Prop)
     (F : Multiset View → ℝ≥0∞) (d : Multiset View) :
     grpM parameter data (withPair parameter data s p u) excl p.1 F d =
-      grp (nextRand (data.steps p.1)) landing digestAttemptLimit Finset.univ
+      grp nextRand landing digestAttemptLimit Finset.univ
         (Function.update (stOf parameter data p.1 s) p.2 (if Landed (blockIndex (u firstCall)) then .hit else .miss))
         (Function.update (extOf parameter data s excl p.1) p.2 (if excl p then 0 else {viewOf u})) F d := by
   unfold grpM
@@ -275,10 +275,10 @@ theorem grpAll_probe {w : ℝ≥0∞} (hw : w ≤ 1) {f : Multiset View → ℝ�
     have h : s.cache (blk parameter data p.1 p.2) = none := hp0
     simp [stOf, h]
   -- the left-hand side through the group of the message
-  set Fh : View → ℝ≥0∞ := fun v => grp (nextRand (data.steps p.1)) landing digestAttemptLimit Finset.univ
+  set Fh : View → ℝ≥0∞ := fun v => grp nextRand landing digestAttemptLimit Finset.univ
     (Function.update (stOf parameter data p.1 s) p.2 .hit)
     (Function.update (extOf parameter data s excl p.1) p.2 (if excl p then 0 else {v})) X d with hFh
-  set Cm : ℝ≥0∞ := grp (nextRand (data.steps p.1)) landing digestAttemptLimit Finset.univ
+  set Cm : ℝ≥0∞ := grp nextRand landing digestAttemptLimit Finset.univ
     (Function.update (stOf parameter data p.1 s) p.2 .miss) (extOf parameter data s excl p.1) X d with hCm
   have hleft : ∀ u, grpAll parameter data (withPair parameter data s p u) excl Ms
       (virtualOnce Finset.univ w f n I) d =
@@ -299,9 +299,9 @@ theorem grpAll_probe {w : ℝ≥0∞} (hw : w ≤ 1) {f : Multiset View → ℝ�
   rw [show (fun u => grpAll parameter data (withPair parameter data s p u) excl Ms
       (virtualOnce Finset.univ w f n I) d) = fun u => if Landed (blockIndex (u firstCall)) then Fh (viewOf u) else Cm
       from funext hleft, pairE_landed Fh Cm]
-  have hstep := probe_step (σ := (nextRand (data.steps p.1))) (p := landing) (A := digestAttemptLimit) (U := (Finset.univ : Finset View))
+  have hstep := probe_step (σ := nextRand) (p := landing) (A := digestAttemptLimit) (U := (Finset.univ : Finset View))
     landing_le_one Finset.univ_nonempty (stOf parameter data p.1 s) (extOf parameter data s excl p.1) hXmono hXfin d
-    p.2 hst (fun j h0 hj => nextRand_pow_ne (data.steps p.1) p.2 j h0 (lt_trans hj digestAttemptLimit_lt)) w hw
+    p.2 hst (fun j h0 hj => nextRand_pow_ne p.2 j h0 (lt_trans hj digestAttemptLimit_lt)) w hw
     (fun v => if excl p then 0 else {v}) (fun v => by split_ifs <;> simp) hrate
   refine le_trans hstep (le_of_eq ?_)
   -- the right-hand side through the group of the message
@@ -344,9 +344,9 @@ theorem scan_bound_comb
     (s : State) (hinv : PairInv parameter data m s)
     (gf : View → ℝ≥0∞) (gp : Randomness → View → ℝ≥0∞) (attempts : ℕ) (hA : attempts ≤ 2 ^ digestBits)
     (budget : ℕ) (start : Randomness) :
-    ∑' out, Pr{let x ← interp tg initial model (signCostSourceLoop parameter data m (data.step m) attempts start) budget s}[x = out] *
+    ∑' out, Pr{let x ← interp tg initial model (signCostSourceLoop parameter data m attempts start) budget s}[x = out] *
         (freshNewWeight parameter data m s gf out + outWeight parameter data m s 0 gp out) ≤
-      walk (nextRand (data.steps m)) landing (stOf parameter data m s) (poolValue parameter data m s gp)
+      walk nextRand landing (stOf parameter data m s) (poolValue parameter data m s gp)
         (freshAvg Finset.univ gf) 0 attempts start := by
   refine scan_boundW tg initial model parameter data m hparse hkind s gf gp
     (fun r s' => freshNewWeight parameter data m s gf ((r, [], [], []), s') +
@@ -502,7 +502,7 @@ theorem sign_term (hparse : ∀ ρ call, model.parse (GraphView.pblk parameter d
     (hkind : ∀ ρ call, tg.kind (GraphView.pblk parameter data m ρ call) = .none)
     {X : Multiset View → ℝ≥0∞} (hX : Monotone' X) (s : State) (hinv : PairInv parameter data m s)
     (d : Multiset View) (excl : Pair → Prop) (budget : ℕ) :
-    ∑' out, Pr{let x ← (interp tg initial model ((liftM ($ᵗ Randomness : ProbComp Randomness) : OracleComp CostSpec Randomness) >>= fun start => signCostSourceLoop parameter data m (data.step m) digestAttemptLimit start) budget s)}[x = out] *
+    ∑' out, Pr{let x ← (interp tg initial model ((liftM ($ᵗ Randomness : ProbComp Randomness) : OracleComp CostSpec Randomness) >>= fun start => signCostSourceLoop parameter data m digestAttemptLimit start) budget s)}[x = out] *
         (X d + (freshNewWeight parameter data m s (fun v => X (d + {v}) - X d) out +
           outWeight parameter data m s 0 (fun ρ v => if excl (m, ρ) then 0 else X (d + {v}) - X d) out)) ≤
       grpM parameter data s excl m (fun e => freshAvg Finset.univ fun v => X (e + {v})) d := by
@@ -516,9 +516,9 @@ theorem sign_term (hparse : ∀ ρ call, model.parse (GraphView.pblk parameter d
     calc X e = freshAvg Finset.univ (fun _ : View => X e) := (freshAvg_const _ Finset.univ_nonempty _).symm
       _ ≤ _ := freshAvg_mono _ fun v _ => hX _ _ (Multiset.le_add_right _ _)
   -- the scan part
-  have hscan : ∑' out, Pr{let x ← (interp tg initial model ((liftM ($ᵗ Randomness : ProbComp Randomness) : OracleComp CostSpec Randomness) >>= fun start => signCostSourceLoop parameter data m (data.step m) digestAttemptLimit start) budget s)}[x = out] *
+  have hscan : ∑' out, Pr{let x ← (interp tg initial model ((liftM ($ᵗ Randomness : ProbComp Randomness) : OracleComp CostSpec Randomness) >>= fun start => signCostSourceLoop parameter data m digestAttemptLimit start) budget s)}[x = out] *
         (freshNewWeight parameter data m s gf out + outWeight parameter data m s 0 gp out) ≤
-      c * ∑ start, walk (nextRand (data.steps m)) landing (stOf parameter data m s) (poolValue parameter data m s gp)
+      c * ∑ start, walk nextRand landing (stOf parameter data m s) (poolValue parameter data m s gp)
         (freshAvg Finset.univ gf) 0 digestAttemptLimit start := by
     rw [interp_liftProb_bind, OracleComp.tsum_prEvent_bind_mul]
     have hpr : ∀ ρ, Pr{let x ← ($ᵗ Randomness : ProbComp Randomness)}[x = ρ] = c := by
@@ -529,15 +529,15 @@ theorem sign_term (hparse : ∀ ρ call, model.parse (GraphView.pblk parameter d
     refine mul_le_mul' le_rfl (Finset.sum_le_sum fun start _ => ?_)
     exact scan_bound_comb tg initial model parameter data m hparse hkind s hinv gf gp digestAttemptLimit
       digestAttemptLimit_le budget start
-  have hsum : ∑' out, Pr{let x ← (interp tg initial model ((liftM ($ᵗ Randomness : ProbComp Randomness) : OracleComp CostSpec Randomness) >>= fun start => signCostSourceLoop parameter data m (data.step m) digestAttemptLimit start) budget s)}[x = out] *
+  have hsum : ∑' out, Pr{let x ← (interp tg initial model ((liftM ($ᵗ Randomness : ProbComp Randomness) : OracleComp CostSpec Randomness) >>= fun start => signCostSourceLoop parameter data m digestAttemptLimit start) budget s)}[x = out] *
         (X d + (freshNewWeight parameter data m s gf out + outWeight parameter data m s 0 gp out)) ≤
-      X d + c * ∑ start, walk (nextRand (data.steps m)) landing (stOf parameter data m s) (poolValue parameter data m s gp)
+      X d + c * ∑ start, walk nextRand landing (stOf parameter data m s) (poolValue parameter data m s gp)
         (freshAvg Finset.univ gf) 0 digestAttemptLimit start := by
     rw [tsum_congr fun out => mul_add _ _ _, tsum_add, ENNReal.tsum_mul_right]
     exact add_le_add (mul_le_of_le_one_left' (OracleComp.tsum_prEvent_le_one _)) hscan
   refine le_trans hsum ?_
   -- the base value joins every walk
-  have hbase : X d = c * ∑ start : Randomness, walk (nextRand (data.steps m)) landing (stOf parameter data m s) (fun _ => X d)
+  have hbase : X d = c * ∑ start : Randomness, walk nextRand landing (stOf parameter data m s) (fun _ => X d)
       (X d) (X d) digestAttemptLimit start := by
     simp only [walk_const landing_le_one, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
     rw [← mul_assoc, hcard, one_mul]

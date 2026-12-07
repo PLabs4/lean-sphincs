@@ -32,7 +32,7 @@ omit [ShakeTable] in
 theorem Only.deriveRandomizer (prf : HashOutput) (parameter : PublicParameter)
     (message : Message) :
     Only (leanSphincs.deriveRandomizer prf parameter message :
-      OracleComp HashSpec (Randomness × Randomness)) := by
+      OracleComp HashSpec Randomness) := by
   unfold leanSphincs.deriveRandomizer
   exact Only.bind (Only.query (randomizerHashInput_short _ _ _)) (fun _ => Only.pure' _)
 
@@ -41,23 +41,22 @@ attribute [local irreducible] digestAttemptLimit encodingAttemptLimit Seeded.fin
   leanSphincs.Seeded.signAttempt
 
 omit [ShakeTable] in
-theorem Only.seededLoop (sk : leanSphincs.Seeded.SecretKey) (message : Message) (step : Randomness) :
-    ∀ attempts randomness, Only (leanSphincs.Seeded.signDigestLoop sk message step attempts randomness :
+theorem Only.seededLoop (sk : leanSphincs.Seeded.SecretKey) (message : Message) :
+    ∀ attempts randomness, Only (leanSphincs.Seeded.signDigestLoop sk message attempts randomness :
       OracleComp HashSpec (Option (Randomness × Index)))
   | 0, _ => Only.pure' _
   | attempts + 1, randomness => by
       rw [leanSphincs.Seeded.signDigestLoop]
       refine Only.bind (Short.Seeded.Only.signAttempt _ _ _) (fun result => ?_)
       cases result with
-      | none => exact Only.seededLoop sk message step attempts (randomness + step)
+      | none => exact Only.seededLoop sk message attempts (randomness + 1)
       | some _ => exact Only.pure' _
 
-/-- The deterministic signer is the derivation of the base and the step, the scan, and the common
-assembly. -/
+/-- The deterministic signer is the derivation of the base, the scan, and the common assembly. -/
 theorem seededSign_eq (sk : leanSphincs.Seeded.SecretKey) (message : Message) :
     (leanSphincs.Seeded.sign sk message : OracleComp HashSpec (Option Signature)) = (do
-      let walk ← leanSphincs.deriveRandomizer sk.prf sk.parameter message
-      let some (randomness, _) ← leanSphincs.Seeded.signDigestLoop sk message walk.2 digestAttemptLimit walk.1
+      let base ← leanSphincs.deriveRandomizer sk.prf sk.parameter message
+      let some (randomness, _) ← leanSphincs.Seeded.signDigestLoop sk message digestAttemptLimit base
         | return none
       Seeded.finishSign sk message randomness) := by
   unfold leanSphincs.Seeded.sign Seeded.finishSign
@@ -66,8 +65,8 @@ theorem seededSign_eq (sk : leanSphincs.Seeded.SecretKey) (message : Message) :
 theorem Only.seededSign (sk : leanSphincs.Seeded.SecretKey) (message : Message) :
     Only (leanSphincs.Seeded.sign sk message : OracleComp HashSpec (Option Signature)) := by
   rw [seededSign_eq]
-  refine Only.bind (Only.deriveRandomizer _ _ _) (fun walk => ?_)
-  refine Only.bind (Only.seededLoop sk message _ _ _) (fun result => ?_)
+  refine Only.bind (Only.deriveRandomizer _ _ _) (fun base => ?_)
+  refine Only.bind (Only.seededLoop sk message _ _) (fun result => ?_)
   rcases result with _ | ⟨randomness, _⟩
   · exact Only.pure' _
   · exact Short.Only.finishSign _ _ _

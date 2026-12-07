@@ -103,7 +103,7 @@ theorem sample_seedCostGame (adversary : One.Adversary) (material : Material) (s
           (sampleCoordinates material seed answers
             (plant prf (SeedModel.parameter material) table rnd)))
         (seedCostGame (SeedModel.parameter material)
-          (GraphView.publicData (labelsOf material answers) (highsOf rnd)) rnd
+          (GraphView.publicData (labelsOf material answers)) rnd
           adversary)).run) := by
   set table' := plant prf (SeedModel.parameter material) table rnd
   rw [show (extend (preparedCache material seed answers) table') =
@@ -111,10 +111,10 @@ theorem sample_seedCostGame (adversary : One.Adversary) (material : Material) (s
   refine (evalDist_fixedRom_eq_fixedHashWorld _ _).trans ?_
   rw [fixedHashWorld_countHashQueries,
     seedCostGame_correct (sampleFn material seed answers table') (SeedModel.parameter material)
-      seed (GraphView.publicData (labelsOf material answers) (highsOf rnd))
+      seed (GraphView.publicData (labelsOf material answers))
       (sampleCoordinates material seed answers table')
       (GraphView.publicData_correct _ _ _ _ (sample_consistent material seed answers table' htable)
-        (sample_boundary material seed answers table' htable) _)
+        (sample_boundary material seed answers table' htable))
       (GraphView.coordinates_correct _ _ _ _ (sample_consistent material seed answers table' htable))
       hkeys.1 prf hkeys.2
       rnd (fun message => sampleFn_randomizer material seed prf answers table rnd message)]
@@ -135,7 +135,7 @@ noncomputable def seedRun (adversary : Adversary) (gs : STab) (q : Nat) (materia
     ProbComp (Option Bool × List (Entry HashInput)) :=
   costRun (graphFn material answers table) (graphCoordinates material answers)
     (cap (seedGameAt adversary gs (SeedModel.parameter material)
-      (publicData (labelsOf material answers) (highsOf rnd)) rnd) q)
+      (publicData (labelsOf material answers)) rnd) q)
 
 /-- **Two tables, one game.** The graph-view seed games at two tables that differ only at marked
 short inputs agree until a query on a marked input. -/
@@ -186,7 +186,7 @@ theorem per_sample (adversary : Adversary) (gs : STab) (q : Nat) (material : Mat
     (sampleCoordinates material keys.1 answers table')
     (seedGameAt adversary (sampleTable gs material keys.1 keys.2 rest) (SeedModel.parameter material)
      
-      (publicData (labelsOf material answers) (highsOf rnd)) rnd)
+      (publicData (labelsOf material answers)) rnd)
     q (fun value => value = true)) ?_)
   · rfl
   · rw [sampleCoordinates_eq _ _ _ _ htable]

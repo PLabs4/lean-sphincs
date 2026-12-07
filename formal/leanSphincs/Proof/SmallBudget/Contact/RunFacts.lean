@@ -283,7 +283,7 @@ theorem avoids_finishRest_fleaf (p : PublicParameter) (parameter : PublicParamet
 /-- **The signing loop queries no FORS leaf input.** -/
 theorem avoids_loop_fleaf (p : PublicParameter) (parameter : PublicParameter) (data : PublicData)
     (message : Message) : ∀ attempts ρ, Avoids (D := HashInput) (R := HashOutput) (ι := Coordinate) (IsFleafIn p)
-      (signCostSourceLoop parameter data message (data.step message) attempts ρ) := by
+      (signCostSourceLoop parameter data message attempts ρ) := by
   intro attempts
   induction attempts with
   | zero => intro ρ; exact avoids_pure _ _

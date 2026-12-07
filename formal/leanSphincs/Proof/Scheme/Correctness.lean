@@ -94,9 +94,9 @@ theorem digestValue_index (secretKey : Seeded.SecretKey) (message : Message)
     eval_sequenceFin, Concrete.digestIndex_truncate]
 
 omit [ShakeTable] in
-theorem signDigestLoop_spec (secretKey : Seeded.SecretKey) (message : Message) (step : Randomness) :
+theorem signDigestLoop_spec (secretKey : Seeded.SecretKey) (message : Message) :
     ∀ (attempts : Nat) (start : Randomness) {randomness : Randomness} {index : Index},
-      evalWithAnswerFn f (Seeded.signDigestLoop secretKey message step attempts start
+      evalWithAnswerFn f (Seeded.signDigestLoop secretKey message attempts start
         : OracleComp HashSpec (Option (Randomness × Index))) = some (randomness, index) →
       Landed (digestIndex (digestValue f secretKey message randomness)) := by
   intro attempts
@@ -109,7 +109,7 @@ theorem signDigestLoop_spec (secretKey : Seeded.SecretKey) (message : Message) (
           : OracleComp HashSpec (Option Index)) with
       | none =>
           rw [hatt] at h
-          exact ih (start + step) h
+          exact ih (start + 1) h
       | some found =>
           rw [hatt] at h
           simp only [evalWithAnswerFn_pure, Option.some.injEq, Prod.mk.injEq] at h
@@ -226,7 +226,7 @@ theorem sign_spec (secretKey : Seeded.SecretKey) (message : Message) {signature 
   rw [Seeded.sign, evalWithAnswerFn_bind, evalWithAnswerFn_bind] at h
   split at h
   next randomness index hloop =>
-      have hland := signDigestLoop_spec f secretKey message _ digestAttemptLimit _ hloop
+      have hland := signDigestLoop_spec f secretKey message digestAttemptLimit _ hloop
       rw [evalWithAnswerFn_bind, evalWithAnswerFn_bind, evalWithAnswerFn_bind] at h
       split at h
       next layers hlayers =>

@@ -150,11 +150,11 @@ theorem graphCoordinates_T (table : HiddenGraph.Table)
   rw [graphCoordinates_split, masked_mix, htable]
 
 omit [ShakeTable] in
-theorem publicData_T (table : HiddenGraph.Table) (steps : Message → Randomness) :
+theorem publicData_T (table : HiddenGraph.Table) :
     GraphView.publicData (labelsOf (materialT keyOutput fixed highs remaining table)
-      (answersT fixed highs remaining table)) steps =
-      sampleData keyOutput fixed highs remaining steps :=
-  publicData_agree keyOutput highs remaining _ fixed steps (mix_agree_fixed fixed table)
+      (answersT fixed highs remaining table)) =
+      sampleData keyOutput fixed highs remaining :=
+  publicData_agree keyOutput highs remaining _ fixed (mix_agree_fixed fixed table)
 
 omit [ShakeTable] in
 /-- Away from the chosen seed's derivations, the consistent preparation is the hidden-row oracle. -/
@@ -875,10 +875,10 @@ attribute [local irreducible] ReferenceChoice.selection encodingAttemptLimit
 
 /-- The label message of a retained key is its canonical message. -/
 theorem labelMessage_eq (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
-    (remaining : RemainingOutputs) (steps : Message → Randomness) (table : HiddenGraph.Table)
+    (remaining : RemainingOutputs) (table : HiddenGraph.Table)
     (f : QueryImpl HashSpec Id) (seed : MasterSeed)
     (hdata : GraphView.DataCorrect f (truncateHash keyOutput) seed
-      (sampleData keyOutput fixed highs remaining steps))
+      (sampleData keyOutput fixed highs remaining))
     (key : OtsKey) (hactive : PrunedGraph.KeyActive key.1 key.2.1 key.2.2) :
     labelMessage (labelsOf (materialT keyOutput fixed highs remaining table)
         (answersT fixed highs remaining table)) key =
@@ -892,7 +892,7 @@ theorem labelMessage_eq (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (hi
 final cache on the run's queries, an accepted fresh forgery yields a cached target hit or FORS
 coverage. -/
 theorem bad_of_accepted (hb : 0 < keptHeight topLayer) (keyOutput : HashOutput) (fixed : HiddenGraph.Table)
-    (highs : CoordinateHighs) (remaining : RemainingOutputs) (steps : Message → Randomness) (table : HiddenGraph.Table)
+    (highs : CoordinateHighs) (remaining : RemainingOutputs) (table : HiddenGraph.Table)
     (htable : tableExtending (knownOf fixed) table = table)
     (results : OtsKey → Option (Counter × Encoding)) (cacheF : QueryCache HashSpec)
     (reveals : List Coordinate) (entries : List (HiddenCost.Entry HashInput))
@@ -904,7 +904,7 @@ theorem bad_of_accepted (hb : 0 < keptHeight topLayer) (keyOutput : HashOutput) 
       (labelsOf (materialT keyOutput fixed highs remaining table)
         (answersT fixed highs remaining table)))
     (hdata : GraphView.DataCorrect f (truncateHash keyOutput) seed
-      (sampleData keyOutput fixed highs remaining steps))
+      (sampleData keyOutput fixed highs remaining))
     (hcoord : GraphView.CoordinatesCorrect f (truncateHash keyOutput) seed table)
     (hfull : fullTable f (truncateHash keyOutput) seed
         (labelsOf (materialT keyOutput fixed highs remaining table)
@@ -918,7 +918,7 @@ theorem bad_of_accepted (hb : 0 < keptHeight topLayer) (keyOutput : HashOutput) 
     (forgery : Forgery) (log : QueryLog SigningSpec)
     (htrace : ∀ input ∈ SignatureWitness.trace f ⟨(sampleData keyOutput fixed highs remaining).root,
       truncateHash keyOutput⟩ forgery.message forgery.signature, Sum.inl input ∈ entries)
-    (hgood : LogGood f (truncateHash keyOutput) seed (sampleData keyOutput fixed highs remaining steps)
+    (hgood : LogGood f (truncateHash keyOutput) seed (sampleData keyOutput fixed highs remaining)
       log reveals)
     (hverify : evalWithAnswerFn f (Concrete.verify ⟨(sampleData keyOutput fixed highs remaining).root,
       truncateHash keyOutput⟩ forgery.message forgery.signature : OracleComp HashSpec Bool) = true)
@@ -981,7 +981,7 @@ theorem bad_of_accepted (hb : 0 < keptHeight topLayer) (keyOutput : HashOutput) 
       fun lay => ⟨_, hland, rfl, rfl⟩
     rcases hexc with ⟨lay, henc | hleafMatch | hchain⟩ | ⟨hforsExc, -⟩
     · left
-      have hmsg := labelMessage_eq keyOutput fixed highs remaining steps table f seed hdata
+      have hmsg := labelMessage_eq keyOutput fixed highs remaining table f seed hdata
         (keyAt (SignatureWitness.index f ⟨(sampleData keyOutput fixed highs remaining).root,
           truncateHash keyOutput⟩ forgery.message forgery.signature) lay) (hactive lay)
       obtain ⟨input, hinput, hmem⟩ := encodingMatch_hit f (truncateHash keyOutput) seed
@@ -1088,7 +1088,7 @@ the original game, either a cached answer hits one of the sample's fixed targets
 reveals cover the FORS openings of a cached, landed, unsigned forgery digest. -/
 theorem win_implies_bad (hb : 0 < keptHeight topLayer) (adversary : Adversary) (q : Nat) (hq : q < 2 ^ 256)
     (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
-    (remaining : RemainingOutputs) (steps : Message → Randomness)
+    (remaining : RemainingOutputs)
     (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
     (hprepared : prepared ∈ support (preparation keyOutput fixed highs remaining))
     (table : HiddenGraph.Table)
@@ -1098,7 +1098,7 @@ theorem win_implies_bad (hb : 0 < keptHeight topLayer) (adversary : Adversary) (
     (hstop : some (((some outcome, reveals), entries), cacheF) ∈ support
       (HiddenOutside.stopped (sampleModel keyOutput highs) table
         (HiddenCost.erase (HiddenCost.trace (richProgram (Internalize.internalize adversary) q
-          (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining steps))))
+          (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining))))
         (knownOf fixed) prepared.2))
     (hwin : outcomeWins outcome = true) :
     CacheMatch.Bad (targets (truncateHash keyOutput)
@@ -1111,7 +1111,7 @@ theorem win_implies_bad (hb : 0 < keptHeight topLayer) (adversary : Adversary) (
   obtain ⟨-, hcached⟩ := lazy_cached (sampleModel keyOutput highs) table _
     (knownOf fixed) prepared.2 cacheF _ entries hstop
   have hOnly : OnlyC (richProgram (Internalize.internalize adversary) q (truncateHash keyOutput)
-      (sampleData keyOutput fixed highs remaining steps)) :=
+      (sampleData keyOutput fixed highs remaining)) :=
     OnlyC.withReveals (OnlyC.cap (OnlyC.costGameX _ _ adversary) q)
   have hshortE := costRun_entries_short _ table _ hOnly _ hrun
   have hcost := costRun_withReveals_cap_cost _ table _ q _ hrun
@@ -1146,8 +1146,8 @@ theorem win_implies_bad (hb : 0 < keptHeight topLayer) (adversary : Adversary) (
     (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF)
     (SeedModel.materialTable_agreement _ seed)
   have hdata : GraphView.DataCorrect f' (truncateHash keyOutput) seed
-      (sampleData keyOutput fixed highs remaining steps) := by
-    have h := GraphView.publicData_correct f' _ seed _ hcons hbound steps
+      (sampleData keyOutput fixed highs remaining) := by
+    have h := GraphView.publicData_correct f' _ seed _ hcons hbound
     rwa [publicData_T] at h
   have hcoord : GraphView.CoordinatesCorrect f' (truncateHash keyOutput) seed table := by
     have h := GraphView.coordinates_correct f' _ seed _ hcons
@@ -1158,7 +1158,7 @@ theorem win_implies_bad (hb : 0 < keptHeight topLayer) (adversary : Adversary) (
     unfold Assembly.sampleCoordinates at heq
     rwa [heq] at h
   obtain ⟨hverified, htrace, hgood⟩ := rich_support f' table (Internalize.internalize adversary) q
-    (truncateHash keyOutput) seed (sampleData keyOutput fixed highs remaining steps) hdata hcoord
+    (truncateHash keyOutput) seed (sampleData keyOutput fixed highs remaining) hdata hcoord
     outcome reveals entries hrun'
   have hencAgree : ∀ (key : OtsKey) (counter : Counter),
       f' (Wots.encodingInput (truncateHash keyOutput) key.1 key.2.1 key.2.2
@@ -1176,7 +1176,7 @@ theorem win_implies_bad (hb : 0 < keptHeight topLayer) (adversary : Adversary) (
   obtain ⟨forgery, log, verified⟩ := outcome
   simp only [outcomeWins, Bool.and_eq_true, decide_eq_true_eq] at hwin
   obtain ⟨⟨hvalid, hnotContains⟩, rfl⟩ := hwin
-  exact bad_of_accepted hb keyOutput fixed highs remaining steps table htable prepared.1 cacheF reveals entries
+  exact bad_of_accepted hb keyOutput fixed highs remaining table htable prepared.1 cacheF reveals entries
     f' seed hcons hbound hdata hcoord hfull hagree hcached hguess forgery log htrace hgood
     hverified.symm hvalid hnotContains
 

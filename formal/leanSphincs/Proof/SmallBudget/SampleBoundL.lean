@@ -70,7 +70,7 @@ set_option maxHeartbeats 1000000 in
 theorem sample_boundL (hb : 0 < keptHeight topLayer) (adversary : Adversary) (hnr : adversary.NoRepeat) (q : ℕ)
     (hq : q < 2 ^ 256)
     (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
-    (remaining : RemainingOutputs) (steps : Message → Randomness) (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
+    (remaining : RemainingOutputs) (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
     (hprepared : prepared ∈ support (preparation keyOutput fixed highs remaining))
     (known : Knowledge Coordinate)
     (hk : known ∈ support (exposeR (aboveList prepared.1)
@@ -89,7 +89,7 @@ theorem sample_boundL (hb : 0 < keptHeight topLayer) (adversary : Adversary) (hn
     (hnear : startNearF (H0.wbarOf (q - keygenCost)) (q - keygenCost) ≤ ENNReal.ofReal (cN : ℝ)) :
     Pr{let x ← HiddenOutside.stoppedExperiment (sampleModel keyOutput highs)
         (erase (trace (richProgram (internalize adversary) q (truncateHash keyOutput)
-          (sampleData keyOutput fixed highs remaining steps)))) known prepared.2}[(HiddenReveal.StopOr RichWin) x] ≤
+          (sampleData keyOutput fixed highs remaining)))) known prepared.2}[(HiddenReveal.StopOr RichWin) x] ≤
       ENNReal.ofReal ((∑ j ∈ Finset.range (q - keygenCost), ρ j) / 2 ^ digestBits) +
         (((q - keygenCost : ℕ) : ℝ≥0∞) * (ENNReal.ofReal (B : ℝ) + failMass (failSet prepared.1)) +
           signatureLimit * failMass (failSet prepared.1)) +
@@ -99,7 +99,7 @@ theorem sample_boundL (hb : 0 < keptHeight topLayer) (adversary : Adversary) (hn
             ((q - keygenCost : ℕ) * failMass (failSet prepared.1) + signatureLimit * failMass (failSet prepared.1))) +
         2 * lam (H0.LmaxOf (q - keygenCost)) 0 (q - keygenCost) := by
   set param := truncateHash keyOutput with hparam
-  set data := sampleData keyOutput fixed highs remaining steps with hdata
+  set data := sampleData keyOutput fixed highs remaining with hdata
   set model := sampleModel keyOutput highs with hmodel
   set tgA := targetingA keyOutput fixed highs remaining prepared.1 with htgA
   set start : State := DebtState.start prepared.2 known with hstart
@@ -134,7 +134,7 @@ theorem sample_boundL (hb : 0 < keptHeight topLayer) (adversary : Adversary) (hn
   have hfail : ∀ m ρ' digest budget (s1 : State), Prepared prepared.2 s1 →
       ∀ out ∈ support (interp tgA prepared.2 model (finishRest param data m ρ' digest) budget s1),
         out.1.1 = some none → (Lifetime.localDigestView digest).1 ∈ Fset :=
-    fun m ρ' digest budget s1 hprep out hout hnone => finishRest_fail keyOutput fixed highs remaining steps
+    fun m ρ' digest budget s1 hprep out hout hnone => finishRest_fail keyOutput fixed highs remaining
       prepared hprepared tgA m ρ' digest budget s1 hprep out hout hnone
   have hMp : model.parse = HiddenGraph.parse K.p (candidateActive) := sampleModel_parse keyOutput highs
   have hMi : model.incoming = Address.inputCoordinate := sampleModel_incoming keyOutput highs
@@ -220,7 +220,7 @@ theorem sample_boundL (hb : 0 < keptHeight topLayer) (adversary : Adversary) (hn
       refine le_trans (le_of_eq ?_) bot_le
       rfl
   -- pointwise split and summation
-  refine le_trans (stopped_le_interp_exposeV hb adversary q hq keyOutput fixed highs remaining steps prepared
+  refine le_trans (stopped_le_interp_exposeV hb adversary q hq keyOutput fixed highs remaining prepared
     hprepared tgA known hk) ?_
   change Pr{let x ← run >>= fun result => (fun table => (table, result)) <$> completion result.2.known}[_] ≤ _
   have hstep : ∀ out, Pr{let x ← run}[x = out] *
@@ -260,7 +260,7 @@ theorem sample_boundL (hb : 0 < keptHeight topLayer) (adversary : Adversary) (hn
               simp only [tableExtending]
               cases out.2.known c <;> rfl
             rcases small_pointwiseF keyOutput fixed highs remaining prepared hprepared known hk (ρ 0) adversary q
-              steps out hout T hTe h with h1 | h2 | h3
+              out hout T hTe h with h1 | h2 | h3
             · exact Or.inl h1
             · exact Or.inr (Or.inl h2)
             · exact Or.inr (Or.inr h3)

@@ -195,7 +195,7 @@ theorem win_touches (adversary : Adversary) (gs : STab) (q : Nat) (material : Ma
     (hwin : Win result) :
     ∃ seed, Hits (SeedSet (SeedModel.parameter material) seed) result.2 ∧
       Good (graphFn material answers table) gs
-        ⟨(publicData (labelsOf material answers) (highsOf rnd)).root, SeedModel.parameter material⟩
+        ⟨(publicData (labelsOf material answers)).root, SeedModel.parameter material⟩
         seed := by
   let : ShakeTable := tableOf gs
   obtain ⟨value, hvalue, rfl⟩ := hwin
@@ -696,9 +696,9 @@ theorem probEvent_win_le (adversary : Adversary) (q : Nat) (material : Material)
           let table ← ($ᵗ Eager.Table : ProbComp Eager.Table)
           let v ← ($ᵗ Outputs : ProbComp Outputs)
           pure (table, v))}[rootVal (graphFn material answers x.1) (SeedModel.parameter material)
-            (secretsOfOutputs x.2) = (publicData (labelsOf material answers) (highsOf rnd)).root] := by
+            (secretsOfOutputs x.2) = (publicData (labelsOf material answers)).root] := by
   set parameter := SeedModel.parameter material
-  set root := (publicData (labelsOf material answers) (highsOf rnd)).root
+  set root := (publicData (labelsOf material answers)).root
   let hits : MasterSeed → Eager.Table → STab → ℝ≥0∞ := fun seed table gs =>
     Pr{let result ← seedRun adversary gs q material answers table rnd}[Hits (SeedSet parameter seed) result.2]
   have hper : ∀ table gs, Pr{let x ← seedRun adversary gs q material answers table rnd}[Win x] ≤

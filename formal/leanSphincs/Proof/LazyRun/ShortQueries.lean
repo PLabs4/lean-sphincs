@@ -232,23 +232,22 @@ theorem OnlyC.finishCostSource (parameter : PublicParameter) (data : PublicData)
     exact OnlyC.bind (OnlyC.sequenceFin _ fun _ => OnlyC.treeCostSource _ _ _ _) (fun _ => OnlyC.pure' _)
 
 omit [ShakeTable] in
-theorem OnlyC.signCostSourceLoop (parameter : PublicParameter) (data : PublicData) (message : Message)
-    (step : Randomness) :
+theorem OnlyC.signCostSourceLoop (parameter : PublicParameter) (data : PublicData) (message : Message) :
     ∀ attempts randomness,
-      OnlyC (GraphView.signCostSourceLoop parameter data message step attempts randomness)
+      OnlyC (GraphView.signCostSourceLoop parameter data message attempts randomness)
   | 0, _ => OnlyC.pure' _
   | attempts + 1, randomness => by
       rw [GraphView.signCostSourceLoop]
       refine OnlyC.bind (OnlyC.liftHash (Short.Only.messageDigestCall _ _ _ _)) (fun first => ?_)
       split
       · exact OnlyC.finishCostSource _ _ _ _
-      · exact OnlyC.signCostSourceLoop parameter data message step attempts (randomness + step)
+      · exact OnlyC.signCostSourceLoop parameter data message attempts (randomness + 1)
 
 omit [ShakeTable] in
 theorem OnlyC.signCostSource (parameter : PublicParameter) (data : PublicData) (message : Message) :
     OnlyC (GraphView.signCostSource parameter data message) := by
   unfold GraphView.signCostSource
-  exact OnlyC.bind (OnlyC.liftProb _) (fun _ => OnlyC.signCostSourceLoop parameter data message _ _ _)
+  exact OnlyC.bind (OnlyC.liftProb _) (fun _ => OnlyC.signCostSourceLoop parameter data message _ _)
 
 omit [ShakeTable] in
 theorem OnlyC.costInteraction (parameter : PublicParameter) (data : PublicData) {β : Type}

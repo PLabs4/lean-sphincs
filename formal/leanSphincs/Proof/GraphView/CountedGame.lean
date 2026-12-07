@@ -306,25 +306,22 @@ theorem finishCostSource_correct (f : QueryImpl HashSpec Id) (parameter : Public
     eval_finishSign_assembled f parameter seed data table hdata htable message randomness hland (prf := prf),
     hashCalls_finishSign_exact f parameter seed data hdata message randomness hland (prf := prf)]
 
-/-- The scan from a start with a step: no randomness. -/
+/-- The scan `start, start + 1, start + 2, ...` from a start: no randomness. -/
 noncomputable def signCostSourceLoop (parameter : PublicParameter) (data : PublicData)
-    (message : Message) (step : Randomness) : Nat → Randomness → OracleComp CostSpec (Option Signature)
+    (message : Message) : Nat → Randomness → OracleComp CostSpec (Option Signature)
   | 0, _ => pure none
   | attempts + 1, randomness => do
       let first ← liftM (messageDigestCall parameter data.root message randomness :
         OracleComp HashSpec HashOutput)
       if Landed (blockIndex first) then
         finishCostSource parameter data message randomness
-      else signCostSourceLoop parameter data message step attempts (randomness + step)
+      else signCostSourceLoop parameter data message attempts (randomness + 1)
 
-/-- The step of the walk of `message`. -/
-def PublicData.step (data : PublicData) (message : Message) : Randomness := walkStep (data.steps message)
-
-/-- One uniform start, then the scan with the message's step. -/
+/-- One uniform start, then the scan from it. -/
 noncomputable def signCostSource (parameter : PublicParameter) (data : PublicData)
     (message : Message) : OracleComp CostSpec (Option Signature) := do
   let start ← liftM ($ᵗ Randomness : ProbComp Randomness)
-  signCostSourceLoop parameter data message (data.step message) digestAttemptLimit start
+  signCostSourceLoop parameter data message digestAttemptLimit start
 
 end leanSphincs.Security.GraphView
 

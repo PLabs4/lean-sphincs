@@ -73,10 +73,10 @@ set_option maxRecDepth 100000 in
 /-- **Seed-free to stopped, with exposure.** The stopped experiment may start from the known
 coordinates together with any list of table coordinates, chosen from the public, structural and
 outside samples. -/
-theorem seedFree_le_expose (adversary : Adversary) (q : Nat) (steps : Message → Randomness)
+theorem seedFree_le_expose (adversary : Adversary) (q : Nat)
     (event : Option Bool × List (HiddenCost.Entry HashInput) → Prop)
     (cs : HashOutput → HiddenGraph.Table → CoordinateHighs → RemainingOutputs → Eager.Table → List Coordinate) :
-    Pr{let x ← seedFreeExperiment adversary q steps}[event x] ≤
+    Pr{let x ← seedFreeExperiment adversary q}[event x] ≤
       Pr{let x ← (do
         let keyOutput ← $ᵗ HashOutput
         let fixed ← $ᵗ HiddenGraph.Table
@@ -89,9 +89,9 @@ theorem seedFree_le_expose (adversary : Adversary) (q : Nat) (steps : Message �
           (outsideFn (splitMaterial keyOutput highs remaining fixed)
             (splitAnswers highs remaining fixed) outsideTable)
           (HiddenCost.erase (HiddenCost.trace
-            (sampleProgram adversary q steps keyOutput fixed highs remaining)))
+            (sampleProgram adversary q keyOutput fixed highs remaining)))
           known)}[(HiddenReveal.StopOr event) x] := by
-  rw [(evalDist_seedFree_completion adversary q steps).prEvent_eq]
+  rw [(evalDist_seedFree_completion adversary q).prEvent_eq]
   refine probEvent_bind_mono_support _ _ _ _ _ fun keyOutput _ => ?_
   refine probEvent_bind_mono_support _ _ _ _ _ fun fixed _ => ?_
   refine probEvent_bind_mono_support _ _ _ _ _ fun highs _ => ?_
@@ -102,7 +102,7 @@ theorem seedFree_le_expose (adversary : Adversary) (q : Nat) (steps : Message �
     (fun table known => HiddenRows.stopped (sampleModel keyOutput highs) table
       (outsideFn (splitMaterial keyOutput highs remaining fixed)
         (splitAnswers highs remaining fixed) outsideTable)
-      (HiddenCost.erase (HiddenCost.trace (sampleProgram adversary q steps keyOutput fixed highs remaining)))
+      (HiddenCost.erase (HiddenCost.trace (sampleProgram adversary q keyOutput fixed highs remaining)))
       known)
     (cs keyOutput fixed highs remaining outsideTable) (knownOf fixed)).symm.prEvent_eq]
   refine probEvent_bind_mono_support _ _ _ _ _ fun table htable => ?_
@@ -114,7 +114,7 @@ theorem seedFree_le_expose (adversary : Adversary) (q : Nat) (steps : Message �
   rw [hiddenRun_eq]
   exact costRun_le_stopped (sampleModel keyOutput highs) table
     (outsideFn (splitMaterial keyOutput highs remaining fixed) (splitAnswers highs remaining fixed) outsideTable)
-    (sampleProgram adversary q steps keyOutput fixed highs remaining) _
+    (sampleProgram adversary q keyOutput fixed highs remaining) _
     (knownAgrees_exposeT table _ _ hagree) event
 
 /-- The preparation's search results read off an answer function. -/

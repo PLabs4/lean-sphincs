@@ -6,7 +6,8 @@ public import leanSphincs.Proof.GraphView.CountedGame
 @[expose] public section
 
 /-! The graph-view cost program of the deterministic-randomizer game. The randomizer base
-`R0` of a message is read from a table `rnd` of full hash outputs indexed by message; its one
+`R0` of a message is read from a table `rnd` of full hash outputs indexed by message (its first
+`n` bytes: the signer reads no other byte of the output); its one
 derivation hash call is charged as a one-unit tick, so the cost program preserves the joint law of output and original
 hash cost whenever `rnd` holds the answers at the seed's randomizer-derivation inputs. -/
 
@@ -24,8 +25,8 @@ set_option maxRecDepth 10000
 /-- Randomizer-base derivation outputs (`R0`), by message. -/
 abbrev RTable := Message → HashOutput
 
-/-- One half of every randomizer derivation output, by message: the base randomizers, or the step
-halves. -/
+/-- One half of every randomizer derivation output, by message: the base randomizers (the first
+`n` bytes), or the bytes after them, which the signer does not read. -/
 abbrev LTable := Message → Randomness
 
 /-- The hash output whose first `n` bytes are `low`, followed by the first `32 - n` bytes of `high`
@@ -33,7 +34,7 @@ abbrev LTable := Message → Randomness
 def joinHalves (low high : Digest) : HashOutput :=
   BitVec.ofNat hashOutputBits (high.toNat * 2 ^ digestBits + low.toNat)
 
-/-- The part of a step half that a hash output holds after its first `n` bytes: its low `256 - D`
+/-- The part of an upper half that a hash output holds after its first `n` bytes: its low `256 - D`
 bits, zero-extended. -/
 def clipHigh (high : Randomness) : Randomness := upperHash (joinHalves 0 high)
 
@@ -77,7 +78,7 @@ private theorem clip_add {D h u : Nat} (hc : D = 144) :
   omega
 
 omit [ShakeTable] in
-/-- The kept part of a step half is its low `256 - D` bits. -/
+/-- The kept part of an upper half is its low `256 - D` bits. -/
 theorem clipHigh_toNat (high : Randomness) :
     (clipHigh high).toNat = high.toNat % 2 ^ (256 - digestBits) := by
   rw [clipHigh, SeedModel.upperHash_toNat, joinHalves_toNat]
@@ -103,7 +104,7 @@ theorem joinHalves_truncate (x : HashOutput) : joinHalves (truncateHash x) (uppe
   exact join_of_halves digestBits_eq x.isLt
 
 omit [ShakeTable] in
-/-- Only the kept part of the step half matters. -/
+/-- Only the kept part of the upper half matters. -/
 theorem joinHalves_clipHigh (low high : Digest) :
     joinHalves low (clipHigh high) = joinHalves low high := by
   apply BitVec.eq_of_toNat_eq
@@ -111,8 +112,8 @@ theorem joinHalves_clipHigh (low high : Digest) :
   exact join_of_clip digestBits_eq
 
 omit [ShakeTable] in
-/-- Adding a step half changes the kept part of another one exactly when its own kept part is not
-zero. -/
+/-- Adding an upper half changes the kept part of another one exactly when its own kept part is
+not zero. -/
 theorem clipHigh_add_eq_iff (high other : Randomness) :
     clipHigh (high + other) = clipHigh other ↔ clipHigh high = 0 := by
   rw [← BitVec.toNat_inj, ← BitVec.toNat_inj, clipHigh_toNat, clipHigh_toNat, clipHigh_toNat,
@@ -125,11 +126,7 @@ theorem clipHigh_upperHash (x : HashOutput) : clipHigh (upperHash x) = upperHash
   rw [joinHalves_truncate] at h
   exact h.symm
 
-omit [ShakeTable] in
-theorem clipHigh_clipHigh (high : Randomness) : clipHigh (clipHigh high) = clipHigh high :=
-  clipHigh_upperHash _
-
-/-- The randomizer table with base randomizers `lows` and step halves `highs`. -/
+/-- The randomizer table with base randomizers `lows` and upper halves `highs`. -/
 def joinTable (lows highs : LTable) : RTable := fun message => joinHalves (lows message) (highs message)
 
 omit [ShakeTable] in
@@ -144,12 +141,11 @@ theorem joinTable_update (lows highs : LTable) (message : Message) (low : Random
 
 
 /-- The deterministic signer in the graph view: charge the one derivation call of the randomizer
-base and step, read them from the table, then scan. -/
+base, read it from the table (the first `n` bytes of the output), then scan. -/
 noncomputable def signCostDet (parameter : PublicParameter) (data : PublicData) (rnd : RTable)
     (message : Message) : OracleComp CostSpec (Option Signature) := do
   HiddenCost.tick 1
-  signCostSourceLoop parameter data message (walkStep (upperHash (rnd message))) digestAttemptLimit
-    (truncateHash (rnd message))
+  signCostSourceLoop parameter data message digestAttemptLimit (truncateHash (rnd message))
 
 noncomputable def costInteractionDet (parameter : PublicParameter) (data : PublicData) (rnd : RTable) :
     QueryImpl (OracleWorld + SigningSpec) (WriterT (QueryLog SigningSpec) (OracleComp CostSpec)) :=
@@ -170,24 +166,23 @@ noncomputable def costGameDet (parameter : PublicParameter) (data : PublicData) 
   costRestDet parameter data rnd adversary
 
 /-- The deterministic signer from a scan of `attempts` trials starting at `start`. -/
-def seededFrom (sk : Seeded.SecretKey) (message : Message) (step : Randomness) (attempts : Nat)
+def seededFrom (sk : Seeded.SecretKey) (message : Message) (attempts : Nat)
     (start : Randomness) : OracleComp HashSpec (Option Signature) := do
-  let some (randomness, _) ← Seeded.signDigestLoop sk message step attempts start | return none
+  let some (randomness, _) ← Seeded.signDigestLoop sk message attempts start | return none
   Seeded.finishSign sk message randomness
 
 omit [ShakeTable] in
 theorem eval_deriveRandomizer (f : QueryImpl HashSpec Id) (prf : HashOutput) (parameter : PublicParameter)
     (message : Message) :
-    evalWithAnswerFn f (deriveRandomizer prf parameter message : OracleComp HashSpec (Randomness × Randomness)) =
-      (truncateHash (f (randomizerHashInput prf parameter message)),
-        walkStep (upperHash (f (randomizerHashInput prf parameter message)))) := by
+    evalWithAnswerFn f (deriveRandomizer prf parameter message : OracleComp HashSpec Randomness) =
+      truncateHash (f (randomizerHashInput prf parameter message)) := by
   simp only [deriveRandomizer, evalWithAnswerFn_bind, evalWithAnswerFn_pure]
   rfl
 
 omit [ShakeTable] in
 theorem hashCalls_deriveRandomizer (f : QueryImpl HashSpec Id) (prf : HashOutput)
     (parameter : PublicParameter) (message : Message) :
-    hashCalls f (deriveRandomizer prf parameter message : OracleComp HashSpec (Randomness × Randomness)) = 1 := by
+    hashCalls f (deriveRandomizer prf parameter message : OracleComp HashSpec Randomness) = 1 := by
   simp only [deriveRandomizer, hashCalls_bind, hashCalls_oracleHash, hashCalls_pure]
 
 omit [ShakeTable] in
@@ -207,21 +202,21 @@ any start. -/
 theorem fixed_signCostDetLoop (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
     (seed : MasterSeed) (data : PublicData) (table : HiddenGraph.Table)
     (hdata : DataCorrect f parameter seed data) (htable : CoordinatesCorrect f parameter seed table)
-    (prf : HashOutput) (message : Message) (step : Randomness) (attempts : Nat) (start : Randomness) :
-    simulateQ (fixedCostSource f table) (signCostSourceLoop parameter data message step attempts start) =
-      simulateQ (fixedWorldCost f) (liftM (seededFrom ⟨seed, parameter, data.root, prf⟩ message step attempts start) :
+    (prf : HashOutput) (message : Message) (attempts : Nat) (start : Randomness) :
+    simulateQ (fixedCostSource f table) (signCostSourceLoop parameter data message attempts start) =
+      simulateQ (fixedWorldCost f) (liftM (seededFrom ⟨seed, parameter, data.root, prf⟩ message attempts start) :
         OracleComp OracleWorld (Option Signature)) := by
   induction attempts generalizing start with
   | zero =>
       simp only [signCostSourceLoop, seededFrom, Seeded.signDigestLoop, pure_bind, simulateQ_pure,
         liftM_pure]
   | succ attempts ih =>
-      have hX : seededFrom ⟨seed, parameter, data.root, prf⟩ message step (attempts + 1) start =
+      have hX : seededFrom ⟨seed, parameter, data.root, prf⟩ message (attempts + 1) start =
           (Seeded.signAttempt ⟨seed, parameter, data.root, prf⟩ message start :
               OracleComp HashSpec (Option Index)) >>= fun result =>
                 match result with
                 | some _ => Seeded.finishSign ⟨seed, parameter, data.root, prf⟩ message start
-                | none => seededFrom ⟨seed, parameter, data.root, prf⟩ message step attempts (start + step) := by
+                | none => seededFrom ⟨seed, parameter, data.root, prf⟩ message attempts (start + 1) := by
         simp only [seededFrom, Seeded.signDigestLoop, bind_assoc]
         refine bind_congr fun result => ?_
         cases result <;> simp
@@ -258,8 +253,8 @@ theorem signCostDet_correct (f : QueryImpl HashSpec Id) (parameter : PublicParam
         OracleComp HashSpec (Option Signature)) : OracleComp OracleWorld (Option Signature)) := by
   have hX : (Seeded.sign ⟨seed, parameter, data.root, prf⟩ message :
       OracleComp HashSpec (Option Signature)) =
-      (deriveRandomizer prf parameter message : OracleComp HashSpec (Randomness × Randomness)) >>= fun walk =>
-        seededFrom ⟨seed, parameter, data.root, prf⟩ message walk.2 digestAttemptLimit walk.1 := by
+      (deriveRandomizer prf parameter message : OracleComp HashSpec Randomness) >>= fun base =>
+        seededFrom ⟨seed, parameter, data.root, prf⟩ message digestAttemptLimit base := by
     rw [seededSign_eq]
     rfl
   rw [hX, fixedWorldCost_lift_hash]

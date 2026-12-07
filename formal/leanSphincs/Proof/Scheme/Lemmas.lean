@@ -5,7 +5,7 @@ public import leanSphincs.Proof.Scheme.Table
 @[expose] public section
 
 /-! Facts about the specification (`Scheme/Definitions.lean`): the definitions that only the proofs use, the
-randomizer walk, which does not come back within `2^digestBits` steps (`walk_iterate_ne`), and the bounds
+randomizer walk, which does not come back within `2^digestBits` steps (`walk_add_ne`), and the bounds
 that the parameters (`Params`) give. -/
 
 namespace leanSphincs
@@ -15,8 +15,15 @@ variable [Params]
 /-! ### Definitions of the proofs
 
 Values that the specification does not use but the proofs name: the order of the layers in a
-signature, the key on the path of an index, the kept leaves, the start of a single chain, and the
-end of a signature once a randomizer lands. -/
+signature, the key on the path of an index, the kept leaves, the start of a single chain, the
+end of a signature once a randomizer lands, and the bytes of a hash output that the scheme does not
+read. -/
+
+/-- The output bytes after the first `n` (bytes `n` to 31), zero-extended to `n` bytes: the `32 - n`
+bytes that a truncated hash (`truncateHash`) does not read. A uniform output is a uniform first `n`
+bytes and, independently, these. -/
+def upperHash (output : HashOutput) : Digest :=
+  output.extractLsb' digestBits digestBits
 
 /-- The layer `k` steps above the bottom one (the top layer from `k = numLayers - 1` on): the
 signature lists the layers in that order. -/
@@ -75,36 +82,15 @@ theorem two_pow_digestBits_real : (2 : ℝ) ^ digestBits = 2 * 2 ^ (digestBits -
 
 /-! ### The randomizer walk -/
 
-theorem walkStep_toNat_mod_two (half : Randomness) : (walkStep half).toNat % 2 = 1 := by
-  unfold walkStep
-  rw [BitVec.toNat_or, Nat.or_mod_two_eq_one]
-  right
-  rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (Nat.one_lt_two_pow (Nat.pos_iff_ne_zero.mp digestBits_pos))]
-
-/-- `j` steps of the walk from `y`. -/
-theorem walk_iterate (step y : Randomness) (j : Nat) :
-    (fun x : Randomness => x + step)^[j] y = y + (j : Randomness) * step := by
-  induction j with
-  | zero => simp
-  | succ j ih =>
-      rw [Function.iterate_succ_apply', ih, Nat.cast_succ]
-      ring
-
-/-- A walk with an odd step does not come back within `2^digestBits` steps. -/
-theorem walk_iterate_ne (half y : Randomness) (j : Nat) (hj : j + 1 < 2 ^ digestBits) :
-    (fun x : Randomness => x + walkStep half)^[j] (y + walkStep half) ≠ y := by
-  rw [walk_iterate]
+/-- The walk `R0, R0 + 1, R0 + 2, ...` does not come back within `2^digestBits` steps: the randomizer
+`j` steps after `y` is not `y`. -/
+theorem walk_add_ne (y : Randomness) (j : Nat) (h0 : 0 < j) (hj : j < 2 ^ digestBits) :
+    y + (j : Randomness) ≠ y := by
   intro h
-  have hzero : ((j + 1 : Nat) : Randomness) * walkStep half = 0 := by
-    rw [Nat.cast_succ]
-    linear_combination h
+  have hzero : (j : Randomness) = 0 := by linear_combination h
   have h2 := congrArg BitVec.toNat hzero
-  rw [BitVec.toNat_mul, BitVec.natCast_eq_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hj] at h2
-  have hdvd : 2 ^ digestBits ∣ (j + 1) * (walkStep half).toNat := Nat.dvd_of_mod_eq_zero h2
-  have hcop : Nat.Coprime (2 ^ digestBits) (walkStep half).toNat :=
-    Nat.Coprime.pow_left digestBits (Nat.coprime_two_left.mpr (Nat.odd_iff.mpr (walkStep_toNat_mod_two half)))
-  have := Nat.le_of_dvd (Nat.succ_pos j) (hcop.dvd_of_dvd_mul_right hdvd)
-  omega
+  rw [BitVec.natCast_eq_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hj] at h2
+  exact Nat.pos_iff_ne_zero.mp h0 h2
 
 /-! ### Bounds of the parameters -/
 

@@ -278,30 +278,18 @@ theorem evalDist_table_split {β : Type} (prf : HashOutput) (parameter : PublicP
   refine (hpair.bind_left (fun pair => F (plant prf parameter pair.1 pair.2))).symm.trans ?_
   simp only [bind_assoc, pure_bind, EvalDistEq.refl]
 
-/-! ### Splitting the randomizer table into base randomizers and step halves -/
+/-! ### Splitting the randomizer table into base randomizers and upper halves
 
-/-- The step halves of a randomizer table. -/
-def highsOf (rnd : RTable) : LTable := fun message => upperHash (rnd message)
-
-omit [ShakeTable] in
-/-- The step halves read back from a table are the kept parts of the given ones. -/
-theorem highsOf_joinTable (lows highs : LTable) :
-    highsOf (joinTable lows highs) = fun message => clipHigh (highs message) := by
-  funext message
-  exact upperHash_joinHalves _ _
-
-omit [ShakeTable] in
-theorem joinTable_clipHigh (lows highs : LTable) :
-    joinTable lows (fun message => clipHigh (highs message)) = joinTable lows highs := by
-  funext message
-  exact joinHalves_clipHigh _ _
+The signer reads the first `n` bytes of a randomizer output (the base randomizer `R0`) and no other
+byte. A uniform table of outputs is a uniform table of base randomizers and, independently, a
+uniform table of the other bytes, which are then fixed. -/
 
 noncomputable local instance halvesSampleable : SampleableType (LTable × LTable) :=
   SampleableType.ofFintype _
 
 omit [ShakeTable] in
 /-- Every randomizer table is the join of the same number of pairs of tables: its base randomizers
-are read back, and so are its step halves up to the bits that a hash output drops. -/
+are read back, and so are its upper halves up to the bits that a hash output drops. -/
 theorem card_fiber_joinTable (rnd : RTable) :
     (Finset.univ.filter fun pair : LTable × LTable => joinTable pair.1 pair.2 = rnd).card =
       (Finset.univ.filter fun highs : LTable => ∀ message, clipHigh (highs message) = 0).card := by
@@ -337,7 +325,7 @@ theorem card_fiber_joinTable (rnd : RTable) :
   rw [h, Finset.card_map]
 
 omit [ShakeTable] in
-/-- A uniform randomizer table is a uniform table of step halves and an independent uniform table
+/-- A uniform randomizer table is a uniform table of upper halves and an independent uniform table
 of base randomizers. -/
 theorem evalDist_rtable_split {β : Type} (F : RTable → ProbComp β) :
     (($ᵗ RTable : ProbComp RTable) >>= F) =ᵈ
@@ -431,7 +419,7 @@ theorem sample_costGameDet (adversary : Adversary) (material : Material) (seed :
           (sampleFn material seed answers (plant prf (SeedModel.parameter material) table rnd))
           (sampleCoordinates material seed answers (plant prf (SeedModel.parameter material) table rnd)))
         (costGameDet (SeedModel.parameter material)
-          (GraphView.publicData (labelsOf material answers) (highsOf rnd)) rnd
+          (GraphView.publicData (labelsOf material answers)) rnd
           adversary)).run) := by
   set table' := plant prf (SeedModel.parameter material) table rnd
   rw [show (extend (preparedCache material seed answers) table') =
@@ -440,10 +428,10 @@ theorem sample_costGameDet (adversary : Adversary) (material : Material) (seed :
   rw [fixedHashWorld_countHashQueries,
     costGameDet_correct (sampleFn material seed answers table') (SeedModel.parameter material)
       seed
-      (GraphView.publicData (labelsOf material answers) (highsOf rnd))
+      (GraphView.publicData (labelsOf material answers))
       (sampleCoordinates material seed answers table')
       (GraphView.publicData_correct _ _ _ _ (sample_consistent material seed answers table' htable)
-        (sample_boundary material seed answers table' htable) _)
+        (sample_boundary material seed answers table' htable))
       (GraphView.coordinates_correct _ _ _ _ (sample_consistent material seed answers table' htable))
       hkeys.1 prf hkeys.2
       rnd (fun message => sampleFn_randomizer material seed prf answers table rnd message)]
@@ -466,7 +454,7 @@ noncomputable def detRun (adversary : Adversary) (q : Nat) (material : Material)
     (answers : CanonicalGraphLabels) (table : Eager.Table) (rnd : RTable) :
     ProbComp (Option Bool × List (Entry HashInput)) :=
   costRun (graphFn material answers table) (graphCoordinates material answers)
-    (cap (costGameDet (SeedModel.parameter material) (publicData (labelsOf material answers) (highsOf rnd))
+    (cap (costGameDet (SeedModel.parameter material) (publicData (labelsOf material answers))
       rnd adversary) q)
 
 /-- The fixed-function counted game of one sample, at the table of SHAKE256 answers `gs` read by the
@@ -512,7 +500,7 @@ theorem per_sampleDet (adversary : Game.Adversary) (gs : STab) (q : Nat) (materi
   refine le_trans (le_of_eq ?_) (le_trans (probEvent_costRun_le_cap
     (sampleFn material keys.1 answers table')
     (sampleCoordinates material keys.1 answers table')
-    (costGameDet (SeedModel.parameter material) (publicData (labelsOf material answers) (highsOf rnd)) rnd
+    (costGameDet (SeedModel.parameter material) (publicData (labelsOf material answers)) rnd
       (internalize (absorb (sampleTable gs material keys.1 keys.2 rest) adversary)))
     q (fun value => value = true)) ?_)
   · rfl
@@ -744,7 +732,7 @@ theorem evalDist_experiment_swap (adversary : Game.Adversary) :
 
 /-- The seed-free win of a sample is at most the bound of the seed-free experiment. -/
 theorem win_term_le (adversary : Adversary) (q : Nat) (B : ℝ≥0∞)
-    (hB : ∀ steps, Pr{let x ← seedFreeExperiment (internalize (Memo.memoAdv adversary)) q steps}[Win x] ≤ B) :
+    (hB : Pr{let x ← seedFreeExperiment (internalize (Memo.memoAdv adversary)) q}[Win x] ≤ B) :
     Pr{let x ← (do
       let material ← sampleMaterial
       let _keys ← sampleKeys
@@ -752,30 +740,25 @@ theorem win_term_le (adversary : Adversary) (q : Nat) (B : ℝ≥0∞)
       let table ← $ᵗ Eager.Table
       let rnd ← $ᵗ RTable
       detRun (internalize adversary) q material answers table rnd)}[Win x] ≤ B := by
-  have hsteps : ∀ steps : LTable, Pr{let z ← (do
+  have hhighs : ∀ highs : LTable, Pr{let z ← (do
       let material ← sampleMaterial
       let _keys ← sampleKeys
       let answers ← $ᵗ CanonicalGraphLabels
       let table ← $ᵗ Eager.Table
       let lows ← ($ᵗ LTable : ProbComp LTable)
-      detRun (internalize adversary) q material answers table (joinTable lows steps))}[Win z] ≤ B := by
-    intro steps
-    have hjoin : ∀ lows, joinTable lows steps = joinTable lows (fun m => clipHigh (steps m)) :=
-      fun lows => (joinTable_clipHigh lows steps).symm
-    simp only [hjoin]
-    refine le_trans ?_ (hB (fun m => clipHigh (steps m)))
+      detRun (internalize adversary) q material answers table (joinTable lows highs))}[Win z] ≤ B := by
+    intro highs
+    refine le_trans ?_ hB
     unfold seedFreeExperiment
     refine probEvent_bind_mono _ _ _ _ fun material => ?_
     refine probEvent_bind_le_of _ _ _ _ fun _ => ?_
     refine probEvent_bind_mono _ _ _ _ fun answers => ?_
     refine probEvent_bind_mono _ _ _ _ fun table => ?_
     unfold detRun seedFreeRun
-    simp only [highsOf_joinTable, clipHigh_clipHigh]
     rw [Memo.internalize_memoAdv]
     exact win_avg_le (graphFn material answers table) (graphCoordinates material answers)
       (SeedModel.parameter material)
-      (publicData (labelsOf material answers) (fun m => clipHigh (steps m)))
-      (fun m => clipHigh_clipHigh _) (internalize adversary)
+      (publicData (labelsOf material answers)) highs (internalize adversary)
       (noRepeat_internalize_memoAdv adversary) q
   have hsplit : Pr{let z ← (do
       let material ← sampleMaterial
@@ -785,13 +768,13 @@ theorem win_term_le (adversary : Adversary) (q : Nat) (B : ℝ≥0∞)
       let rnd ← $ᵗ RTable
       detRun (internalize adversary) q material answers table rnd)}[Win z] =
     Pr{let z ← (do
-      let steps ← ($ᵗ LTable : ProbComp LTable)
+      let highs ← ($ᵗ LTable : ProbComp LTable)
       let material ← sampleMaterial
       let _keys ← sampleKeys
       let answers ← $ᵗ CanonicalGraphLabels
       let table ← $ᵗ Eager.Table
       let lows ← ($ᵗ LTable : ProbComp LTable)
-      detRun (internalize adversary) q material answers table (joinTable lows steps))}[Win z] := by
+      detRun (internalize adversary) q material answers table (joinTable lows highs))}[Win z] := by
     refine EvalDistEq.prEvent_eq ?_ _
     refine EvalDistEq.trans ?_
       (OracleComp.EvalDistEq.bind_bind_swap sampleMaterial ($ᵗ LTable : ProbComp LTable) _)
@@ -807,7 +790,7 @@ theorem win_term_le (adversary : Adversary) (q : Nat) (B : ℝ≥0∞)
     refine EvalDistEq.bind_right _ fun table => ?_
     exact evalDist_rtable_split _
   rw [hsplit]
-  exact probEvent_bind_le_of _ _ _ _ fun steps => hsteps steps
+  exact probEvent_bind_le_of _ _ _ _ fun highs => hhighs highs
 
 /-- A seed-free run names the hidden seed or `SK.prf` with probability at most `2 q / 2^256`. -/
 theorem hits_term_le (adversary : Adversary) (q : Nat) :
@@ -834,8 +817,8 @@ theorem hits_term_le (adversary : Adversary) (q : Nat) :
   exact marked_hit_le (detRun (internalize adversary) q material answers table rnd)
     (fun result => result.2) q (fun result hresult => costRun_cap_cost_le _ _ _ q result hresult)
 
-/-- **Seed elimination, two random oracles.** If, for every table of SHAKE256 answers `gs` and every
-table of walk steps, the seed-free capped win of the internalized memoizing adversary absorbed at
+/-- **Seed elimination, two random oracles.** If, for every table of SHAKE256 answers `gs`, the
+seed-free capped win of the internalized memoizing adversary absorbed at
 `gs` is at most `B`, the SUF-CMA advantage of the game of the statement is at most `B` plus
 `2 q / 2^256` for naming the hidden seed or `SK.prf`.
 
@@ -845,8 +828,8 @@ after which the adversary reads a table independent of the material and agrees w
 query names the seed (`per_sampleDet`). -/
 theorem forgeAdvantage_le_seedFree (adversary : Game.Adversary) (q : Nat)
     (hbound : Game.HasHashQueryBound adversary q) (B : ℝ≥0∞)
-    (hB : ∀ (gs : STab) steps,
-      Pr{let x ← seedFreeExperiment (internalize (Memo.memoAdv (absorb gs adversary))) q steps}[Win x] ≤
+    (hB : ∀ (gs : STab),
+      Pr{let x ← seedFreeExperiment (internalize (Memo.memoAdv (absorb gs adversary))) q}[Win x] ≤
         B) :
     Game.forgeAdvantage adversary ≤ B + 2 * (q / (2 : ℝ≥0∞) ^ 256) := by
   unfold Game.forgeAdvantage
