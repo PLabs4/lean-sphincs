@@ -60,24 +60,27 @@ types are FIPS
 bottom layer: the tree `idx >> h_bottom` and the key pair `idx mod 2^h_bottom`, the bottom WOTS+C key
 that signs the instance's key.
 
-Three inputs have no address, as in leanVM's leanSPHINCS: the key derivations `tag || S || 0` and
-`tag || S || 1` (44 bytes, `tag = "leanSPHINCS"`), which give `P` and the 32-byte secret `SK.prf`; the
-randomizer `SK.prf || P || M'` (`n + 81` bytes, 99 at 18 bytes; FIPS 205's `PRF_msg` with `M'` pure
-SLH-DSA's framing of `m` under the tag); and the digest `R || P || root || M'` (`3 n + 49` bytes,
-103 at 18 bytes; FIPS 205's `H_msg`). Their lengths are not those of a tweakable input of the scheme
-(`n + 32 + payload`, the payloads having `n`, `n + 4`, `2 n`, 32, `n k` and `n v` bytes: at 18 bytes
-68, 72, 86, `50 + 18 k` and `50 + 18 v`, 374 and 698 for the key) nor of each other (44, 99, 103),
-which separates them. The layout is leanVM's leanSPHINCS except for two changes: the secrets (the
-WOTS+C chain starts and the FORS secrets) are derived with SHAKE256, several per call, and the
-digest's order (its calls put the randomizer last, its bytes the index first).
+The key derivation is SHAKE256 over `T || ADRS || S` (`deriveKeys`): `T` the tag `leanSPHINCS`
+padded with zeros to `n` bytes in the place of `P`, `ADRS` of type `KEYS = 12`; its answer gives `P`
+(its first `n` bytes) and the 32-byte secret `SK.prf` (the next 32). Two Keccak-256 inputs have no
+address: the randomizer `SK.prf || P || M'` (`n + 81` bytes, 99 at 18 bytes; FIPS 205's `PRF_msg`
+with `M'` pure SLH-DSA's framing of `m` under the tag) and the digest `R || P || root || M'`
+(`3 n + 49` bytes, 103 at 18 bytes; FIPS 205's `H_msg`). Their lengths are not those of a tweakable
+input of the scheme (`n + 32 + payload`, the payloads having `n`, `n + 4`, `2 n`, 32, `n k` and `n v`
+bytes: at 18 bytes 68, 72, 86, `50 + 18 k` and `50 + 18 v`, 374 and 698 for the key) nor of each
+other, which separates them. The layout is leanVM's leanSPHINCS except for three changes: the key
+derivation and the secrets (the WOTS+C chain starts and the FORS secrets) are SHAKE256, several
+values per call, and the digest is FIPS 205's `H_msg`.
 
 The seed `S` is where the model starts (`Seeded.keygenFromSeed`): a hash that an implementation makes
 before it, to derive `S` from another secret, is not in this model.
 
 **Two hash functions.** Every hash of the scheme is Keccak-256, which hashes these inputs as they are
-(FIPS 205's SHAKE instance, Keccak-256 standing in for SHAKE256), except the derivation of the secrets
-of the signer, which is SHAKE256 over `P || ADRS || S` (`n + 64` bytes), read to `s n` bytes: both
-within the rate of 136 bytes, one Keccak-f permutation. The model has two random oracles, `HashSpec`
+(FIPS 205's SHAKE instance, Keccak-256 standing in for SHAKE256), except the derivations from the
+seed of the key and of the secrets of the signer, which are SHAKE256 over `P || ADRS || S` (`T` in
+the place of `P` for the key; `n + 64` bytes), read to `s n` bytes: both within the rate of 136
+bytes, one Keccak-f permutation. Within SHAKE256 the address type separates them: `WOTS_PRF = 5`
+and `FORS_PRF = 6` for the secrets, `KEYS = 12` for the key. The model has two random oracles, `HashSpec`
 for Keccak-256 (32-byte answers) and `ShakeSpec` for SHAKE256 (`s n`-byte answers): the two functions
 run the same permutation on inputs padded with different domain bytes, so they are independent random
 functions when the permutation is ideal, an argument that is outside this library. A verifier never
@@ -585,14 +588,13 @@ def tweakableHashInput (parameter : PublicParameter) (domain : HashDomain)
 
 /-! ### The key, the randomizer and the digest: the inputs without an address -/
 
-/-- The scheme's tag, the 11 ASCII bytes of `leanSPHINCS`: hashed before the seed, and the context of
-the randomizer's framing. -/
+/-- The scheme's tag, the 11 ASCII bytes of `leanSPHINCS`: the context of the randomizer's framing,
+and, padded, the first bytes of the key derivation. -/
 def seedTag : HashInput := [108, 101, 97, 110, 83, 80, 72, 73, 78, 67, 83]
 
-/-- `tag || S || domain` (44 bytes): the key's derivations from the seed `S`, `P` (`domain = 0`) and
-`SK.prf` (`domain = 1`). -/
-def seedHashInput (seed : MasterSeed) (domain : UInt8) : HashInput :=
-  seedTag ++ bytesLE 32 seed ++ [domain]
+/-- `T`, the tag padded with zero bytes to `n` bytes, in the place of `P` in the key derivation: its
+bytes, little-endian as `P`'s, are `leanSPHINCS` then seven zeros at 18 bytes. -/
+def keyTag : PublicParameter := BitVec.ofNat publicParameterBits 0x53434e494850536e61656c
 
 /-- `M' = 0x00 || len(ctx) || ctx || m`, pure SLH-DSA's framing of the message (FIPS 205 Algorithms
 22 and 24) with the tag as the context: 2 + 11 + 36 = 49 bytes. -/
@@ -634,15 +636,18 @@ inductive KeygenDomain where
   | ots (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex) (group : ChainGroup)
   | fors (index : Index) (κ : FTree) (group : LeafGroup)
   | surrogate (level : Fin maxLayerHeight)
+  | keys
 deriving DecidableEq
 
 /-- The addresses of the seed derivations: `WOTS_PRF = 5` (key pair the leaf, `word2` the first
 chain of the derivation, `s g`), `FORS_PRF = 6` (the instance, `word3` the tree index of the first
-leaf of the derivation, `κ 2^a + s g`), `SURROGATE = 11` (`word2` the level). -/
+leaf of the derivation, `κ 2^a + s g`), `SURROGATE = 11` (`word2` the level), `KEYS = 12` (the key
+derivation: every other field 0). -/
 def keygenDomainFields : KeygenDomain → TweakFields
   | .ots lay tree leaf group => treeFields 5 lay tree leaf (secretsPerHash * group.val) 0
   | .fors index κ group => instanceFields 6 index 0 (forsTreeIndex κ 0 (secretsPerHash * group.val))
   | .surrogate level => globalFields 11 level 0
+  | .keys => globalFields 12 0 0
 
 /-- `P || ADRS || S`, FIPS 205's `PRF(PK.seed, SK.seed, ADRS)` (`n + 64` bytes). -/
 def keygenHashInput (parameter : PublicParameter) (domain : KeygenDomain)
@@ -1020,15 +1025,17 @@ def deriveSecrets {m : Type → Type} [HasQuery ShakeSpec m]
     (parameter : PublicParameter) (domain : KeygenDomain) (seed : MasterSeed) : m ShakeOutput :=
   HasQuery.query (spec := ShakeSpec) (m := m) (keygenHashInput parameter domain seed)
 
-/-- `P`, the first `n` bytes of `H(tag || S || 0)`: the public parameter (FIPS 205's `PK.seed`). -/
-def deriveParameter {m : Type → Type} [Monad m] [HasQuery HashSpec m]
-    (seed : MasterSeed) : m PublicParameter := do
-  return truncateHash (← Concrete.oracleHash (seedHashInput seed 0))
+/-- The key derivation: SHAKE256 over `T || ADRS || S` (`ADRS` of type `KEYS = 12`, every other field
+0), `n + 64` bytes, read as the secrets are. -/
+def deriveKeys {m : Type → Type} [HasQuery ShakeSpec m] (seed : MasterSeed) : m ShakeOutput :=
+  deriveSecrets keyTag .keys seed
 
-/-- `SK.prf = H(tag || S || 1)`, all 32 bytes: the secret key of the randomizer. -/
-def derivePrf {m : Type → Type} [Monad m] [HasQuery HashSpec m]
-    (seed : MasterSeed) : m HashOutput :=
-  Concrete.oracleHash (seedHashInput seed 1)
+/-- `P`, the first `n` bytes of the key derivation: the public parameter (FIPS 205's `PK.seed`). -/
+def keyParameter (keys : ShakeOutput) : PublicParameter := keys.extractLsb' 0 publicParameterBits
+
+/-- `SK.prf`, the 32 bytes after `P` of the key derivation (bytes 18 to 49): the secret key of the
+randomizer. -/
+def keyPrf (keys : ShakeOutput) : HashOutput := keys.extractLsb' digestBits hashOutputBits
 
 /-- The step of a randomizer walk: its lowest bit is set, so the walk `R0 + i * step` does not come
 back before `2^digestBits` attempts. -/
@@ -1196,11 +1203,12 @@ def forsOpen (parameter : PublicParameter) (index : Index) (leaves : FTree → F
     (seed : MasterSeed) : m (FTree → TreeOpening) :=
   sequenceFin fun κ => treeOpen parameter index κ (leaves κ) seed
 
-/-- `Gen` from the seed `S`: derive the public parameter and `SK.prf`, then build the root of the top
-layer. -/
+/-- `Gen` from the seed `S`: derive the public parameter and `SK.prf` (one SHAKE256 call), then build
+the root of the top layer. -/
 def keygenFromSeed (seed : MasterSeed) : m (PublicKey × SecretKey) := do
-  let parameter ← deriveParameter seed
-  let prf ← derivePrf seed
+  let keys ← deriveKeys seed
+  let parameter := keyParameter keys
+  let prf := keyPrf keys
   let root ← treeRoot parameter topLayer rootTree seed
   return (⟨root, parameter⟩, ⟨seed, parameter, root, prf⟩)
 

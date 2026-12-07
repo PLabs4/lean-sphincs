@@ -27,12 +27,12 @@ The Keccak-f permutations (`Cost.compressions`) of key generation from a seed, o
 function, in the one-oracle world of the proofs (`Scheme/Table.lean`), where a SHAKE256 call is one
 Keccak-256 query on the same input: it is counted by its input, `P || ADRS || S`, `n + 64` bytes (84
 for the key: one permutation, and the `s n = 126` bytes read from it fit the rate of 136 bytes,
-`shakeOutputBits_le`). Key generation makes, in this order: the two derivations from the seed `P` and
-`SK.prf` (`tag || S || 0/1`, 44 bytes); the `2^k` one-time leaves of the kept subtree of the top
+`shakeOutputBits_le`). Key generation makes, in this order: the key derivation of `P` and `SK.prf` (a SHAKE256 call on
+`T || ADRS || S`, `n + 64` bytes); the `2^k` one-time leaves of the kept subtree of the top
 layer (`k = keptHeight topLayer`), each `⌈v / s⌉` SHAKE256 derivations, `v (2^w - 1)` chain steps and
 the leaf hash of `n + 32 + n v` bytes; the `2^k - 1` nodes of that subtree; and per level of the spine
 above it a surrogate (`P || ADRS || S`, a Keccak-256 call) and a node:
-`2 + 2^b LEAF + (2^b - 1) NODE + (t - b) (DERIVE + NODE)`,
+`1 + 2^b LEAF + (2^b - 1) NODE + (t - b) (DERIVE + NODE)`,
 `b` the kept height of the top layer and `t` its height. -/
 
 namespace leanSphincs.Cost
@@ -43,9 +43,6 @@ open Concrete Completeness
 
 attribute [local irreducible] Seeded.treeNode Seeded.spineNode Seeded.treeRoot chainWalk deriveKey
 set_option backward.isDefEq.respectTransparency false
-
-/-- The derivations from the seed, `tag || S || 0/1/2`: 44 bytes, one permutation. -/
-abbrev seedDeriveCost : Nat := callCost 44
 
 /-- A derivation with an address, `P || ADRS || S` (`n + 64` bytes): a SHAKE256 call of secrets or
 a surrogate: 82 bytes, one permutation. -/
@@ -61,22 +58,13 @@ search's cost model). -/
 def keygenLeafCost : Nat :=
   groupCount numChains * addressDeriveCost + numChains * (chainLength - 1) * stepCost + leafHashCost
 
-/-- The Keccak-f permutations of key generation: the two derivations from the seed (`P` and `SK.prf`),
-the `2^k` leaves and `2^k - 1` nodes of the kept subtree, then per level
+/-- The Keccak-f permutations of key generation: the key derivation (`P` and `SK.prf`, one SHAKE256
+call), the `2^k` leaves and `2^k - 1` nodes of the kept subtree, then per level
 of the spine a surrogate and a node. -/
 def keygenCompressionCost : Nat :=
-  2 * seedDeriveCost + keygenLeafCost * 2 ^ keptHeight topLayer +
+  addressDeriveCost + keygenLeafCost * 2 ^ keptHeight topLayer +
     (2 ^ keptHeight topLayer - 1) * nodeCost +
     (layerHeight topLayer - keptHeight topLayer) * (addressDeriveCost + nodeCost)
-
-theorem compressions_deriveParameter (f : QueryImpl HashSpec Id) (seed : MasterSeed) :
-    compressions f (deriveParameter seed : OracleComp HashSpec PublicParameter) = seedDeriveCost := by
-  simp only [deriveParameter, compressions_bind, compressions_oracleHash, Security.seedHashInput_length,
-    compressions_pure, Nat.add_zero]
-
-theorem compressions_derivePrf (f : QueryImpl HashSpec Id) (seed : MasterSeed) :
-    compressions f (derivePrf seed : OracleComp HashSpec HashOutput) = seedDeriveCost := by
-  simp only [derivePrf, compressions_oracleHash, Security.seedHashInput_length]
 
 /-- A surrogate's derivation: `n + 64` bytes. -/
 theorem compressions_deriveKey (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
@@ -159,8 +147,8 @@ Keccak-f permutations, on any answer function. -/
 theorem keygen_compressions (f : QueryImpl HashSpec Id) (seed : MasterSeed) :
     compressions f (Seeded.keygenFromSeed seed :
       OracleComp HashSpec (PublicKey × Seeded.SecretKey)) = keygenCompressionCost := by
-  simp only [Seeded.keygenFromSeed, compressions_bind, compressions_deriveParameter,
-    compressions_derivePrf, compressions_pure, Nat.add_zero]
+  simp only [Seeded.keygenFromSeed, deriveKeys, compressions_bind, compressions_deriveSecrets,
+    compressions_pure, Nat.add_zero]
   rw [Seeded.treeRoot, compressions_spineNode f _ _ _ seed _ le_rfl, keygenCompressionCost]
   ring
 
@@ -252,60 +240,60 @@ theorem groupCount_numChains_h34 : groupCount numChains = 6 := by
   rw [groupCount, secretsPerHash_eq, numChains_eq]
 
 /-- Key generation of a key keeping `2^c` leaves of its top layer (`c = b - 12`) costs
-`553 · 2^c + 2 (22 - c) + 1` Keccak-f permutations: the two derivations from the seed (1 each),
+`553 · 2^c + 2 (22 - c)` Keccak-f permutations: the key derivation (1),
 `2^c` leaves of 552 (6 SHAKE256 derivations, 540 chain steps and the leaf hash of 698 bytes, 6
 permutations), `2^c - 1` nodes of 1 and `22 - c` surrogates and nodes of 1. The layers below the top
 are not built by key generation. -/
 theorem keygenCompressionCost_h34 :
     keygenCompressionCost =
-      553 * 2 ^ (subtreeHeight - 12) + 2 * (22 - (subtreeHeight - 12)) + 1 := by
+      553 * 2 ^ (subtreeHeight - 12) + 2 * (22 - (subtreeHeight - 12)) := by
   obtain ⟨hk, hlt⟩ := keptHeight_layerHeight_h34 hH hd hl
   have hp : 1 ≤ 2 ^ (subtreeHeight - 12) := Nat.one_le_two_pow
   rw [keygenCompressionCost, keygenLeafCost, hk, hlt, groupCount_numChains_h34 hH hd hl]
-  simp only [seedDeriveCost, addressDeriveCost, leafHashCost, stepCost, nodeCost, callCost,
+  simp only [addressDeriveCost, leafHashCost, stepCost, nodeCost, callCost,
     hashBytes_eq, numChains_eq, chainLength_eq]
   generalize 2 ^ (subtreeHeight - 12) = p at *
   norm_num
   omega
 
-/-- Key generation of a key keeping `2^c` leaves of its top layer makes `548 · 2^c + 2 (22 - c) + 1`
-hash calls (`Prefix.hashCalls_keygenFromSeed`, a SHAKE256 call counting one): `6 · 2^c` SHAKE256
-calls and `542 · 2^c + 2 (22 - c) + 1` Keccak-256 calls. -/
+/-- Key generation of a key keeping `2^c` leaves of its top layer makes `548 · 2^c + 2 (22 - c)`
+hash calls (`Prefix.hashCalls_keygenFromSeed`, a SHAKE256 call counting one): `6 · 2^c + 1` SHAKE256
+calls and `542 · 2^c + 2 (22 - c) - 1` Keccak-256 calls. -/
 theorem keygenHashCost_h34 :
     Security.Prefix.keygenHashCost =
-      548 * 2 ^ (subtreeHeight - 12) + 2 * (22 - (subtreeHeight - 12)) + 1 := by
+      548 * 2 ^ (subtreeHeight - 12) + 2 * (22 - (subtreeHeight - 12)) := by
   obtain ⟨hk, hlt⟩ := keptHeight_layerHeight_h34 hH hd hl
   rw [Security.Prefix.keygenHashCost, Security.Prefix.leafCost, hk, hlt,
     groupCount_numChains_h34 hH hd hl, numChains_eq, chainLength_eq]
 
 /-- Key generation of the bots' key, which keeps all `2^22` leaves of the top layer
-(`b = 34`): 2,319,450,113 Keccak-f permutations, `553 · 2^22 + 1`. -/
+(`b = 34`): 2,319,450,112 Keccak-f permutations, `553 · 2^22`. -/
 theorem keygen_h34_b34 (hb : subtreeHeight = 34) (f : QueryImpl HashSpec Id) (seed : MasterSeed) :
     compressions f (Seeded.keygenFromSeed seed :
-      OracleComp HashSpec (PublicKey × Seeded.SecretKey)) = 2_319_450_113 := by
+      OracleComp HashSpec (PublicKey × Seeded.SecretKey)) = 2_319_450_112 := by
   rw [keygen_compressions, keygenCompressionCost_h34 hH hd hl, hb]
   norm_num
 
 /-- Key generation of the hardware wallet's key, which keeps `2^9` leaves of the top layer (`b = 21`):
-283,163 Keccak-f permutations, `553 · 2^9 + 2 · 13 + 1`. -/
+283,162 Keccak-f permutations, `553 · 2^9 + 2 · 13`. -/
 theorem keygen_h34_b21 (hb : subtreeHeight = 21) (f : QueryImpl HashSpec Id) (seed : MasterSeed) :
     compressions f (Seeded.keygenFromSeed seed :
-      OracleComp HashSpec (PublicKey × Seeded.SecretKey)) = 283_163 := by
+      OracleComp HashSpec (PublicKey × Seeded.SecretKey)) = 283_162 := by
   rw [keygen_compressions, keygenCompressionCost_h34 hH hd hl, hb]
   norm_num
 
-/-- Key generation of the bots' key in hash calls: 2,298,478,593, `548 · 2^22 + 1` (`6 · 2^22`
+/-- Key generation of the bots' key in hash calls: 2,298,478,592, `548 · 2^22` (`6 · 2^22 + 1`
 SHAKE256 calls, the rest Keccak-256). -/
 theorem keygenCalls_h34_b34 (hb : subtreeHeight = 34) (f : QueryImpl HashSpec Id)
     (seed : MasterSeed) :
-    Security.Prefix.hashCalls f (Seeded.keygenFromSeed seed) = 2_298_478_593 := by
+    Security.Prefix.hashCalls f (Seeded.keygenFromSeed seed) = 2_298_478_592 := by
   rw [Security.Prefix.hashCalls_keygenFromSeed, keygenHashCost_h34 hH hd hl, hb]
   norm_num
 
-/-- Key generation of the hardware wallet's key in hash calls: 280,603, `548 · 2^9 + 2 · 13 + 1`. -/
+/-- Key generation of the hardware wallet's key in hash calls: 280,602, `548 · 2^9 + 2 · 13`. -/
 theorem keygenCalls_h34_b21 (hb : subtreeHeight = 21) (f : QueryImpl HashSpec Id)
     (seed : MasterSeed) :
-    Security.Prefix.hashCalls f (Seeded.keygenFromSeed seed) = 280_603 := by
+    Security.Prefix.hashCalls f (Seeded.keygenFromSeed seed) = 280_602 := by
   rw [Security.Prefix.hashCalls_keygenFromSeed, keygenHashCost_h34 hH hd hl, hb]
   norm_num
 

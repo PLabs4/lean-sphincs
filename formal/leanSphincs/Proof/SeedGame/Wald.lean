@@ -160,9 +160,10 @@ end Runs
 
 /-! ### A win touches the candidate -/
 
-/-- The inputs that name the seed `y` for the parameter `P`: `tag || y || 0` and `P || ADRS || y`. -/
+/-- The inputs that name the seed `y` for the parameter `P`: the key derivation `T || ADRS || y` and
+`P || ADRS || y`. -/
 def SeedSet (parameter : PublicParameter) (seed : MasterSeed) (input : HashInput) : Prop :=
-  input = seedHashInput seed 0 ∨ ∃ domain, input = keygenHashInput parameter domain seed
+  input = keygenHashInput keyTag .keys seed ∨ ∃ domain, input = keygenHashInput parameter domain seed
 
 /-- The seed gives the public key under `g` and the table of SHAKE256 answers `gs`. -/
 def Good (g : QueryImpl HashSpec Id) (gs : STab) (pk : PublicKey) (seed : MasterSeed) : Prop :=
@@ -170,18 +171,17 @@ def Good (g : QueryImpl HashSpec Id) (gs : STab) (pk : PublicKey) (seed : Master
     (@shakeTableQuery _ (tableOf gs)) seed)).1 = pk
 
 theorem queriedInputs_keygen [ShakeTable] (g : QueryImpl HashSpec Id) (seed : MasterSeed) :
-    seedHashInput seed 0 ∈ queriedInputs g (Seeded.keygenFromSeed seed :
+    keygenHashInput keyTag .keys seed ∈ queriedInputs g (Seeded.keygenFromSeed seed :
       OracleComp HashSpec (PublicKey × Seeded.SecretKey)) := by
   have h : (Seeded.keygenFromSeed seed : OracleComp HashSpec (PublicKey × Seeded.SecretKey)) =
-      (deriveParameter seed : OracleComp HashSpec PublicParameter) >>= fun parameter => do
-        let prf ← derivePrf seed
-        let root ← Seeded.treeRoot parameter topLayer rootTree seed
-        return (⟨root, parameter⟩, ⟨seed, parameter, root, prf⟩) := rfl
+      (deriveKeys seed : OracleComp HashSpec ShakeOutput) >>= fun keys => do
+        let root ← Seeded.treeRoot (keyParameter keys) topLayer rootTree seed
+        return (⟨root, keyParameter keys⟩, ⟨seed, keyParameter keys, root, keyPrf keys⟩) := rfl
   rw [h, queriedInputs_bind]
-  have hp : queriedInputs g (deriveParameter seed : OracleComp HashSpec PublicParameter) =
-      [seedHashInput seed 0] := by
-    change queriedInputs g (liftM (HashSpec.query (seedHashInput seed 0)) >>=
-      fun answer => pure (truncateHash answer)) = _
+  have hp : queriedInputs g (deriveKeys seed : OracleComp HashSpec ShakeOutput) =
+      [keygenHashInput keyTag .keys seed] := by
+    change queriedInputs g (liftM (HashSpec.query (keygenHashInput keyTag .keys seed)) >>=
+      fun _ => pure (ShakeTable.fn (keygenHashInput keyTag .keys seed))) = _
     rw [queriedInputs_query_bind, queriedInputs_pure]
   rw [hp]
   simp
@@ -217,7 +217,7 @@ theorem win_touches (adversary : Adversary) (gs : STab) (q : Nat) (material : Ma
   rw [costRun_pure, support_pure, Set.mem_singleton_iff] at hfourth
   subst hfourth
   refine ⟨candidate, ?_, ?_⟩
-  · refine ⟨seedHashInput candidate 0, ?_, Or.inl rfl⟩
+  · refine ⟨keygenHashInput keyTag .keys candidate, ?_, Or.inl rfl⟩
     rw [heq3, heq4]
     simp only [List.mem_append, List.mem_map]
     exact Or.inr (Or.inr (Or.inl ⟨_, queriedInputs_keygen _ candidate, rfl⟩))
@@ -263,10 +263,6 @@ theorem graphFn_seed (table : Eager.Table) (input : HashInput) (hs : IsShort inp
 
 end Fixed
 
-/-- `tag || y || 0` as a short input. -/
-def dpt (seed : MasterSeed) : ShortIn :=
-  ⟨seedHashInput seed 0, by have := bound_ge; have := hashBytes_eq; simp only [IsShort, seedHashInput_length]; omega⟩
-
 /-- The surrogate derivation `P || ADRS || y` at a level, as a short input. -/
 def spt (parameter : PublicParameter) (seed : MasterSeed) (level : Fin maxLayerHeight) : ShortIn :=
   ⟨keygenHashInput parameter (.surrogate level) seed, by
@@ -278,44 +274,26 @@ theorem spt_injective (parameter : PublicParameter) (seed : MasterSeed) :
   have := (keygenInput_injective (congrArg Subtype.val h)).2.1
   simpa only [KeygenDomain.surrogate.injEq] using this
 
-theorem spt_ne_dpt (parameter : PublicParameter) (seed : MasterSeed) (level : Fin maxLayerHeight) :
-    spt parameter seed level ≠ dpt seed := by
-  intro h
-  have := congrArg (fun i : ShortIn => i.val.length) h
-  simp only [spt, dpt, keygenHashInput_length', seedHashInput_length] at this
-  omega
-
 noncomputable instance : SampleableType (Fin maxLayerHeight → HashOutput) := SampleableType.ofFintype _
 
-/-- The table with `tag || y || 0` set to `u1 ()` and the surrogate derivations of `y` under `P` set
-to `u2`. -/
+/-- The table with the surrogate derivations of `y` under `P` set to `u2`. -/
 noncomputable def resample (parameter : PublicParameter) (seed : MasterSeed) (table : Eager.Table)
-    (u1 : Unit → HashOutput) (u2 : Fin maxLayerHeight → HashOutput) : Eager.Table :=
-  overwrite (spt parameter seed) (overwrite (fun _ : Unit => dpt seed) table u1) u2
-
-theorem unit_injective (seed : MasterSeed) : Function.Injective (fun _ : Unit => dpt seed) :=
-  fun _ _ _ => rfl
-
-theorem resample_dpt (parameter : PublicParameter) (seed : MasterSeed) (table : Eager.Table)
-    (u1 : Unit → HashOutput) (u2 : Fin maxLayerHeight → HashOutput) :
-    resample parameter seed table u1 u2 (dpt seed) = u1 () := by
-  unfold resample
-  rw [overwrite_apply_of_not _ _ (fun d => spt_ne_dpt parameter seed d)]
-  exact overwrite_apply (unit_injective seed) table u1 ()
+    (u2 : Fin maxLayerHeight → HashOutput) : Eager.Table :=
+  overwrite (spt parameter seed) table u2
 
 theorem resample_spt (parameter : PublicParameter) (seed : MasterSeed) (table : Eager.Table)
-    (u1 : Unit → HashOutput) (u2 : Fin maxLayerHeight → HashOutput)
+    (u2 : Fin maxLayerHeight → HashOutput)
     (level : Fin maxLayerHeight) :
-    resample parameter seed table u1 u2 (spt parameter seed level) = u2 level := by
+    resample parameter seed table u2 (spt parameter seed level) = u2 level := by
   unfold resample
   exact overwrite_apply (spt_injective parameter seed) _ u2 level
 
 theorem resample_other (parameter : PublicParameter) (seed : MasterSeed) (table : Eager.Table)
-    (u1 : Unit → HashOutput) (u2 : Fin maxLayerHeight → HashOutput)
-    (input : ShortIn) (hd : input ≠ dpt seed) (hk : ∀ level, input ≠ spt parameter seed level) :
-    resample parameter seed table u1 u2 input = table input := by
+    (u2 : Fin maxLayerHeight → HashOutput)
+    (input : ShortIn) (hk : ∀ level, input ≠ spt parameter seed level) :
+    resample parameter seed table u2 input = table input := by
   unfold resample
-  rw [overwrite_apply_of_not _ _ (fun d h => hk d h.symm), overwrite_apply_of_not _ _ (fun _ h => hd h.symm)]
+  rw [overwrite_apply_of_not _ _ (fun d h => hk d h.symm)]
 
 /-- The secrets `v` with the surrogates `u2`. -/
 noncomputable def withSurrogates (v : Outputs) (u2 : Fin maxLayerHeight → HashOutput) : Outputs :=
@@ -329,66 +307,55 @@ theorem surrogatePosition_injective :
 section Seed
 
 variable (material : Material) (answers : CanonicalGraphLabels) (parameter : PublicParameter)
-  (seed : MasterSeed) (table : Eager.Table) (u1 : Unit → HashOutput)
+  (seed : MasterSeed) (table : Eager.Table)
   (u2 : Fin maxLayerHeight → HashOutput)
 
 theorem graphFn_resample_tweak (parameter' : PublicParameter) (domain : HashDomain)
     (payload : HashInput) :
-    graphFn material answers (resample parameter seed table u1 u2)
+    graphFn material answers (resample parameter seed table u2)
         (tweakableHashInput parameter' domain payload) =
       graphFn material answers table (tweakableHashInput parameter' domain payload) := by
-  refine graphFn_congr material answers _ _ _ (fun hs => resample_other _ _ _ _ _ _ ?_ ?_)
-  · intro h
-    have := congrArg (fun i : ShortIn => i.val.length) h
-    simp only [dpt, tweakableHashInput_length', seedHashInput_length] at this
-    have := hashBytes_eq
-    omega
-  · intro d h
-    exact keygenInput_ne_hashInput _ _ _ _ _ _ (congrArg Subtype.val h).symm
+  refine graphFn_congr material answers _ _ _ (fun hs => resample_other _ _ _ _ _ ?_)
+  intro d h
+  exact keygenInput_ne_hashInput _ _ _ _ _ _ (congrArg Subtype.val h).symm
 
 theorem graphFn_resample_off (input : HashInput) (hnot : ¬SeedSet parameter seed input) :
-    graphFn material answers (resample parameter seed table u1 u2) input =
+    graphFn material answers (resample parameter seed table u2) input =
       graphFn material answers table input := by
-  refine graphFn_congr material answers _ _ _ (fun hs => resample_other _ _ _ _ _ _ ?_ ?_)
-  · intro h
-    exact hnot (Or.inl (congrArg Subtype.val h))
-  · intro d h
-    exact hnot (Or.inr ⟨_, congrArg Subtype.val h⟩)
+  refine graphFn_congr material answers _ _ _ (fun hs => resample_other _ _ _ _ _ ?_)
+  intro d h
+  exact hnot (Or.inr ⟨_, congrArg Subtype.val h⟩)
 
 /-- `y` is a seed of `⟨root, P⟩` under the resampled table and the exchanged table of SHAKE256
-answers exactly when its parameter entry starts with `P` and the secrets `v` with the surrogates
-`u2` give the root. -/
-theorem good_resample (root : Digest) (gs : STab) (v : Outputs) :
-    Good (graphFn material answers (resample parameter seed table u1 u2))
-        (Absorb.swapOut seed parameter gs v) ⟨root, parameter⟩ seed ↔
-      truncateHash (u1 ()) = parameter ∧
+answers with the key answer `keys` exactly when `keys` starts with `P` and the secrets `v` with the
+surrogates `u2` give the root. -/
+theorem good_resample (root : Digest) (gs : STab) (v : Outputs) (keys : ShakeOutput) :
+    Good (graphFn material answers (resample parameter seed table u2))
+        (Absorb.setKeys seed (Absorb.swapOut seed parameter gs v) keys) ⟨root, parameter⟩ seed ↔
+      keyParameter keys = parameter ∧
         rootVal (graphFn material answers table) parameter (withSurrogates v u2) = root := by
-  let : ShakeTable := tableOf (Absorb.swapOut seed parameter gs v)
-  set g := graphFn material answers (resample parameter seed table u1 u2)
-  have hd : g (seedHashInput seed 0) = u1 () := by
-    show graphFn material answers (resample parameter seed table u1 u2) (seedHashInput seed 0) = u1 ()
-    rw [graphFn_seed material answers _ (seedHashInput seed 0) (dpt seed).2 (fun p d payload h => by
-      have := congrArg List.length h
-      rw [seedHashInput_length, tweakableHashInput_length'] at this
-      have := hashBytes_eq
-      omega)]
-    exact resample_dpt parameter seed table u1 u2
+  let : ShakeTable := tableOf (Absorb.setKeys seed (Absorb.swapOut seed parameter gs v) keys)
+  set g := graphFn material answers (resample parameter seed table u2)
+  have hd : ShakeTable.fn (keygenHashInput keyTag .keys seed) = keys :=
+    Absorb.fn_keysInput_setKeys seed _ keys
   have hk : ∀ level, g (keygenHashInput parameter (.surrogate level) seed) = u2 level := by
     intro level
-    show graphFn material answers (resample parameter seed table u1 u2)
+    show graphFn material answers (resample parameter seed table u2)
       (keygenHashInput parameter (.surrogate level) seed) = u2 level
     rw [graphFn_seed material answers _ (keygenHashInput parameter (.surrogate level) seed)
       (spt parameter seed level).2 (fun p d payload h => keygenInput_ne_hashInput _ _ _ _ _ _ h)]
-    exact resample_spt parameter seed table u1 u2 level
+    exact resample_spt parameter seed table u2 level
   have htweak : TweakAgree g (graphFn material answers table) parameter :=
-    fun domain payload => graphFn_resample_tweak material answers parameter seed table u1 u2 _ _ _
+    fun domain payload => graphFn_resample_tweak material answers parameter seed table u2 _ _ _
   have htrunc : ∀ position, truncateHash (secretsOf g ShakeTable.fn parameter seed position) =
       truncateHash (withSurrogates v u2 position) := by
     rintro (⟨lay, tree, leaf, chain⟩ | ⟨index, κ, leaf⟩ | level)
     · rw [secretsOf, truncateHash_widen, withSurrogates, overwrite_apply_of_not _ _ (by simp)]
-      exact Absorb.secretOf_swapOut_ots seed parameter gs v lay tree leaf chain
+      exact (congrArg (secretOf chain.val) (Absorb.tableOf_setKeys_keygen seed _ keys (by simp))).trans
+        (Absorb.secretOf_swapOut_ots seed parameter gs v lay tree leaf chain)
     · rw [secretsOf, truncateHash_widen, withSurrogates, overwrite_apply_of_not _ _ (by simp)]
-      exact Absorb.secretOf_swapOut_fors seed parameter gs v index κ leaf
+      exact (congrArg (secretOf leaf.val) (Absorb.tableOf_setKeys_keygen seed _ keys (by simp))).trans
+        (Absorb.secretOf_swapOut_fors seed parameter gs v index κ leaf)
     · rw [secretsOf, withSurrogates, overwrite_apply surrogatePosition_injective, hk]
   unfold Good
   rw [eval_keygenFromSeed, hd]
@@ -445,6 +412,61 @@ theorem tsum_swapOut (seed : MasterSeed) (parameter : PublicParameter) (Φ : STa
       rw [OracleComp.tsum_prEvent_bind_mul]
       refine tsum_congr fun v => ?_
       rw [OracleComp.tsum_prEvent_pure_mul]
+
+/-- Setting the key answer of a uniform table of SHAKE256 answers to a uniform answer leaves it
+uniform. -/
+theorem evalDist_setKeys (seed : MasterSeed) :
+    (do
+      let gs ← ($ᵗ STab : ProbComp STab)
+      let k ← ($ᵗ ShakeOutput : ProbComp ShakeOutput)
+      pure (Absorb.setKeys seed gs k)) =ᵈ ($ᵗ STab : ProbComp STab) := by
+  have h := SeedCoupling.evalDist_update_uniform (Absorb.keysShort seed)
+    (fun g : STab => (pure g : ProbComp STab))
+  rw [bind_pure] at h
+  exact h.symm
+
+/-- Averaging over a uniform table of SHAKE256 answers is averaging over the table with an
+independent uniform answer at the key derivation of a seed. -/
+theorem tsum_setKeys (seed : MasterSeed) (Φ : STab → ℝ≥0∞) :
+    ∑' gs, Pr{let x ← ($ᵗ STab : ProbComp STab)}[x = gs] * Φ gs =
+      ∑' gs, Pr{let x ← ($ᵗ STab : ProbComp STab)}[x = gs] *
+        ∑' k, Pr{let x ← ($ᵗ ShakeOutput : ProbComp ShakeOutput)}[x = k] * Φ (Absorb.setKeys seed gs k) := by
+  have h := evalDist_setKeys seed
+  calc _ = ∑' gs, Pr{let x ← (do
+          let g ← ($ᵗ STab : ProbComp STab)
+          let k ← ($ᵗ ShakeOutput : ProbComp ShakeOutput)
+          pure (Absorb.setKeys seed g k))}[x = gs] * Φ gs :=
+            tsum_congr fun gs => by rw [h.prEvent_eq]
+    _ = _ := by
+      rw [OracleComp.tsum_prEvent_bind_mul]
+      refine tsum_congr fun gs => ?_
+      congr 1
+      rw [OracleComp.tsum_prEvent_bind_mul]
+      refine tsum_congr fun k => ?_
+      rw [OracleComp.tsum_prEvent_pure_mul]
+
+/-- The public parameter of a uniform key answer is a given one with probability `2^-D`. -/
+theorem probEvent_keyParameter_eq (parameter : PublicParameter) :
+    Pr{let k ← ($ᵗ ShakeOutput : ProbComp ShakeOutput)}[keyParameter k = parameter] = eps := by
+  have hk : ∀ m1 prf rest, decide (keyParameter (keysAnswer (truncateHash m1) prf rest) = parameter) =
+      decide (truncateHash m1 = parameter) := fun m1 prf rest => by
+    rw [Bool.eq_iff_iff]
+    simp only [decide_eq_true_eq]
+    exact Iff.of_eq (congrArg (· = parameter) (keyParameter_keysAnswer _ _ _))
+  have h2 : ((fun k => decide (keyParameter k = parameter)) <$>
+        ($ᵗ ShakeOutput : ProbComp ShakeOutput)) =ᵈ
+      ((fun m => decide (truncateHash m = parameter)) <$> ($ᵗ HashOutput : ProbComp HashOutput)) := by
+    refine (evalDist_keysAnswer.symm.map _).trans ?_
+    simp only [map_bind, map_pure, hk]
+    rw [map_eq_bind_pure_comp]
+    refine EvalDistEq.bind_right _ fun m1 => ?_
+    refine (EvalDistEq.bind_right _ fun _ => OracleComp.EvalDistEq.bind_const _ _).trans ?_
+    exact OracleComp.EvalDistEq.bind_const _ _
+  have h1 := h2.prEvent_eq (· = true)
+  rw [prEvent_map, prEvent_map] at h1
+  simp only [decide_eq_true_eq] at h1
+  rw [h1]
+  exact probEvent_truncate_eq parameter
 
 /-- The probability that uniform secrets give the root `root` under `g`. -/
 noncomputable def rootProb (g : QueryImpl HashSpec Id) (parameter : PublicParameter)
@@ -510,93 +532,85 @@ secrets. -/
 theorem touched_good_eq (material : Material) (answers : CanonicalGraphLabels)
     (parameter : PublicParameter) (root : Digest) (seed : MasterSeed)
     (H : Eager.Table → STab → ℝ≥0∞)
-    (hH : ∀ table gs u1 u2 v,
-      H (resample parameter seed table u1 u2) (Absorb.swapOut seed parameter gs v) = H table gs) :
+    (hH : ∀ table gs u2 v k,
+      H (resample parameter seed table u2)
+        (Absorb.setKeys seed (Absorb.swapOut seed parameter gs v) k) = H table gs) :
     ∑' table, Pr{let x ← ($ᵗ Eager.Table : ProbComp Eager.Table)}[x = table] *
       ∑' gs, Pr{let x ← ($ᵗ STab : ProbComp STab)}[x = gs] *
         (H table gs * (if Good (graphFn material answers table) gs ⟨root, parameter⟩ seed then 1 else 0)) =
       ∑' table, Pr{let x ← ($ᵗ Eager.Table : ProbComp Eager.Table)}[x = table] *
         ∑' gs, Pr{let x ← ($ᵗ STab : ProbComp STab)}[x = gs] *
           (H table gs * (eps * rootProb (graphFn material answers table) parameter root)) := by
-  rw [tsum_overwrite (spt_injective parameter seed), tsum_overwrite (unit_injective seed)]
+  rw [tsum_overwrite (spt_injective parameter seed)]
   refine tsum_congr fun table => ?_
   congr 1
-  have hres : ∀ u1 u2, overwrite (spt parameter seed) (overwrite (fun _ : Unit => dpt seed) table u1) u2 =
-      resample parameter seed table u1 u2 := fun _ _ => rfl
+  have hres : ∀ u2, overwrite (spt parameter seed) table u2 = resample parameter seed table u2 :=
+    fun _ => rfl
   simp only [hres]
-  have hstep : ∀ (u1 : Unit → HashOutput) (u2 : Fin maxLayerHeight → HashOutput),
-      ∑' gs, Pr{let x ← ($ᵗ STab : ProbComp STab)}[x = gs] *
-        (H (resample parameter seed table u1 u2) gs *
-          (if Good (graphFn material answers (resample parameter seed table u1 u2)) gs
-            ⟨root, parameter⟩ seed then 1 else 0)) =
-      ∑' gs, Pr{let x ← ($ᵗ STab : ProbComp STab)}[x = gs] * (H table gs *
-        ((if truncateHash (u1 ()) = parameter then 1 else 0) *
-          ∑' v, Pr{let x ← ($ᵗ Outputs : ProbComp Outputs)}[x = v] *
-            (if rootVal (graphFn material answers table) parameter (withSurrogates v u2) = root
-              then 1 else 0))) := by
-    intro u1 u2
-    rw [tsum_swapOut seed parameter]
-    refine tsum_congr fun gs => ?_
-    congr 1
-    rw [← ENNReal.tsum_mul_left, ← ENNReal.tsum_mul_left]
-    refine tsum_congr fun v => ?_
-    rw [hH, good_resample]
-    by_cases ha : truncateHash (u1 ()) = parameter <;>
-      by_cases hb : rootVal (graphFn material answers table) parameter (withSurrogates v u2) = root <;>
-      simp [ha, hb, mul_comm, mul_left_comm]
-  simp only [hstep]
-  have hpoint := (probEvent_point (D := Unit) (R := HashOutput) ()
-    (fun u => truncateHash u = parameter)).trans (probEvent_truncate_eq parameter)
   set R := rootProb (graphFn material answers table) parameter root
   set A := ∑' gs, Pr{let x ← ($ᵗ STab : ProbComp STab)}[x = gs] * H table gs with hA
-  let I1 : (Unit → HashOutput) → ℝ≥0∞ := fun u1 => if truncateHash (u1 ()) = parameter then 1 else 0
-  let S : (Fin maxLayerHeight → HashOutput) → ℝ≥0∞ := fun u2 =>
-    ∑' v, Pr{let x ← ($ᵗ Outputs : ProbComp Outputs)}[x = v] *
-      (if rootVal (graphFn material answers table) parameter (withSurrogates v u2) = root
-        then 1 else 0)
-  have hgs : ∀ (u1 : Unit → HashOutput) (u2 : Fin maxLayerHeight → HashOutput),
-      ∑' gs : STab, Pr{let x ← ($ᵗ STab : ProbComp STab)}[x = gs] * (H table gs * (I1 u1 * S u2)) =
-        I1 u1 * S u2 * A := by
-    intro u1 u2
-    calc _ = ∑' gs : STab, I1 u1 * S u2 * (Pr{let x ← ($ᵗ STab : ProbComp STab)}[x = gs] * H table gs) :=
-          tsum_congr fun gs => by ring
-      _ = _ := by rw [ENNReal.tsum_mul_left]
-  have hgs' : ∀ (u1 : Unit → HashOutput) (u2 : Fin maxLayerHeight → HashOutput),
-      ∑' gs : STab, Pr{let x ← ($ᵗ STab : ProbComp STab)}[x = gs] * (H table gs *
-      ((if truncateHash (u1 ()) = parameter then 1 else 0) *
-        ∑' v, Pr{let x ← ($ᵗ Outputs : ProbComp Outputs)}[x = v] *
+  obtain ⟨S, hS⟩ : ∃ S : (Fin maxLayerHeight → HashOutput) → ℝ≥0∞, S = fun u2 =>
+      ∑' v, Pr{let x ← ($ᵗ Outputs : ProbComp Outputs)}[x = v] *
+        (if rootVal (graphFn material answers table) parameter (withSurrogates v u2) = root
+          then 1 else 0) := ⟨_, rfl⟩
+  have hstep : ∀ u2 : Fin maxLayerHeight → HashOutput,
+      ∑' gs, Pr{let x ← ($ᵗ STab : ProbComp STab)}[x = gs] *
+        (H (resample parameter seed table u2) gs *
+          (if Good (graphFn material answers (resample parameter seed table u2)) gs
+            ⟨root, parameter⟩ seed then 1 else 0)) = eps * S u2 * A := by
+    intro u2
+    rw [tsum_setKeys seed, tsum_swapOut seed parameter]
+    have hk : ∀ gs v, ∑' k, Pr{let x ← ($ᵗ ShakeOutput : ProbComp ShakeOutput)}[x = k] *
+        (H (resample parameter seed table u2)
+            (Absorb.setKeys seed (Absorb.swapOut seed parameter gs v) k) *
+          (if Good (graphFn material answers (resample parameter seed table u2))
+            (Absorb.setKeys seed (Absorb.swapOut seed parameter gs v) k)
+            ⟨root, parameter⟩ seed then 1 else 0)) =
+        eps * H table gs *
           (if rootVal (graphFn material answers table) parameter (withSurrogates v u2) = root
-            then 1 else 0))) = I1 u1 * S u2 * A := hgs
-  simp only [hgs']
+            then 1 else 0) := by
+      intro gs v
+      calc _ = ∑' k, H table gs *
+            (if rootVal (graphFn material answers table) parameter (withSurrogates v u2) = root
+              then 1 else 0) *
+            (Pr{let x ← ($ᵗ ShakeOutput : ProbComp ShakeOutput)}[x = k] *
+              (if keyParameter k = parameter then 1 else 0)) :=
+            tsum_congr fun k => by
+              rw [hH, good_resample]
+              by_cases ha : keyParameter k = parameter <;>
+                by_cases hb : rootVal (graphFn material answers table) parameter
+                  (withSurrogates v u2) = root <;>
+                simp [ha, hb, mul_comm]
+        _ = _ := by
+            rw [ENNReal.tsum_mul_left, tsum_indicator, probEvent_keyParameter_eq]
+            ring
+    simp only [hk]
+    have hv : ∀ gs, ∑' v, Pr{let x ← ($ᵗ Outputs : ProbComp Outputs)}[x = v] *
+        (eps * H table gs *
+          (if rootVal (graphFn material answers table) parameter (withSurrogates v u2) = root
+            then 1 else 0)) = eps * S u2 * H table gs := by
+      intro gs
+      calc _ = ∑' v, eps * H table gs * (Pr{let x ← ($ᵗ Outputs : ProbComp Outputs)}[x = v] *
+            (if rootVal (graphFn material answers table) parameter (withSurrogates v u2) = root
+              then 1 else 0)) := tsum_congr fun v => by ring
+        _ = _ := by
+            rw [ENNReal.tsum_mul_left, hS]
+            ring
+    simp only [hv]
+    calc _ = ∑' gs : STab, eps * S u2 * (Pr{let x ← ($ᵗ STab : ProbComp STab)}[x = gs] * H table gs) :=
+          tsum_congr fun gs => by ring
+      _ = eps * S u2 * A := ENNReal.tsum_mul_left
+  simp only [hstep]
   have hR : ∑' u2 : Fin maxLayerHeight → HashOutput,
-      Pr{let x ← ($ᵗ (Fin maxLayerHeight → HashOutput) : ProbComp _)}[x = u2] * S u2 = R :=
-    rootProb_withSurrogates (graphFn material answers table) parameter root
-  have hu2 : ∀ u1 : Unit → HashOutput, ∑' u2 : Fin maxLayerHeight → HashOutput,
-      Pr{let x ← ($ᵗ (Fin maxLayerHeight → HashOutput) : ProbComp _)}[x = u2] *
-        (I1 u1 * S u2 * A) = I1 u1 * A * R := by
-    intro u1
-    calc _ = ∑' u2 : Fin maxLayerHeight → HashOutput, I1 u1 * A *
-          (Pr{let x ← ($ᵗ (Fin maxLayerHeight → HashOutput) : ProbComp _)}[x = u2] * S u2) :=
-          tsum_congr fun u2 => by ring
-      _ = I1 u1 * A * ∑' u2 : Fin maxLayerHeight → HashOutput,
-          Pr{let x ← ($ᵗ (Fin maxLayerHeight → HashOutput) : ProbComp _)}[x = u2] * S u2 :=
-          ENNReal.tsum_mul_left
-      _ = _ := by rw [hR]
-  simp only [hu2]
-  have hu1 : ∑' u1 : Unit → HashOutput, Pr{let x ← ($ᵗ (Unit → HashOutput) : ProbComp _)}[x = u1] * (I1 u1 * A * R) =
-      eps * R * A := by
-    calc _ = (∑' u1, Pr{let x ← ($ᵗ (Unit → HashOutput) : ProbComp _)}[x = u1] * I1 u1) * (A * R) := by
-          rw [← ENNReal.tsum_mul_right]
-          refine tsum_congr fun u1 => ?_
-          ring
-      _ = _ := by
-          simp only [I1]
-          rw [tsum_indicator, hpoint]
-          ring
-  rw [hu1, hA]
-  calc _ = eps * R * ∑' gs : STab, Pr{let x ← ($ᵗ STab : ProbComp STab)}[x = gs] * H table gs := rfl
-    _ = ∑' gs : STab, eps * R * (Pr{let x ← ($ᵗ STab : ProbComp STab)}[x = gs] * H table gs) :=
-        ENNReal.tsum_mul_left.symm
+      Pr{let x ← ($ᵗ (Fin maxLayerHeight → HashOutput) : ProbComp _)}[x = u2] * S u2 = R := by
+    rw [hS]
+    exact rootProb_withSurrogates (graphFn material answers table) parameter root
+  calc _ = ∑' u2 : Fin maxLayerHeight → HashOutput, eps * A *
+        (Pr{let x ← ($ᵗ (Fin maxLayerHeight → HashOutput) : ProbComp _)}[x = u2] * S u2) :=
+        tsum_congr fun u2 => by ring
+    _ = eps * R * A := by rw [ENNReal.tsum_mul_left, hR]; ring
+    _ = ∑' gs : STab, eps * R * (Pr{let x ← ($ᵗ STab : ProbComp STab)}[x = gs] * H table gs) := by
+        rw [hA, ENNReal.tsum_mul_left]
     _ = _ := tsum_congr fun gs => by ring
 
 /-- A capped run touches at most `q` seeds. -/
@@ -613,8 +627,8 @@ theorem tsum_hits_le (parameter : PublicParameter) (q : Nat) (entries : List (En
     obtain ⟨input, hmem, hset⟩ := hseed
     have hhit : SeedGuess.SeedHit input seed := by
       rcases hset with h | ⟨domain, h⟩
-      · exact Or.inr ⟨0, h.symm⟩
-      · exact Or.inl ⟨parameter, domain, h.symm⟩
+      · exact ⟨keyTag, .keys, h.symm⟩
+      · exact ⟨parameter, domain, h.symm⟩
     simp only [List.mem_toFinset, List.mem_filterMap]
     refine ⟨input, ?_, (SeedGuess.parseSeed_eq_some_iff input seed).mpr hhit⟩
     simp only [ordinary, List.mem_filterMap]
@@ -657,15 +671,18 @@ answers there: the adversary absorbed at the two tables, and the final key gener
 such a query. -/
 theorem hits_resample (adversary : Adversary) (gs : STab) (q : Nat) (material : Material)
     (answers : CanonicalGraphLabels) (table : Eager.Table) (rnd : RTable) (seed : MasterSeed)
-    (u1 : Unit → HashOutput) (u2 : Fin maxLayerHeight → HashOutput) (v : Outputs) :
-    Pr{let result ← (seedRun adversary (Absorb.swapOut seed (SeedModel.parameter material) gs v) q material answers
-        (resample (SeedModel.parameter material) seed table u1 u2) rnd)}[Hits (SeedSet (SeedModel.parameter material) seed) result.2] =
+    (u2 : Fin maxLayerHeight → HashOutput) (v : Outputs) (k : ShakeOutput) :
+    Pr{let result ← (seedRun adversary
+        (Absorb.setKeys seed (Absorb.swapOut seed (SeedModel.parameter material) gs v) k) q material answers
+        (resample (SeedModel.parameter material) seed table u2) rnd)}[Hits (SeedSet (SeedModel.parameter material) seed) result.2] =
     Pr{let result ← seedRun adversary gs q material answers table rnd}[Hits (SeedSet (SeedModel.parameter material) seed) result.2] := by
   unfold seedRun
   exact probEvent_hits_eq₂ _ _ _ _
-    (fun input hnot => graphFn_resample_off material answers _ seed table u1 u2 input hnot)
+    (fun input hnot => graphFn_resample_off material answers _ seed table u2 input hnot)
     (seedGameAt_agree (SeedSet (SeedModel.parameter material) seed) adversary _ gs
-      (fun input hnot => Absorb.swapOut_off seed _ gs v input fun domain h => hnot (Or.inr ⟨domain, h⟩))
+      (fun input hnot => by
+        rw [Absorb.setKeys_other seed _ _ (fun h => hnot (Or.inl (congrArg Subtype.val h)))]
+        exact Absorb.swapOut_off seed _ gs v input fun domain h => hnot (Or.inr ⟨domain, h⟩))
       _ _ rnd q)
 
 /-- **The seed-free win.** For fixed material, labels and randomizers, a win has probability at
@@ -698,10 +715,11 @@ theorem probEvent_win_le (adversary : Adversary) (q : Nat) (material : Material)
           · simp only [hgood, and_true, ite_true, mul_one]
             rfl
           · simp [hgood]
-  have hinv : ∀ seed table gs u1 u2 v,
-      hits seed (resample parameter seed table u1 u2) (Absorb.swapOut seed parameter gs v) =
+  have hinv : ∀ seed table gs u2 v k,
+      hits seed (resample parameter seed table u2)
+          (Absorb.setKeys seed (Absorb.swapOut seed parameter gs v) k) =
         hits seed table gs :=
-    fun seed table gs u1 u2 v => hits_resample adversary gs q material answers table rnd seed u1 u2 v
+    fun seed table gs u2 v k => hits_resample adversary gs q material answers table rnd seed u2 v k
   rw [OracleComp.prEvent_bind_eq_tsum]
   calc _ ≤ ∑' table, Pr{let x ← ($ᵗ Eager.Table : ProbComp Eager.Table)}[x = table] *
         ∑' gs, Pr{let x ← ($ᵗ STab : ProbComp STab)}[x = gs] *

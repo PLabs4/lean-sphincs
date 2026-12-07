@@ -18,14 +18,14 @@ open Rpm.Cost in
 /-- Worst-case calls of `π` for the hardware wallet's key: key generation, one signature, one verification. -/
 theorem costsHardwareWallet :
     letI := hardwareWalletKey
-    keygenCost = 283_163 ∧ signCost = 17_180_335_052 ∧ verifierCost = 1_891 := by
+    keygenCost = 283_162 ∧ signCost = 17_180_335_052 ∧ verifierCost = 1_891 := by
   decide +kernel
 
 open Rpm.Cost in
 /-- Worst-case calls of `π` for the bots' key: key generation, one signature, one verification. -/
 theorem costsBots :
     letI := botsKey
-    keygenCost = 2_319_450_113 ∧ signCost = 19_499_502_028 ∧ verifierCost = 1_891 := by
+    keygenCost = 2_319_450_112 ∧ signCost = 19_499_502_028 ∧ verifierCost = 1_891 := by
   decide +kernel
 
 end leanSphincs

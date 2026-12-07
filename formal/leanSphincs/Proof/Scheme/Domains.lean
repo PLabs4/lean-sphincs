@@ -142,6 +142,7 @@ theorem deriveFields_injective : Function.Injective keygenDomainFields := by
     have := totalHeight_le_34; have := maxLayerHeight_le
     cases Fin.ext (ofNat_inj_of_lt (level.isLt.trans_le (by omega)) (level'.isLt.trans_le (by omega)) hlevel)
     rfl
+  · rfl
 
 /-- No two seed-derivation queries have the same input unless their full arguments agree. -/
 theorem keygenInput_injective {parameter parameter' : PublicParameter}
@@ -174,10 +175,6 @@ theorem keygenHashInput_length' (parameter : PublicParameter) (domain : KeygenDo
     (seed : MasterSeed) : (keygenHashInput parameter domain seed).length = hashBytes + 64 := by
   simp only [keygenHashInput, List.length_append, fieldBytes_length, bytesLE_length]
 
-theorem seedHashInput_length (seed : MasterSeed) (domain : UInt8) :
-    (seedHashInput seed domain).length = 44 := by
-  simp [seedHashInput, seedTag, bytesLE_length]
-
 theorem randomizerHashInput_length (prf : HashOutput) (parameter : PublicParameter) (message : Message) :
     (randomizerHashInput prf parameter message).length = hashBytes + 81 := by
   simp only [randomizerHashInput, framedMessage, seedTag, List.length_append, bytesLE_length,
@@ -190,14 +187,6 @@ theorem messageDigestInput_length' (parameter : PublicParameter) (root : Digest)
   simp only [messageDigestInput, framedMessage, seedTag, List.length_append, bytesLE_length,
     List.length_cons, List.length_nil]
   omega
-
-/-- The two key derivations name their seed and their domain byte. -/
-theorem seedHashInput_injective {seed seed' : MasterSeed} {domain domain' : UInt8}
-    (h : seedHashInput seed domain = seedHashInput seed' domain') : seed = seed' ∧ domain = domain' := by
-  unfold seedHashInput at h
-  obtain ⟨h, hd⟩ := List.append_inj' h rfl
-  obtain ⟨-, hs⟩ := List.append_inj' h (by simp [bytesLE_length])
-  exact ⟨bytesLE_injective hs, by simpa using hd⟩
 
 /-- A randomizer input names `SK.prf`, the parameter and the message. -/
 theorem randomizerHashInput_injective {prf prf' : HashOutput} {parameter parameter' : PublicParameter}

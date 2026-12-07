@@ -20,22 +20,22 @@ namespace leanSphincs.LifetimesH34
 
 open Security ForsPotential
 
-/-- Every instance kept, 1,481,000,000 signatures, `K = 2298478593`. -/
+/-- Every instance kept, 1,481,000,000 signatures, `K = 2298478592`. -/
 theorem kept34_bits (P : Params) (hb0 : 0 < keptHeight topLayer) (hD : digestBits = 144)
     (hv : numChains ≤ 36) (hH : totalHeight = 34) (hb : subtreeHeight = 34) (hk : forsTrees = 18) (ha : forsHeight = 9)
-    (hK : Prefix.keygenHashCost = 2298478593) (hN : signatureLimit = 1481000000) :
+    (hK : Prefix.keygenHashCost = 2298478592) (hN : signatureLimit = 1481000000) :
     SecurityBits P 143 :=
-  @det_bitsFLHD P hb0 144 36 34 34 18 9 2298478593 1481000000 hD hv hH hb hk ha hK hN
+  @det_bitsFLHD P hb0 144 36 34 34 18 9 2298478592 1481000000 hD hv hH hb hk ha hK hN
     114200827903792103961904710224798231298048
     H0.segs_h34_b34 H0.tab_h34_b34 H0.small_h34_b34 H0.near_h34_b34 H0.cut_h34_b34 H0.tab_h34_b34_ok H0.rate_h34_b34_ok H0.small_h34_b34_ok
     H0.near_h34_b34_ok H0.check_h34_b34_ok [H0.cover_h34_b34_0] [] H0.covers_h34_b34_ok
 
-/-- Kept subtree of height 21 (2^9 of the 2^22 leaves of the top layer), 715,800 signatures, `K = 280603`. -/
+/-- Kept subtree of height 21 (2^9 of the 2^22 leaves of the top layer), 715,800 signatures, `K = 280602`. -/
 theorem kept21_bits (P : Params) (hb0 : 0 < keptHeight topLayer) (hD : digestBits = 144)
     (hv : numChains ≤ 36) (hH : totalHeight = 34) (hb : subtreeHeight = 21) (hk : forsTrees = 18) (ha : forsHeight = 9)
-    (hK : Prefix.keygenHashCost = 280603) (hN : signatureLimit = 715800) :
+    (hK : Prefix.keygenHashCost = 280602) (hN : signatureLimit = 715800) :
     SecurityBits P 143 :=
-  @det_bitsFLHD P hb0 144 36 34 21 18 9 280603 715800 hD hv hH hb hk ha hK hN
+  @det_bitsFLHD P hb0 144 36 34 21 18 9 280602 715800 hD hv hH hb hk ha hK hN
     477350732157781196274723236447182437482496
     H0.segs_h34_b21 H0.tab_h34_b21 H0.small_h34_b21 H0.near_h34_b21 H0.cut_h34_b21 H0.tab_h34_b21_ok H0.rate_h34_b21_ok H0.small_h34_b21_ok
     H0.near_h34_b21_ok H0.check_h34_b21_ok [H0.cover_h34_b21_0, H0.cover_h34_b21_1] [H0.coverh_h34_b21_0] H0.covers_h34_b21_ok

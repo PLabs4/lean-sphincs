@@ -115,23 +115,9 @@ theorem Only.deriveKey (parameter : PublicParameter) (domain : KeygenDomain) (se
   simp only [IsShort, keygenHashInput_length]
   omega
 
-omit [ShakeTable] in
-theorem Only.deriveParameter (seed : MasterSeed) :
-    Only (leanSphincs.deriveParameter seed : OracleComp HashSpec PublicParameter) := by
-  unfold leanSphincs.deriveParameter
-  refine Only.bind (Only.query ?_) (fun _ => Only.pure' _)
-  have := bound_ge; have := hashBytes_eq
-  simp only [IsShort, seedHashInput_length]
-  omega
-
-omit [ShakeTable] in
-theorem Only.derivePrf (seed : MasterSeed) :
-    Only (leanSphincs.derivePrf seed : OracleComp HashSpec HashOutput) := by
-  unfold leanSphincs.derivePrf
-  refine Only.query ?_
-  have := bound_ge; have := hashBytes_eq
-  simp only [IsShort, seedHashInput_length]
-  omega
+theorem Only.deriveKeys (seed : MasterSeed) :
+    Only (leanSphincs.deriveKeys seed : OracleComp HashSpec ShakeOutput) :=
+  Only.deriveSecrets keyTag .keys seed
 
 omit [ShakeTable] in
 theorem Only.sequenceFin {α : Type} {n : Nat} (computation : Fin n → OracleComp HashSpec α)
@@ -467,9 +453,8 @@ theorem Only.treePath (parameter : PublicParameter) (lay : Layer) (tree : TreeIn
 theorem Only.keygenFromSeed (seed : MasterSeed) :
     Short.Only (keygenFromSeed seed : OracleComp HashSpec (PublicKey × SecretKey)) := by
   unfold leanSphincs.Seeded.keygenFromSeed
-  exact Short.Only.bind (Short.Only.deriveParameter _) (fun _ =>
-    Short.Only.bind (Short.Only.derivePrf _) (fun _ =>
-      Short.Only.bind (Only.treeRoot _ _ _ _) (fun _ => Short.Only.pure' _)))
+  exact Short.Only.bind (Short.Only.deriveKeys _) (fun _ =>
+    Short.Only.bind (Only.treeRoot _ _ _ _) (fun _ => Short.Only.pure' _))
 
 omit [ShakeTable] in
 theorem Only.signAttempt (secretKey : SecretKey) (message : Message) (randomness : Randomness) :

@@ -741,7 +741,7 @@ theorem win_implies_badA (hb : 0 < keptHeight topLayer) (adversary : Adversary) 
   have hseed' : ∀ input, Sum.inl input ∈ entries → ¬SeedGuess.SeedHit input seed :=
     fun input hinput => hseed input (List.mem_filterMap.mpr ⟨_, hinput, rfl⟩)
   have hstructPrep := (preparation_support _ _ _ prepared hprepared
-    (preferCache prepared.2 (sampleFn (materialT keyOutput fixed highs remaining table) seed 0
+    (preferCache prepared.2 (sampleFn (materialT keyOutput fixed highs remaining table) seed
       (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF)))
     (preferCache_agrees _ _))
   have hstruct : ∀ input answer, structCache (splitMaterial keyOutput highs remaining fixed)
@@ -749,20 +749,20 @@ theorem win_implies_badA (hb : 0 < keptHeight topLayer) (adversary : Adversary) 
     fun input answer h => hgrow input answer (hstructPrep.1 h)
   have hagreeAll := sampleFn_final keyOutput fixed highs remaining table htable' cacheF seed hstruct
   have hagree : ∀ input, Sum.inl input ∈ entries →
-      sampleFn (materialT keyOutput fixed highs remaining table) seed 0
+      sampleFn (materialT keyOutput fixed highs remaining table) seed
         (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF) input =
       finalFn (sampleModel keyOutput highs) table cacheF input :=
     fun input hinput => hagreeAll input (hshortE input hinput) (hseed' input hinput)
-  set f' := sampleFn (materialT keyOutput fixed highs remaining table) seed 0
+  set f' := sampleFn (materialT keyOutput fixed highs remaining table) seed
     (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF) with hf'
   have hrun' := costRun_support_congr _ f' table _ _ hrun (fun input hinput => (hagree input hinput).symm)
-  have hagreement := sample_agreement (materialT keyOutput fixed highs remaining table) seed 0
+  have hagreement := sample_agreement (materialT keyOutput fixed highs remaining table) seed
     (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF)
     (SeedModel.materialTable_agreement _ seed)
-  have hcons := sample_consistent (materialT keyOutput fixed highs remaining table) seed 0
+  have hcons := sample_consistent (materialT keyOutput fixed highs remaining table) seed
     (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF)
     (SeedModel.materialTable_agreement _ seed)
-  have hbound := sample_boundary (materialT keyOutput fixed highs remaining table) seed 0
+  have hbound := sample_boundary (materialT keyOutput fixed highs remaining table) seed
     (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF)
     (SeedModel.materialTable_agreement _ seed)
   have hdata : GraphView.DataCorrect f' (truncateHash keyOutput) seed
@@ -771,7 +771,7 @@ theorem win_implies_badA (hb : 0 < keptHeight topLayer) (adversary : Adversary) 
     rwa [publicData_T] at h
   have hcoord : GraphView.CoordinatesCorrect f' (truncateHash keyOutput) seed table := by
     have h := GraphView.coordinates_correct f' _ seed _ hcons
-    have heq := (Reduce.sampleCoordinates_eq (materialT keyOutput fixed highs remaining table) seed 0
+    have heq := (Reduce.sampleCoordinates_eq (materialT keyOutput fixed highs remaining table) seed
       (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF)
       (SeedModel.materialTable_agreement _ seed)).trans
       (graphCoordinates_T keyOutput fixed highs remaining table htable')

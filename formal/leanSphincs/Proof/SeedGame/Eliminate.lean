@@ -75,9 +75,8 @@ theorem fixedCostSource_seedRest (f : QueryImpl HashSpec Id) (parameter : Public
 theorem seedCostGame_correct (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
     (seed : MasterSeed) (data : PublicData) (table : HiddenGraph.Table)
     (hdata : DataCorrect f parameter seed data) (htable : CoordinatesCorrect f parameter seed table)
-    (hparameter : evalWithAnswerFn f (deriveParameter seed : OracleComp HashSpec PublicParameter) =
-      parameter)
-    (prf : HashOutput) (hprf : evalWithAnswerFn f (derivePrf seed : OracleComp HashSpec HashOutput) = prf)
+    (hparameter : keyParameter (ShakeTable.fn (keygenHashInput keyTag .keys seed)) = parameter)
+    (prf : HashOutput) (hprf : keyPrf (ShakeTable.fn (keygenHashInput keyTag .keys seed)) = prf)
     (rnd : RTable)
     (hrnd : ∀ message, f (randomizerHashInput prf parameter message) = rnd message)
     (adversary : One.Adversary) :
@@ -95,31 +94,29 @@ theorem seedCostGame_correct (f : QueryImpl HashSpec Id) (parameter : PublicPara
 SHAKE256 answers agrees with the material at the seed. -/
 theorem sample_seedCostGame (adversary : One.Adversary) (material : Material) (seed : MasterSeed)
     (prf : HashOutput) (answers : CanonicalGraphLabels) (table : Eager.Table) (rnd : RTable)
-    (htable : TableAgreement seed material) :
-    (simulateQ (fixedRom (extend (preparedCache material seed prf answers)
+    (htable : TableAgreement seed material) (hkeys : KeysAgreement seed material prf) :
+    (simulateQ (fixedRom (extend (preparedCache material seed answers)
           (plant prf (SeedModel.parameter material) table rnd)))
         (countHashQueries (One.gameAfterSeed adversary seed))) =ᵈ
       ((simulateQ (GraphView.fixedCostSource
-          (sampleFn material seed prf answers (plant prf (SeedModel.parameter material) table rnd))
-          (sampleCoordinates material seed prf answers
+          (sampleFn material seed answers (plant prf (SeedModel.parameter material) table rnd))
+          (sampleCoordinates material seed answers
             (plant prf (SeedModel.parameter material) table rnd)))
         (seedCostGame (SeedModel.parameter material)
           (GraphView.publicData (labelsOf material answers) (highsOf rnd)) rnd
           adversary)).run) := by
   set table' := plant prf (SeedModel.parameter material) table rnd
-  rw [show (extend (preparedCache material seed prf answers) table') =
-      sampleFn material seed prf answers table' from rfl]
+  rw [show (extend (preparedCache material seed answers) table') =
+      sampleFn material seed answers table' from rfl]
   refine (evalDist_fixedRom_eq_fixedHashWorld _ _).trans ?_
   rw [fixedHashWorld_countHashQueries,
-    seedCostGame_correct (sampleFn material seed prf answers table') (SeedModel.parameter material)
+    seedCostGame_correct (sampleFn material seed answers table') (SeedModel.parameter material)
       seed (GraphView.publicData (labelsOf material answers) (highsOf rnd))
-      (sampleCoordinates material seed prf answers table')
-      (GraphView.publicData_correct _ _ _ _ (sample_consistent material seed prf answers table' htable)
-        (sample_boundary material seed prf answers table' htable) _)
-      (GraphView.coordinates_correct _ _ _ _ (sample_consistent material seed prf answers table' htable))
-      (sample_parameter material seed prf answers table') prf
-      (by simp only [derivePrf, Completeness.eval_oracleHash]
-          exact sample_prf material seed prf answers table')
+      (sampleCoordinates material seed answers table')
+      (GraphView.publicData_correct _ _ _ _ (sample_consistent material seed answers table' htable)
+        (sample_boundary material seed answers table' htable) _)
+      (GraphView.coordinates_correct _ _ _ _ (sample_consistent material seed answers table' htable))
+      hkeys.1 prf hkeys.2
       rnd (fun message => sampleFn_randomizer material seed prf answers table rnd message)]
 
 end Table
@@ -158,41 +155,47 @@ theorem seedGameAt_agree (marked : HashInput → Prop) (adversary : Adversary) (
 /-- The fixed-function counted seed game of one sample, at the table `gs` read by the honest parties,
 the absorbed adversary and the final key generation. -/
 noncomputable def sampleSeedGame (adversary : Adversary) (gs : STab) (material : Material)
-    (seed : MasterSeed) (prf : HashOutput) (answers : CanonicalGraphLabels) (table : Eager.Table) :
+    (seed : MasterSeed) (answers : CanonicalGraphLabels) (table : Eager.Table) :
     ProbComp (Bool × Nat) :=
-  simulateQ (fixedRom (extend (preparedCache material seed prf answers) table))
+  simulateQ (fixedRom (extend (preparedCache material seed answers) table))
     (countHashQueries (@One.gameAfterSeed _ (tableOf gs) (One.internalize (absorbSeed gs adversary)) seed))
 
 /-- One sample: the capped win of the seed game at the exchanged table is at most the seed-free
 capped win at the table `gs` plus naming the seed or `SK.prf`. -/
 theorem per_sample (adversary : Adversary) (gs : STab) (q : Nat) (material : Material)
-    (keys : MasterSeed × HashOutput)
+    (keys : MasterSeed × HashOutput) (rest : KeyRest)
     (answers : CanonicalGraphLabels) (table : Eager.Table) (rnd : RTable) :
-    Pr{let result ← sampleSeedGame adversary (sampleTable gs material keys.1) material keys.1 keys.2 answers
+    Pr{let result ← sampleSeedGame adversary (sampleTable gs material keys.1 keys.2 rest) material keys.1 answers
           (plant keys.2 (SeedModel.parameter material) table rnd)}[result.1 = true ∧ result.2 ≤ q] ≤
       Pr{let x ← seedRun adversary gs q material answers table rnd}[Win x] +
         Pr{let result ← seedRun adversary gs q material answers table rnd}[Hits (Marked keys) result.2] := by
-  let : ShakeTable := tableOf (sampleTable gs material keys.1)
-  have htable : TableAgreement keys.1 material := swapOut_agreement keys.1 gs material
+  let : ShakeTable := tableOf (sampleTable gs material keys.1 keys.2 rest)
+  have htable : TableAgreement keys.1 material := setKeys_agreement keys.1 gs material _
+  have hkeys : KeysAgreement keys.1 material keys.2 := by
+    refine ⟨?_, ?_⟩
+    · show keyParameter ((tableOf (sampleTable gs material keys.1 keys.2 rest)).fn (keysInput keys.1)) = _
+      rw [sampleTable, fn_keysInput_setKeys, keyParameter_keysAnswer]
+    · show keyPrf ((tableOf (sampleTable gs material keys.1 keys.2 rest)).fn (keysInput keys.1)) = _
+      rw [sampleTable, fn_keysInput_setKeys, keyPrf_keysAnswer]
   set table' := plant keys.2 (SeedModel.parameter material) table rnd
-  have hrun := (sample_seedCostGame (One.internalize (absorbSeed (sampleTable gs material keys.1) adversary))
-    material keys.1 keys.2 answers table rnd htable).trans (evalDist_fixedCostSource _ _ _)
+  have hrun := (sample_seedCostGame (One.internalize (absorbSeed (sampleTable gs material keys.1 keys.2 rest) adversary))
+    material keys.1 keys.2 answers table rnd htable hkeys).trans (evalDist_fixedCostSource _ _ _)
   rw [sampleSeedGame, hrun.prEvent_eq, prEvent_map]
   refine le_trans (le_of_eq ?_) (le_trans (probEvent_costRun_le_cap
-    (sampleFn material keys.1 keys.2 answers table')
-    (sampleCoordinates material keys.1 keys.2 answers table')
-    (seedGameAt adversary (sampleTable gs material keys.1) (SeedModel.parameter material)
+    (sampleFn material keys.1 answers table')
+    (sampleCoordinates material keys.1 answers table')
+    (seedGameAt adversary (sampleTable gs material keys.1 keys.2 rest) (SeedModel.parameter material)
      
       (publicData (labelsOf material answers) (highsOf rnd)) rnd)
     q (fun value => value = true)) ?_)
   · rfl
-  · rw [sampleCoordinates_eq _ _ _ _ _ htable]
-    exact probEvent_costRun_le₂ (sampleFn material keys.1 keys.2 answers table')
+  · rw [sampleCoordinates_eq _ _ _ _ htable]
+    exact probEvent_costRun_le₂ (sampleFn material keys.1 answers table')
       (graphFn material answers table)
       (graphCoordinates material answers) (Marked keys)
       (sampleFn_plant_agree material keys answers table rnd)
       (seedGameAt_agree (Marked keys) adversary _ gs
-        (fun input h => swapOut_other keys.1 _ gs material.2 input fun hs => h (Or.inl hs)) _ _ rnd q) Win
+        (fun input h => setKeys_swapOut_other keys.1 _ gs material.2 _ input fun hs => h (Or.inl hs)) _ _ rnd q) Win
 
 attribute [local irreducible] experiment One.experiment sampleMasterSeed
 
@@ -212,12 +215,44 @@ noncomputable def seedFreeExperiment (adversary : Adversary) (q : Nat) :
   let table ← $ᵗ Eager.Table
   seedRun adversary gs q material answers table rnd
 
-/-- The rest of a sample after the material, `SK.prf` and the seed. -/
+/-- The counted seed game after the seed at the table `gs`, from an empty cache. -/
+noncomputable def seedRunAtSeed (adversary : Adversary) (gs : STab) (seed : MasterSeed) :
+    ProbComp (Bool × Nat) :=
+  (simulateQ countedOracle
+    (@One.gameAfterSeed _ (tableOf gs) (One.internalize (absorbSeed gs adversary)) seed)).run.run' ∅
+
+/-- The rest of a sample after the material, the key answer and the seed. -/
 noncomputable def swapBodySeed (adversary : Adversary) (gs : STab) (m1 : HashOutput)
-    (outs : SecretOutputs) (prf : HashOutput) (seed : MasterSeed) : ProbComp (Bool × Nat) := do
+    (outs : SecretOutputs) (prf : HashOutput) (rest : KeyRest) (seed : MasterSeed) :
+    ProbComp (Bool × Nat) := do
   let answers ← $ᵗ CanonicalGraphLabels
   let table ← $ᵗ Eager.Table
-  sampleSeedGame adversary gs (m1, outs) seed prf answers table
+  sampleSeedGame adversary (setKeys seed gs (keysAnswer (truncateHash m1) prf rest)) (m1, outs) seed
+    answers table
+
+/-- **The key answer**, for the seed game. -/
+theorem evalDist_seedRunAtSeed_keys (adversary : Adversary) (seed : MasterSeed) :
+    ((($ᵗ STab : ProbComp STab)) >>= fun gs => seedRunAtSeed adversary gs seed) =ᵈ
+    (do
+      let gs ← ($ᵗ STab : ProbComp STab)
+      let m1 ← ($ᵗ HashOutput : ProbComp HashOutput)
+      let prf ← ($ᵗ HashOutput : ProbComp HashOutput)
+      let rest ← ($ᵗ KeyRest : ProbComp KeyRest)
+      let outs ← ($ᵗ SecretOutputs : ProbComp SecretOutputs)
+      swapBodySeed adversary gs m1 (swapIn seed (truncateHash m1) gs outs) prf rest seed) := by
+  refine (evalDist_update_uniform (keysShort seed) _).trans ?_
+  refine EvalDistEq.bind_right _ fun gs => ?_
+  refine ((evalDist_keysAnswer.symm).bind_left _).trans ?_
+  simp only [bind_assoc, pure_bind]
+  refine EvalDistEq.bind_right _ fun m1 => EvalDistEq.bind_right _ fun prf =>
+    EvalDistEq.bind_right _ fun rest => ?_
+  change seedRunAtSeed adversary (setKeys seed gs (keysAnswer (truncateHash m1) prf rest)) seed =ᵈ _
+  unfold seedRunAtSeed
+  refine (@One.evalDist_gameAfterSeed_fixedW _ (tableOf (setKeys seed gs (keysAnswer (truncateHash m1) prf rest)))
+    (absorbSeed (setKeys seed gs (keysAnswer (truncateHash m1) prf rest)) adversary) seed m1
+    (fun outs => swapIn seed (truncateHash m1) gs outs)
+    (fun outs => programCache_swapIn seed (truncateHash m1) gs (m1, outs))).trans ?_
+  simp only [swapBodySeed, sampleSeedGame, EvalDistEq.refl]
 
 /-- **The exchange**, for the seed game. -/
 theorem evalDist_experiment_swapSeed (adversary : Adversary) :
@@ -227,54 +262,126 @@ theorem evalDist_experiment_swapSeed (adversary : Adversary) :
     (do
       let gs ← ($ᵗ STab : ProbComp STab)
       let material ← sampleMaterial
-      let prf ← ($ᵗ HashOutput : ProbComp HashOutput)
-      let seed ← sampleMasterSeed
+      let keys ← sampleKeys
+      let rest ← ($ᵗ KeyRest : ProbComp KeyRest)
       let answers ← $ᵗ CanonicalGraphLabels
       let table ← $ᵗ Eager.Table
-      sampleSeedGame adversary (sampleTable gs material seed) material seed prf answers table) := by
-  refine EvalDistEq.trans (my := do
-      let gs ← ($ᵗ STab : ProbComp STab)
-      let m1 ← sampleKeyOutputs
-      let outs ← ($ᵗ SecretOutputs : ProbComp SecretOutputs)
-      let prf ← ($ᵗ HashOutput : ProbComp HashOutput)
-      let seed ← sampleMasterSeed
-      swapBodySeed adversary gs m1 (swapIn seed (truncateHash m1) gs outs) prf seed) ?_ ?_
-  · refine EvalDistEq.bind_right _ fun gs => ?_
-    refine (@One.evalDist_experiment_fixedW _ (tableOf gs) (absorbSeed gs adversary)
-      (fun seed material => (material.1, swapIn seed (SeedModel.parameter material) gs material.2))
-      (fun seed material prf => programCache_swapIn seed _ gs material prf)).trans ?_
-    simp only [sampleMaterial, bind_assoc, pure_bind, swapBodySeed, sampleSeedGame,
-      SeedModel.parameter, EvalDistEq.refl]
-  refine EvalDistEq.trans (my := do
-      let m1 ← sampleKeyOutputs
-      let seed ← sampleMasterSeed
-      let gs ← ($ᵗ STab : ProbComp STab)
-      let outs ← ($ᵗ SecretOutputs : ProbComp SecretOutputs)
-      let prf ← ($ᵗ HashOutput : ProbComp HashOutput)
-      swapBodySeed adversary gs m1 (swapIn seed (truncateHash m1) gs outs) prf seed)
-    (evalDist_reorder _ _ _ _ _ _) ?_
-  refine EvalDistEq.trans (my := do
-      let m1 ← sampleKeyOutputs
-      let seed ← sampleMasterSeed
-      let gs ← ($ᵗ STab : ProbComp STab)
-      let outs ← ($ᵗ SecretOutputs : ProbComp SecretOutputs)
-      let prf ← ($ᵗ HashOutput : ProbComp HashOutput)
-      swapBodySeed adversary (swapOut seed (truncateHash m1) gs outs) m1 outs prf seed) ?_ ?_
-  · refine EvalDistEq.bind_right _ fun m1 => EvalDistEq.bind_right _ fun seed => ?_
+      sampleSeedGame adversary (sampleTable gs material keys.1 keys.2 rest) material keys.1 answers table) := by
+  refine EvalDistEq.trans (my := (do
+        let gs ← ($ᵗ STab : ProbComp STab)
+        let seed ← sampleMasterSeed
+        seedRunAtSeed adversary gs seed)) (EvalDistEq.bind_right _ fun gs => @One.evalDist_experiment_seeds _ (tableOf gs) (absorbSeed gs adversary)) ?_
+  refine EvalDistEq.trans (my := (do
+        let seed ← sampleMasterSeed
+        let gs ← ($ᵗ STab : ProbComp STab)
+        seedRunAtSeed adversary gs seed)) (OracleComp.EvalDistEq.bind_bind_swap _ _ _) ?_
+  refine EvalDistEq.trans (my := (do
+        let seed ← sampleMasterSeed
+        let gs ← ($ᵗ STab : ProbComp STab)
+        let m1 ← ($ᵗ HashOutput : ProbComp HashOutput)
+        let prf ← ($ᵗ HashOutput : ProbComp HashOutput)
+        let rest ← ($ᵗ KeyRest : ProbComp KeyRest)
+        let outs ← ($ᵗ SecretOutputs : ProbComp SecretOutputs)
+        swapBodySeed adversary gs m1 (swapIn seed (truncateHash m1) gs outs) prf rest seed)) (EvalDistEq.bind_right _ fun seed => evalDist_seedRunAtSeed_keys adversary seed) ?_
+  refine EvalDistEq.trans (my := (do
+        let seed ← sampleMasterSeed
+        let m1 ← ($ᵗ HashOutput : ProbComp HashOutput)
+        let prf ← ($ᵗ HashOutput : ProbComp HashOutput)
+        let rest ← ($ᵗ KeyRest : ProbComp KeyRest)
+        let gs ← ($ᵗ STab : ProbComp STab)
+        let outs ← ($ᵗ SecretOutputs : ProbComp SecretOutputs)
+        swapBodySeed adversary gs m1 (swapIn seed (truncateHash m1) gs outs) prf rest seed)) (by
+    refine EvalDistEq.bind_right _ fun seed => ?_
+    refine (OracleComp.EvalDistEq.bind_bind_swap _ _ _).trans ?_
+    refine EvalDistEq.bind_right _ fun m1 => ?_
+    refine (OracleComp.EvalDistEq.bind_bind_swap _ _ _).trans ?_
+    refine EvalDistEq.bind_right _ fun prf => ?_
+    exact OracleComp.EvalDistEq.bind_bind_swap _ _ _) ?_
+  refine EvalDistEq.trans (my := (do
+        let seed ← sampleMasterSeed
+        let m1 ← ($ᵗ HashOutput : ProbComp HashOutput)
+        let prf ← ($ᵗ HashOutput : ProbComp HashOutput)
+        let rest ← ($ᵗ KeyRest : ProbComp KeyRest)
+        let gs ← ($ᵗ STab : ProbComp STab)
+        let outs ← ($ᵗ SecretOutputs : ProbComp SecretOutputs)
+        swapBodySeed adversary (swapOut seed (truncateHash m1) gs outs) m1 outs prf rest seed)) (by
+    refine EvalDistEq.bind_right _ fun seed => EvalDistEq.bind_right _ fun m1 =>
+      EvalDistEq.bind_right _ fun prf => EvalDistEq.bind_right _ fun rest => ?_
     exact evalDist_swap seed (truncateHash m1)
-      (fun gs outs => ($ᵗ HashOutput : ProbComp HashOutput) >>= fun prf =>
-        swapBodySeed adversary gs m1 outs prf seed)
-  refine EvalDistEq.trans (my := do
-      let gs ← ($ᵗ STab : ProbComp STab)
-      let m1 ← sampleKeyOutputs
-      let outs ← ($ᵗ SecretOutputs : ProbComp SecretOutputs)
-      let prf ← ($ᵗ HashOutput : ProbComp HashOutput)
-      let seed ← sampleMasterSeed
-      swapBodySeed adversary (swapOut seed (truncateHash m1) gs outs) m1 outs prf seed)
-    (evalDist_reorder _ _ _ _ _ _).symm ?_
+      (fun gs outs => swapBodySeed adversary gs m1 outs prf rest seed)) ?_
+  refine EvalDistEq.trans (my := (do
+        let seed ← sampleMasterSeed
+        let m1 ← ($ᵗ HashOutput : ProbComp HashOutput)
+        let prf ← ($ᵗ HashOutput : ProbComp HashOutput)
+        let gs ← ($ᵗ STab : ProbComp STab)
+        let rest ← ($ᵗ KeyRest : ProbComp KeyRest)
+        let outs ← ($ᵗ SecretOutputs : ProbComp SecretOutputs)
+        swapBodySeed adversary (swapOut seed (truncateHash m1) gs outs) m1 outs prf rest seed)) (EvalDistEq.bind_right _ fun seed => EvalDistEq.bind_right _ fun m1 =>
+    EvalDistEq.bind_right _ fun prf => OracleComp.EvalDistEq.bind_bind_swap _ _ _) ?_
+  refine EvalDistEq.trans (my := (do
+        let seed ← sampleMasterSeed
+        let m1 ← ($ᵗ HashOutput : ProbComp HashOutput)
+        let gs ← ($ᵗ STab : ProbComp STab)
+        let prf ← ($ᵗ HashOutput : ProbComp HashOutput)
+        let rest ← ($ᵗ KeyRest : ProbComp KeyRest)
+        let outs ← ($ᵗ SecretOutputs : ProbComp SecretOutputs)
+        swapBodySeed adversary (swapOut seed (truncateHash m1) gs outs) m1 outs prf rest seed)) (EvalDistEq.bind_right _ fun seed => EvalDistEq.bind_right _ fun m1 =>
+    OracleComp.EvalDistEq.bind_bind_swap _ _ _) ?_
+  refine EvalDistEq.trans (my := (do
+        let seed ← sampleMasterSeed
+        let gs ← ($ᵗ STab : ProbComp STab)
+        let m1 ← ($ᵗ HashOutput : ProbComp HashOutput)
+        let prf ← ($ᵗ HashOutput : ProbComp HashOutput)
+        let rest ← ($ᵗ KeyRest : ProbComp KeyRest)
+        let outs ← ($ᵗ SecretOutputs : ProbComp SecretOutputs)
+        swapBodySeed adversary (swapOut seed (truncateHash m1) gs outs) m1 outs prf rest seed)) (EvalDistEq.bind_right _ fun seed => OracleComp.EvalDistEq.bind_bind_swap _ _ _) ?_
+  refine EvalDistEq.trans (my := (do
+        let gs ← ($ᵗ STab : ProbComp STab)
+        let seed ← sampleMasterSeed
+        let m1 ← ($ᵗ HashOutput : ProbComp HashOutput)
+        let prf ← ($ᵗ HashOutput : ProbComp HashOutput)
+        let rest ← ($ᵗ KeyRest : ProbComp KeyRest)
+        let outs ← ($ᵗ SecretOutputs : ProbComp SecretOutputs)
+        swapBodySeed adversary (swapOut seed (truncateHash m1) gs outs) m1 outs prf rest seed)) (OracleComp.EvalDistEq.bind_bind_swap _ _ _) ?_
+  refine EvalDistEq.trans (my := (do
+        let gs ← ($ᵗ STab : ProbComp STab)
+        let m1 ← ($ᵗ HashOutput : ProbComp HashOutput)
+        let seed ← sampleMasterSeed
+        let prf ← ($ᵗ HashOutput : ProbComp HashOutput)
+        let rest ← ($ᵗ KeyRest : ProbComp KeyRest)
+        let outs ← ($ᵗ SecretOutputs : ProbComp SecretOutputs)
+        swapBodySeed adversary (swapOut seed (truncateHash m1) gs outs) m1 outs prf rest seed)) (EvalDistEq.bind_right _ fun gs => OracleComp.EvalDistEq.bind_bind_swap _ _ _) ?_
+  refine EvalDistEq.trans (my := (do
+        let gs ← ($ᵗ STab : ProbComp STab)
+        let m1 ← ($ᵗ HashOutput : ProbComp HashOutput)
+        let seed ← sampleMasterSeed
+        let prf ← ($ᵗ HashOutput : ProbComp HashOutput)
+        let outs ← ($ᵗ SecretOutputs : ProbComp SecretOutputs)
+        let rest ← ($ᵗ KeyRest : ProbComp KeyRest)
+        swapBodySeed adversary (swapOut seed (truncateHash m1) gs outs) m1 outs prf rest seed)) (EvalDistEq.bind_right _ fun gs => EvalDistEq.bind_right _ fun m1 =>
+    EvalDistEq.bind_right _ fun seed => EvalDistEq.bind_right _ fun prf =>
+      OracleComp.EvalDistEq.bind_bind_swap _ _ _) ?_
+  refine EvalDistEq.trans (my := (do
+        let gs ← ($ᵗ STab : ProbComp STab)
+        let m1 ← ($ᵗ HashOutput : ProbComp HashOutput)
+        let seed ← sampleMasterSeed
+        let outs ← ($ᵗ SecretOutputs : ProbComp SecretOutputs)
+        let prf ← ($ᵗ HashOutput : ProbComp HashOutput)
+        let rest ← ($ᵗ KeyRest : ProbComp KeyRest)
+        swapBodySeed adversary (swapOut seed (truncateHash m1) gs outs) m1 outs prf rest seed)) (EvalDistEq.bind_right _ fun gs => EvalDistEq.bind_right _ fun m1 =>
+    EvalDistEq.bind_right _ fun seed => OracleComp.EvalDistEq.bind_bind_swap _ _ _) ?_
+  refine EvalDistEq.trans (my := (do
+        let gs ← ($ᵗ STab : ProbComp STab)
+        let m1 ← ($ᵗ HashOutput : ProbComp HashOutput)
+        let outs ← ($ᵗ SecretOutputs : ProbComp SecretOutputs)
+        let seed ← sampleMasterSeed
+        let prf ← ($ᵗ HashOutput : ProbComp HashOutput)
+        let rest ← ($ᵗ KeyRest : ProbComp KeyRest)
+        swapBodySeed adversary (swapOut seed (truncateHash m1) gs outs) m1 outs prf rest seed)) (EvalDistEq.bind_right _ fun gs => EvalDistEq.bind_right _ fun m1 =>
+    OracleComp.EvalDistEq.bind_bind_swap _ _ _) ?_
   refine EvalDistEq.bind_right _ fun gs => ?_
-  simp only [sampleMaterial, bind_assoc, pure_bind, swapBodySeed, sampleTable, SeedModel.parameter,
-    EvalDistEq.refl]
+  simp only [sampleMaterial, sampleKeyOutputs, sampleKeys, bind_assoc, pure_bind, swapBodySeed,
+    sampleTable, SeedModel.parameter, EvalDistEq.refl]
 
 /-- **Seed elimination for the seed game.** The advantage is at most the seed-free capped win plus
 `2 q / 2^256` for a query on the hidden seed or on `SK.prf`. -/
@@ -301,31 +408,32 @@ theorem seedAdvantage_le_seedFree (adversary : Adversary) (q : Nat)
           let gs ← ($ᵗ STab : ProbComp STab)
           let material ← sampleMaterial
           let keys ← sampleKeys
+          let rest ← ($ᵗ KeyRest : ProbComp KeyRest)
           let answers ← $ᵗ CanonicalGraphLabels
           let table ← $ᵗ Eager.Table
-          sampleSeedGame adversary (sampleTable gs material keys.1) material keys.1 keys.2 answers
-            table)}[result.1 = true ∧ result.2 ≤ q] := by
-      refine EvalDistEq.prEvent_eq ((evalDist_experiment_swapSeed adversary).trans ?_) _
-      refine EvalDistEq.bind_right _ fun gs => EvalDistEq.bind_right _ fun material => ?_
-      refine (OracleComp.EvalDistEq.bind_bind_swap _ _ _).trans ?_
-      simp only [sampleKeys, bind_assoc, pure_bind, EvalDistEq.refl]
+          sampleSeedGame adversary (sampleTable gs material keys.1 keys.2 rest) material keys.1 answers
+            table)}[result.1 = true ∧ result.2 ≤ q] :=
+      EvalDistEq.prEvent_eq (evalDist_experiment_swapSeed adversary) _
     _ = Pr{let result ← (do
           let gs ← ($ᵗ STab : ProbComp STab)
           let material ← sampleMaterial
           let keys ← sampleKeys
+          let rest ← ($ᵗ KeyRest : ProbComp KeyRest)
           let answers ← $ᵗ CanonicalGraphLabels
           let table ← $ᵗ Eager.Table
           let rnd ← $ᵗ RTable
-          sampleSeedGame adversary (sampleTable gs material keys.1) material keys.1 keys.2 answers
+          sampleSeedGame adversary (sampleTable gs material keys.1 keys.2 rest) material keys.1 answers
             (plant keys.2 (SeedModel.parameter material) table rnd))}[result.1 = true ∧ result.2 ≤ q] := by
       refine EvalDistEq.prEvent_eq ?_ _
       refine EvalDistEq.bind_right _ fun gs => EvalDistEq.bind_right _ fun material =>
-        EvalDistEq.bind_right _ fun keys => EvalDistEq.bind_right _ fun answers => ?_
+        EvalDistEq.bind_right _ fun keys => EvalDistEq.bind_right _ fun rest =>
+          EvalDistEq.bind_right _ fun answers => ?_
       exact evalDist_table_split keys.2 (SeedModel.parameter material) _
     _ ≤ Pr{let x ← (do
           let gs ← ($ᵗ STab : ProbComp STab)
           let material ← sampleMaterial
           let _keys ← sampleKeys
+          let _rest ← ($ᵗ KeyRest : ProbComp KeyRest)
           let answers ← $ᵗ CanonicalGraphLabels
           let table ← $ᵗ Eager.Table
           let rnd ← $ᵗ RTable
@@ -334,6 +442,7 @@ theorem seedAdvantage_le_seedFree (adversary : Adversary) (q : Nat)
           let gs ← ($ᵗ STab : ProbComp STab)
           let material ← sampleMaterial
           let keys ← sampleKeys
+          let _rest ← ($ᵗ KeyRest : ProbComp KeyRest)
           let answers ← $ᵗ CanonicalGraphLabels
           let table ← $ᵗ Eager.Table
           let rnd ← $ᵗ RTable
@@ -343,21 +452,25 @@ theorem seedAdvantage_le_seedFree (adversary : Adversary) (q : Nat)
       refine probEvent_bind_le_add _ _ _ _ _ _ _ fun gs => ?_
       refine probEvent_bind_le_add _ _ _ _ _ _ _ fun material => ?_
       refine probEvent_bind_le_add _ _ _ _ _ _ _ fun keys => ?_
+      refine probEvent_bind_le_add _ _ _ _ _ _ _ fun rest => ?_
       refine probEvent_bind_le_add _ _ _ _ _ _ _ fun answers => ?_
       refine probEvent_bind_le_add _ _ _ _ _ _ _ fun table => ?_
       refine probEvent_bind_le_add _ _ _ _ _ _ _ fun rnd => ?_
       rw [prEvent_map]
-      exact per_sample adversary gs q material keys answers table rnd
+      exact per_sample adversary gs q material keys rest answers table rnd
     _ ≤ Pr{let x ← seedFreeExperiment adversary q}[Win x] + 2 * (q / (2 : ℝ≥0∞) ^ 256) := by
       refine add_le_add (le_of_eq ?_) ?_
       · refine EvalDistEq.prEvent_eq ?_ _
         unfold seedFreeExperiment
         refine EvalDistEq.bind_right _ fun gs => EvalDistEq.bind_right _ fun material => ?_
         refine (OracleComp.EvalDistEq.bind_const _ _).trans ?_
+        refine (OracleComp.EvalDistEq.bind_const _ _).trans ?_
         refine EvalDistEq.bind_right _ fun answers => ?_
         exact OracleComp.EvalDistEq.bind_bind_swap _ _ _
       · refine probEvent_bind_le_of _ _ _ _ fun gs => ?_
         refine probEvent_bind_le_of _ _ _ _ fun material => ?_
+        rw [(EvalDistEq.bind_right sampleKeys fun _ =>
+          OracleComp.EvalDistEq.bind_const ($ᵗ KeyRest : ProbComp KeyRest) _).prEvent_eq]
         rw [(OracleComp.EvalDistEq.bind_bind_swap sampleKeys
           ($ᵗ CanonicalGraphLabels) _).prEvent_eq]
         refine probEvent_bind_le_of _ _ _ _ fun answers => ?_

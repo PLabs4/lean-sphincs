@@ -408,61 +408,41 @@ open SeedModel Graph Assembly Eager in
 noncomputable local instance detLabelsSampleable : SampleableType CanonicalGraphLabels :=
   graphLabelsSampleable
 
-open SeedModel Graph Assembly Eager in
-/-- The internalized deterministic experiment as an average of fixed-function counted games. -/
-theorem evalDist_experiment_fixed (adversary : Adversary) :
-    (experiment (internalize adversary)) =ᵈ (do
-      let material ← sampleMaterial
-      let prf ← ($ᵗ HashOutput : ProbComp HashOutput)
-      let seed ← sampleMasterSeed
-      let answers ← $ᵗ CanonicalGraphLabels
-      let table ← $ᵗ Eager.Table
-      simulateQ (fixedRom (extend (preparedCache material seed prf answers) table))
-        (countHashQueries (gameAfterSeedDet (internalize adversary) seed))) := by
+/-- The internalized deterministic experiment as an average over the seed. -/
+theorem evalDist_experiment_seeds (adversary : Adversary) :
+    experiment (internalize adversary) =ᵈ (sampleMasterSeed >>= fun seed =>
+      (simulateQ countedOracle (gameAfterSeedDet (internalize adversary) seed)).run.run' ∅) := by
   rw [experiment, gameCore_eq_sampling]
-  refine (evalDist_seeded_prepared_counted _).trans ?_
-  refine EvalDistEq.bind_right _ (fun material => EvalDistEq.bind_right _ (fun prf =>
-    EvalDistEq.bind_right _ (fun seed => ?_)))
-  rw [← simulateQ_countHashQueries]
-  change ((simulateQ romImpl (countHashQueries (gameAfterSeedDet (internalize adversary) seed))).run'
-    (programCache ∅ seed material prf)) =ᵈ _
-  refine (evalDist_graph_continuation (parameter material) (GraphCorrectness.materialOts material)
-    (GraphCorrectness.materialFts material) _ (PrunedGraph.active)
-    (PrunedGraph.initialLabels (GraphCorrectness.materialSurrogates material))
-    _ (material_freshStructural (parameter material) seed material prf)).trans ?_
-  refine EvalDistEq.bind_right _ (fun answers => ?_)
-  exact evalDist_romImpl_eq_table _
-    (OnlyW.counted _ _ (OnlyW.gameAfterSeedDet_internalize adversary seed)) _
+  exact evalDist_seeded_counted _
+
+noncomputable local instance secretOutputsSampleable : SampleableType SeedModel.SecretOutputs :=
+  SeedModel.secretOutputsSampleableType
 
 open SeedModel Graph Assembly Eager in
-/-- The internalized deterministic experiment as an average of fixed-function counted games, the
-graph being that of another material with the same programmed entries: the material whose chain
-starts and FORS secrets are those of the table of SHAKE256 answers (`Absorb.swapIn`). -/
-theorem evalDist_experiment_fixedW (adversary : Adversary) (W : MasterSeed → Material → Material)
-    (hW : ∀ seed material prf,
-      programCache ∅ seed (W seed material) prf = programCache ∅ seed material prf) :
-    (experiment (internalize adversary)) =ᵈ (do
-      let material ← sampleMaterial
-      let prf ← ($ᵗ HashOutput : ProbComp HashOutput)
-      let seed ← sampleMasterSeed
+/-- The counted game after a seed as an average of fixed-function counted games, at any value of
+the public parameter, the graph being that of another material with the same programmed entries:
+the material whose chain starts and FORS secrets are those of the table of SHAKE256 answers
+(`Absorb.swapIn`). -/
+theorem evalDist_gameAfterSeed_fixedW (adversary : Adversary) (seed : MasterSeed)
+    (parameterOutput : HashOutput) (W : SecretOutputs → SecretOutputs)
+    (hW : ∀ outs, programCache ∅ seed (parameterOutput, W outs) =
+      programCache ∅ seed (parameterOutput, outs)) :
+    ((simulateQ countedOracle (gameAfterSeedDet (internalize adversary) seed)).run.run' ∅) =ᵈ (do
+      let outs ← ($ᵗ SecretOutputs : ProbComp SecretOutputs)
       let answers ← $ᵗ CanonicalGraphLabels
       let table ← $ᵗ Eager.Table
-      simulateQ (fixedRom (extend (preparedCache (W seed material) seed prf answers) table))
+      simulateQ (fixedRom (extend (preparedCache (parameterOutput, W outs) seed answers) table))
         (countHashQueries (gameAfterSeedDet (internalize adversary) seed))) := by
-  rw [experiment, gameCore_eq_sampling]
-  refine (evalDist_seeded_prepared_counted _).trans ?_
-  refine EvalDistEq.bind_right _ (fun material => EvalDistEq.bind_right _ (fun prf =>
-    EvalDistEq.bind_right _ (fun seed => ?_)))
-  rw [← simulateQ_countHashQueries, ← hW seed material prf]
-  change ((simulateQ romImpl (countHashQueries (gameAfterSeedDet (internalize adversary) seed))).run'
-    (programCache ∅ seed (W seed material) prf)) =ᵈ _
-  refine (evalDist_graph_continuation (parameter (W seed material))
-    (GraphCorrectness.materialOts (W seed material))
-    (GraphCorrectness.materialFts (W seed material)) _
+  refine (evalDist_prepared_counted _ seed parameterOutput).trans ?_
+  refine EvalDistEq.bind_right _ (fun outs => ?_)
+  rw [← simulateQ_countHashQueries, ← hW outs]
+  refine (evalDist_graph_continuation (parameter (parameterOutput, W outs))
+    (GraphCorrectness.materialOts (parameterOutput, W outs))
+    (GraphCorrectness.materialFts (parameterOutput, W outs)) _
     (PrunedGraph.active)
-    (PrunedGraph.initialLabels
-      (GraphCorrectness.materialSurrogates (W seed material)))
-    _ (material_freshStructural (parameter (W seed material)) seed (W seed material) prf)).trans ?_
+    (PrunedGraph.initialLabels (GraphCorrectness.materialSurrogates (parameterOutput, W outs)))
+    _ (material_freshStructural (parameter (parameterOutput, W outs)) seed
+      (parameterOutput, W outs))).trans ?_
   refine EvalDistEq.bind_right _ (fun answers => ?_)
   exact evalDist_romImpl_eq_table _
     (OnlyW.counted _ _ (OnlyW.gameAfterSeedDet_internalize adversary seed)) _

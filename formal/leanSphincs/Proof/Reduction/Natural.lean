@@ -99,12 +99,8 @@ theorem map_deriveSecrets (parameter : PublicParameter) (domain : KeygenDomain) 
     φ.map (deriveSecrets parameter domain seed) = deriveSecrets parameter domain seed :=
   φ.map_shake _
 
-theorem map_deriveParameter (seed : MasterSeed) :
-    φ.map (deriveParameter seed) = deriveParameter seed :=
-  (φ.map_bind (β := Digest) _ _).trans (by simp only [φ.map_pure, map_oracleHash]; rfl)
-
-theorem map_derivePrf (seed : MasterSeed) : φ.map (derivePrf seed) = derivePrf seed :=
-  φ.map_oracleHash _
+theorem map_deriveKeys (seed : MasterSeed) : φ.map (deriveKeys seed) = deriveKeys seed := by
+  simp only [deriveKeys, map_deriveSecrets]
 
 theorem map_deriveRandomizer (prf : HashOutput) (parameter : PublicParameter) (message : Message) :
     φ.map (deriveRandomizer prf parameter message) = deriveRandomizer prf parameter message := by
@@ -254,8 +250,7 @@ theorem map_forsOpen (parameter : PublicParameter) (index : Index) (leaves : FTr
 /-- **Key generation is natural.** -/
 theorem map_keygenFromSeed (seed : MasterSeed) :
     φ.map (keygenFromSeed seed) = keygenFromSeed seed := by
-  simp only [keygenFromSeed, φ.map_bind, φ.map_pure, map_deriveParameter, map_derivePrf,
-    map_treeRoot]
+  simp only [keygenFromSeed, φ.map_bind, φ.map_pure, map_deriveKeys, map_treeRoot]
 
 theorem map_signAttempt (secretKey : SecretKey) (message : Message) (randomness : Randomness) :
     φ.map (signAttempt secretKey message randomness) = signAttempt secretKey message randomness := by

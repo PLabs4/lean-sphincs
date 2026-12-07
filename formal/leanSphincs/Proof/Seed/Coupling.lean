@@ -310,97 +310,42 @@ theorem derivationInputs_injective (seed : MasterSeed) (parameterOutput : HashOu
   intro left right h
   exact derivationDomain_injective (keygenInput_injective h).2.1
 
-theorem derivationInputs_ne_seed (seed : MasterSeed) (parameterOutput : HashOutput)
-    (derivation : Derivation) (domain : UInt8) :
-    derivationInputs seed parameterOutput derivation ≠ seedHashInput seed domain :=
-  derivationInput_ne_seedHashInput seed seed (parameterOutput, fun _ => 0) derivation domain
-
-/-- The cache of the first query: the parameter. -/
-noncomputable def keyCache (base : QueryCache HashSpec) (seed : MasterSeed)
-    (parameterOutput : HashOutput) : QueryCache HashSpec :=
-  base.cacheQuery (parameterInput seed) parameterOutput
-
 /-- The sequential finite-cache construction implements exactly the candidate programming map. -/
 theorem cacheTable_eq_programCache (base : QueryCache HashSpec) (seed : MasterSeed)
-    (material : Material) (prf : HashOutput) :
-    (cacheTable (keyCache base seed material.1)
-      (derivationInputs seed material.1) (derivedOutput material.2)).cacheQuery (prfInput seed) prf =
-      programCache base seed material prf := by
+    (parameterOutput : HashOutput) (outputs : SecretOutputs) :
+    cacheTable base (derivationInputs seed parameterOutput) (derivedOutput outputs) =
+      programCache base seed (parameterOutput, outputs) := by
   classical
   refine QueryCache.ext fun input => ?_
-  by_cases hk : input = prfInput seed
-  · subst input
-    rw [QueryCache.cacheQuery_self, programCache_prf]
-  rw [QueryCache.cacheQuery_of_ne _ _ hk]
-  by_cases hp : input = parameterInput seed
-  · subst input
-    rw [cacheTable_apply_of_not_mem _ _ _ _
-      (fun derivation => (show derivationInputs seed material.1 derivation ≠ parameterInput seed from
-        derivationInputs_ne_seed seed material.1 derivation 0).symm)]
-    rw [keyCache, QueryCache.cacheQuery_self, programCache_parameter]
-  · by_cases hs : ∃ derivation, input = derivationInputs seed material.1 derivation
-    · obtain ⟨derivation, rfl⟩ := hs
-      rw [cacheTable_apply _ _ (derivationInputs_injective seed material.1)]
-      exact (programCache_derivation base seed material prf derivation).symm
-    · rw [cacheTable_apply_of_not_mem _ _ _ _ (by simpa only [not_exists] using hs), keyCache,
-        QueryCache.cacheQuery_of_ne _ _ hp, programCache_miss _ _ _ _ _ hp hk]
-      intro derivation heq
-      exact hs ⟨derivation, heq⟩
+  by_cases hs : ∃ derivation, input = derivationInputs seed parameterOutput derivation
+  · obtain ⟨derivation, rfl⟩ := hs
+    rw [cacheTable_apply _ _ (derivationInputs_injective seed parameterOutput)]
+    exact (programCache_derivation base seed (parameterOutput, outputs) derivation).symm
+  · rw [cacheTable_apply_of_not_mem _ _ _ _ (by simpa only [not_exists] using hs),
+      programCache_miss base seed (parameterOutput, outputs) input
+        (fun derivation heq => hs ⟨derivation, heq⟩)]
 
-/-- Explicitly query the parameter, then every derivation at that parameter, then `SK.prf`. -/
-noncomputable def prepareTable (seed : MasterSeed) :
-    OracleComp HashSpec ((HashOutput × DerivedOutputs) × HashOutput) := do
-  let parameterOutput ← liftM (HashSpec.query (parameterInput seed))
-  let outputs ← queryTable (derivationInputs seed parameterOutput)
-  let prf ← liftM (HashSpec.query (prfInput seed))
-  return ((parameterOutput, outputs), prf)
+/-- Explicitly query every derivation at the public parameter of `parameterOutput`. -/
+noncomputable def prepareTable (seed : MasterSeed) (parameterOutput : HashOutput) :
+    OracleComp HashSpec DerivedOutputs :=
+  queryTable (derivationInputs seed parameterOutput)
 
 attribute [local irreducible] cacheTable cacheFin programCache
 
-/-- Material and an independent uniform `SK.prf`. -/
-noncomputable def sampleMaterialPrf : ProbComp (Material × HashOutput) := do
-  let material ← sampleMaterial
-  let prf ← $ᵗ HashOutput
-  return (material, prf)
-
 /-- Exact joint distribution of the queried table and the cache: the answers of the derivations of
-independently sampled material, an independent `SK.prf`, and their full programmed cache.
-No assertion about an arbitrary preexisting honest cache is needed: preparation starts empty. -/
-theorem evalDist_prepareTable (seed : MasterSeed) :
-    ((simulateQ randomOracle (prepareTable seed)).run ∅) =ᵈ
-      ((fun pair : Material × HashOutput =>
-          (((pair.1.1, derivedOutput pair.1.2), pair.2), programCache ∅ seed pair.1 pair.2)) <$>
-        sampleMaterialPrf) := by
-  unfold prepareTable
-  simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind]
-  rw [QueryImpl.withCaching_run_none _ (by rfl)]
-  simp only [bind_map_left, simulateQ_pure, StateT.run_pure, bind_pure_comp,
-    sampleMaterialPrf, sampleMaterial, sampleKeyOutputs, map_bind, bind_assoc]
-  refine EvalDistEq.bind_right _ fun parameterOutput => ?_
-  have hfresh : ∀ derivation, (keyCache ∅ seed parameterOutput)
-      (derivationInputs seed parameterOutput derivation) = none := by
-    intro derivation
-    rw [keyCache, QueryCache.cacheQuery_of_ne _ _ (show derivationInputs seed parameterOutput derivation ≠
-      parameterInput seed from derivationInputs_ne_seed seed parameterOutput derivation 0)]
-    rfl
+independently sampled secrets, and their programmed cache. No assertion about an arbitrary
+preexisting honest cache is needed: preparation starts empty. -/
+theorem evalDist_prepareTable (seed : MasterSeed) (parameterOutput : HashOutput) :
+    ((simulateQ randomOracle (prepareTable seed parameterOutput)).run ∅) =ᵈ
+      ((fun outputs : SecretOutputs =>
+          (derivedOutput outputs, programCache ∅ seed (parameterOutput, outputs))) <$>
+        ($ᵗ SecretOutputs : ProbComp SecretOutputs)) := by
   have htable := evalDist_queryTable_fresh (R := HashOutput)
-    (derivationInputs seed parameterOutput) (derivationInputs_injective seed parameterOutput)
-    (keyCache ∅ seed parameterOutput) hfresh
-  refine (htable.bind_left _).trans ?_
-  rw [bind_map_left]
-  refine (evalDist_derivedOutput_uniform.symm.bind_left _).trans ?_
-  rw [bind_map_left]
-  refine EvalDistEq.bind_right _ fun outputs => ?_
-  have hprf : (cacheTable (keyCache ∅ seed parameterOutput)
-      (derivationInputs seed parameterOutput) (derivedOutput outputs)) (prfInput seed) = none := by
-    rw [cacheTable_apply_of_not_mem _ _ _ _
-      (fun derivation => (show derivationInputs seed parameterOutput derivation ≠ prfInput seed from
-        derivationInputs_ne_seed seed parameterOutput derivation 1).symm), keyCache,
-      QueryCache.cacheQuery_of_ne _ _ (parameterInput_ne_prfInput seed).symm]
-    rfl
-  rw [QueryImpl.withCaching_run_none _ hprf]
-  simp only [Functor.map_map,
-    cacheTable_eq_programCache ∅ seed (parameterOutput, outputs)]
+    (derivationInputs seed parameterOutput) (derivationInputs_injective seed parameterOutput) ∅
+    (fun _ => rfl)
+  refine (htable.trans (evalDist_derivedOutput_uniform.symm.map _)).trans ?_
+  rw [Functor.map_map]
+  simp only [cacheTable_eq_programCache]
   rfl
 
 theorem run'_query_bind {α : Type} (input : OracleWorld.Domain)
@@ -519,23 +464,19 @@ theorem evalDist_presample_computation {α β : Type} (computation : OracleComp 
         | inr input => exact evalDist_presample_query computation cache input
       · exact EvalDistEq.bind_right _ (fun result => ih result.1 result.2)
 
-/-- Every complete continuation has the same output distribution after table preparation.
-The seed is fixed in this statement, so the continuation may perform actual seeded keygen,
-signing, and verification. Its oracle state still contains the seed-addressed entries. -/
+/-- Every complete continuation has the same output distribution after table preparation, at any
+value of the public parameter. The seed is fixed in this statement, so the continuation may perform
+actual seeded keygen, signing, and verification. Its oracle state still contains the seed-addressed
+entries. -/
 theorem evalDist_prepared_continuation {α : Type} (computation : OracleComp OracleWorld α)
-    (seed : MasterSeed) :
-    ((simulateQ romImpl computation).run' ∅) =ᵈ (sampleMaterial >>= fun material => ($ᵗ HashOutput : ProbComp HashOutput) >>= fun prf =>
-        (simulateQ romImpl computation).run' (programCache ∅ seed material prf)) := by
+    (seed : MasterSeed) (parameterOutput : HashOutput) :
+    ((simulateQ romImpl computation).run' ∅) =ᵈ (($ᵗ SecretOutputs : ProbComp SecretOutputs) >>=
+      fun outputs => (simulateQ romImpl computation).run' (programCache ∅ seed (parameterOutput, outputs))) := by
   refine (evalDist_presample_computation computation
-    (liftM (prepareTable seed) :
-      OracleComp OracleWorld ((HashOutput × DerivedOutputs) × HashOutput)) ∅).trans ?_
+    (liftM (prepareTable seed parameterOutput) : OracleComp OracleWorld DerivedOutputs) ∅).trans ?_
   rw [simulate_lift_hash]
-  refine EvalDistEq.trans (my := ((fun pair : Material × HashOutput =>
-      (((pair.1.1, derivedOutput pair.1.2), pair.2), programCache ∅ seed pair.1 pair.2)) <$>
-      sampleMaterialPrf) >>= fun result => (simulateQ romImpl computation).run' result.2) ?_ ?_
-  · exact (evalDist_prepareTable seed).bind_left _
-  · rw [bind_map_left]
-    simp only [sampleMaterialPrf, bind_assoc, pure_bind, EvalDistEq.refl]
+  refine ((evalDist_prepareTable seed parameterOutput).bind_left _).trans ?_
+  rw [bind_map_left]
 
 /-- Pure instrumentation counts all hash calls, including cached calls, and no private draws. -/
 noncomputable def countHashQueries {α : Type} (computation : OracleComp OracleWorld α) :
@@ -548,22 +489,6 @@ theorem simulateQ_countHashQueries {α : Type} (computation : OracleComp OracleW
   congr 2
   funext input
   cases input <;> simp only [countedOracle, QueryImpl.withAddCost_apply] <;> rfl
-
-/-- Uniform hidden seed sampling can be moved after seed-independent material and `SK.prf` sampling.
-The oracle cache in the continuation remains programmed at the sampled seed's addresses. -/
-theorem evalDist_seeded_prepared {α : Type} (next : MasterSeed → OracleComp OracleWorld α) :
-    ((simulateQ romImpl ((liftM sampleMasterSeed : OracleComp OracleWorld MasterSeed) >>= next)).run' ∅) =ᵈ (sampleMaterial >>= fun material => ($ᵗ HashOutput : ProbComp HashOutput) >>= fun prf =>
-        sampleMasterSeed >>= fun seed =>
-          (simulateQ romImpl (next seed)).run' (programCache ∅ seed material prf)) := by
-  simp only [simulateQ_bind, StateT.run'_eq, StateT.run_bind, run_lift_prob,
-    bind_map_left, map_bind]
-  refine EvalDistEq.trans (my := sampleMasterSeed >>= fun seed => sampleMaterial >>= fun material =>
-    ($ᵗ HashOutput : ProbComp HashOutput) >>= fun prf =>
-      (simulateQ romImpl (next seed)).run' (programCache ∅ seed material prf)) ?_ ?_
-  · exact EvalDistEq.bind_right _ fun seed => evalDist_prepared_continuation (next seed) seed
-  · refine (OracleComp.EvalDistEq.bind_bind_swap _ _ _).trans ?_
-    refine EvalDistEq.bind_right _ fun material => ?_
-    exact OracleComp.EvalDistEq.bind_bind_swap _ _ _
 
 theorem countHashQueries_query_bind {α : Type} (input : OracleWorld.Domain)
     (next : OracleWorld.Range input → OracleComp OracleWorld α) :
@@ -593,16 +518,29 @@ theorem countHashQueries_sampling_bind {α β : Type} (sampling : ProbComp α)
   simp only [Nat.zero_add, Prod.mk.eta, bind_pure]
   rfl
 
-/-- The seed can be sampled after the material while preserving the counted continuation. -/
-theorem evalDist_seeded_prepared_counted {α : Type}
-    (next : MasterSeed → OracleComp OracleWorld α) :
+/-- The run of a continuation after a uniform seed is the average over the seed. -/
+theorem evalDist_seeded {α : Type} (next : MasterSeed → OracleComp OracleWorld α) :
+    ((simulateQ romImpl ((liftM sampleMasterSeed : OracleComp OracleWorld MasterSeed) >>= next)).run' ∅) =ᵈ
+      (sampleMasterSeed >>= fun seed => (simulateQ romImpl (next seed)).run' ∅) := by
+  simp only [simulateQ_bind, StateT.run'_eq, StateT.run_bind, run_lift_prob, bind_map_left, map_bind,
+    EvalDistEq.refl]
+
+/-- The counted run of a continuation after a uniform seed is the average over the seed. -/
+theorem evalDist_seeded_counted {α : Type} (next : MasterSeed → OracleComp OracleWorld α) :
     ((simulateQ countedOracle
       ((liftM sampleMasterSeed : OracleComp OracleWorld MasterSeed) >>= next)).run.run' ∅) =ᵈ
-      (sampleMaterial >>= fun material => ($ᵗ HashOutput : ProbComp HashOutput) >>= fun prf =>
-        sampleMasterSeed >>= fun seed =>
-          (simulateQ countedOracle (next seed)).run.run' (programCache ∅ seed material prf)) := by
+      (sampleMasterSeed >>= fun seed => (simulateQ countedOracle (next seed)).run.run' ∅) := by
   rw [← simulateQ_countHashQueries, countHashQueries_sampling_bind]
   simpa only [simulateQ_countHashQueries] using
-    evalDist_seeded_prepared (fun seed => countHashQueries (next seed))
+    evalDist_seeded (fun seed => countHashQueries (next seed))
+
+/-- The counted run after table preparation, at any value of the public parameter. -/
+theorem evalDist_prepared_counted {α : Type} (computation : OracleComp OracleWorld α)
+    (seed : MasterSeed) (parameterOutput : HashOutput) :
+    ((simulateQ countedOracle computation).run.run' ∅) =ᵈ
+      (($ᵗ SecretOutputs : ProbComp SecretOutputs) >>= fun outputs =>
+        (simulateQ countedOracle computation).run.run' (programCache ∅ seed (parameterOutput, outputs))) := by
+  simpa only [simulateQ_countHashQueries] using
+    evalDist_prepared_continuation (countHashQueries computation) seed parameterOutput
 
 end leanSphincs.Security.SeedCoupling

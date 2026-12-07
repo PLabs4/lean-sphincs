@@ -376,15 +376,15 @@ noncomputable def costGame (parameter : PublicParameter) (data : PublicData) (ad
 
 theorem fixedWorldCost_keygen_graph (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
     (seed : MasterSeed) (data : PublicData) (hdata : DataCorrect f parameter seed data)
-    (hparameter : evalWithAnswerFn f (deriveParameter seed : OracleComp HashSpec PublicParameter) = parameter)
-    (prf : HashOutput) (hprf : evalWithAnswerFn f (derivePrf seed : OracleComp HashSpec HashOutput) = prf) :
+    (hparameter : keyParameter (ShakeTable.fn (keygenHashInput keyTag .keys seed)) = parameter)
+    (prf : HashOutput) (hprf : keyPrf (ShakeTable.fn (keygenHashInput keyTag .keys seed)) = prf) :
     simulateQ (fixedWorldCost f) (liftM (Seeded.keygenFromSeed seed :
       OracleComp HashSpec (PublicKey × Seeded.SecretKey)) : OracleComp OracleWorld (PublicKey × Seeded.SecretKey)) =
       WriterT.mk (PMF.pure ((⟨data.root, parameter⟩, ⟨seed, parameter, data.root, prf⟩),
         Multiplicative.ofAdd keygenHashCost)) := by
   rw [fixedWorldCost_lift_hash, hashCalls_keygenFromSeed]
   simp only [Seeded.keygenFromSeed, evalWithAnswerFn_bind, evalWithAnswerFn_pure,
-    hparameter, hprf, ← hdata.root]
+    Completeness.eval_deriveKeys, hparameter, hprf, ← hdata.root]
 
 end leanSphincs.Security.GraphView
 

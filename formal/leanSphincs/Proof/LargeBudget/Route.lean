@@ -372,7 +372,8 @@ theorem large_slack_le (q' q G : ℕ) (hG : G ≤ 254) (hq : q' + 1 ≤ q) (L : 
 
 /-- A key generation costs at least one hash call. -/
 theorem one_le_keygenCost : 1 ≤ keygenCost := by
-  have := Nat.two_pow_pos (keptHeight topLayer)
+  have : 0 < Prefix.leafCost * 2 ^ keptHeight topLayer :=
+    Nat.mul_pos (Nat.lt_of_lt_of_le (by decide) Prefix.leafCost_ge) (Nat.two_pow_pos _)
   unfold keygenCost Prefix.keygenHashCost
   omega
 

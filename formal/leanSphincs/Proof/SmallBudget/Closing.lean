@@ -149,8 +149,9 @@ theorem nearCapD_nonneg {qh J : ℕ} {c : ℚ} (hc : 0 ≤ c) (hJ : J ≤ qh) : 
   linarith
 
 theorem one_le_keygenCostF : 1 ≤ keygenCost := by
+  have : 0 < Prefix.leafCost * 2 ^ keptHeight topLayer :=
+    Nat.mul_pos (Nat.lt_of_lt_of_le (by decide) Prefix.leafCost_ge) (Nat.two_pow_pos _)
   unfold keygenCost Prefix.keygenHashCost
-  have : 1 ≤ 2 ^ keptHeight topLayer := Nat.one_le_two_pow
   omega
 
 /-- The cap term at the start is below `2^-201`. -/

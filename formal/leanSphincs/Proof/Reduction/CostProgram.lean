@@ -328,8 +328,8 @@ theorem fixedCostSource_restDet (f : QueryImpl HashSpec Id) (parameter : PublicP
 theorem costGameDet_correct (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
     (seed : MasterSeed) (data : PublicData) (table : HiddenGraph.Table)
     (hdata : DataCorrect f parameter seed data) (htable : CoordinatesCorrect f parameter seed table)
-    (hparameter : evalWithAnswerFn f (deriveParameter seed : OracleComp HashSpec PublicParameter) = parameter)
-    (prf : HashOutput) (hprf : evalWithAnswerFn f (derivePrf seed : OracleComp HashSpec HashOutput) = prf)
+    (hparameter : keyParameter (ShakeTable.fn (keygenHashInput keyTag .keys seed)) = parameter)
+    (prf : HashOutput) (hprf : keyPrf (ShakeTable.fn (keygenHashInput keyTag .keys seed)) = prf)
     (rnd : RTable)
     (hrnd : ∀ message, f (randomizerHashInput prf parameter message) = rnd message)
     (adversary : Adversary) :

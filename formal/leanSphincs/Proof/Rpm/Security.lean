@@ -60,7 +60,7 @@ theorem stronglyUnforgeable_of_bits (hshake : shakeOutputBits = 8 * 126) {bits k
       (keygenCost + signatureLimit * signCost + verifierCost + 1) bits := by
   intro q main hq hn
   have hK1 : 1 ≤ keygenCost := by
-    simp only [keygenCost, seedCost, leanSphincs.Cost.callCost]
+    simp only [keygenCost, deriveCost, leanSphincs.Cost.callCost]
     omega
   rcases le_or_gt q (2 ^ k) with hcap | hcap
   · have hQ : QueryCostAtMost (forgeryGame (rpmScheme hshake) main) permutationCallCost

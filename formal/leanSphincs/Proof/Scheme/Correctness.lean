@@ -347,15 +347,13 @@ theorem correct (seed : MasterSeed) (publicKey : PublicKey) (secretKey : Seeded.
       : OracleComp HashSpec Bool) = true := by
   simp only [Seeded.keygenFromSeed, evalWithAnswerFn_bind, evalWithAnswerFn_pure,
     Prod.mk.injEq] at hkey
-  generalize hparameter : evalWithAnswerFn f
-    (deriveParameter seed : OracleComp HashSpec PublicParameter) = parameter at hkey
-  generalize hprf : evalWithAnswerFn f (derivePrf seed : OracleComp HashSpec HashOutput) = prf at hkey
+  generalize hkeys : evalWithAnswerFn f (deriveKeys seed : OracleComp HashSpec ShakeOutput) = keys at hkey
   generalize hrootval : evalWithAnswerFn f
-    (treeRoot parameter topLayer rootTree seed : OracleComp HashSpec Digest) = root at hkey
+    (treeRoot (keyParameter keys) topLayer rootTree seed : OracleComp HashSpec Digest) = root at hkey
   obtain ⟨hpk, hsk⟩ := hkey
   subst publicKey
   subst secretKey
-  exact verify_of_sign f ⟨seed, parameter, root, prf⟩ message hrootval.symm hsign
+  exact verify_of_sign f ⟨seed, keyParameter keys, root, keyPrf keys⟩ message hrootval.symm hsign
 
 /-- Successful assembly has the same WOTS, FORS and path invariants as seeded signing. -/
 theorem finishSign_spec (secretKey : Seeded.SecretKey) (message : Message)

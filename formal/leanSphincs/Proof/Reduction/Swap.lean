@@ -250,14 +250,14 @@ theorem swapOut_other (gs : STab) (outs : SecretOutputs) (input : TwoOracles.Sho
   apply hinput
   rcases p with ⟨lay, tree, leaf, chain⟩ | ⟨index, κ, leaf⟩ | level <;>
     simp only [slotOf, reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at hp
-  · exact Or.inl ⟨parameter, _, congrArg Subtype.val hp.1⟩
-  · exact Or.inl ⟨parameter, _, congrArg Subtype.val hp.1⟩
+  · exact ⟨parameter, _, congrArg Subtype.val hp.1⟩
+  · exact ⟨parameter, _, congrArg Subtype.val hp.1⟩
 
 /-- The material with the table's parts: the parameter and the surrogates are kept. -/
-theorem programCache_swapIn (gs : STab) (material : Material) (prf : HashOutput) :
-    programCache ∅ seed (material.1, swapIn seed parameter gs material.2) prf =
-      programCache ∅ seed material prf :=
-  programCache_congr ∅ seed _ material prf rfl fun level => by simp only [swapIn, slotOf]
+theorem programCache_swapIn (gs : STab) (material : Material) :
+    programCache ∅ seed (material.1, swapIn seed parameter gs material.2) =
+      programCache ∅ seed material :=
+  programCache_congr ∅ seed _ material rfl fun level => by simp only [swapIn, slotOf]
 
 /-- Off the derivations of the seed at the parameter, the exchanged table is the table. -/
 theorem swapOut_off (gs : STab) (outs : SecretOutputs) (input : TwoOracles.ShortIn IsShort)
@@ -289,6 +289,96 @@ theorem secretOf_swapOut_fors (gs : STab) (outs : SecretOutputs) (index : Index)
         truncateHash (outs (.inr (.inl (index, κ, leaf)))) := by
   rw [tableOf_fn _ (keygen_short _ _ _), secretOf_eq]
   exact swapOut_slot seed parameter gs outs (p := .inr (.inl (index, κ, leaf))) rfl
+
+/-! ### The key derivation -/
+
+/-- The key derivation of the seed, as a short input. -/
+def keysShort : TwoOracles.ShortIn IsShort := shortOf keyTag .keys seed
+
+/-- The table with the answer `keys` at the key derivation of the seed. -/
+noncomputable def setKeys (gs : STab) (keys : ShakeOutput) : STab :=
+  Function.update gs (keysShort seed) keys
+
+/-- The key derivation is no derivation of a secret. -/
+theorem slotOf_ne_keys {p : SecretPosition} {slot : TwoOracles.ShortIn IsShort × Fin secretsPerHash}
+    (h : slotOf seed parameter p = some slot) : slot.1 ≠ keysShort seed := by
+  intro heq
+  rcases p with ⟨lay, tree, leaf, chain⟩ | ⟨index, κ, leaf⟩ | level <;>
+    simp only [slotOf, reduceCtorEq, Option.some.injEq] at h <;> subst h <;>
+    simp only [shortOf, keysShort, Subtype.mk.injEq] at heq <;>
+    exact absurd (keygenInput_injective heq).2.1 (by simp)
+
+/-- The exchange of the secrets leaves the answer of the key derivation. -/
+theorem swapOut_keys (gs : STab) (outs : SecretOutputs) :
+    swapOut seed parameter gs outs (keysShort seed) = gs (keysShort seed) := by
+  rw [← joinSlots_slotEquiv (gs (keysShort seed)), swapOut]
+  congr 1
+  funext j
+  rw [dite_eq_right]
+  rintro ⟨p, hp⟩
+  exact slotOf_ne_keys seed parameter hp rfl
+
+theorem setKeys_keys (gs : STab) (keys : ShakeOutput) : setKeys seed gs keys (keysShort seed) = keys :=
+  Function.update_self _ _ _
+
+theorem setKeys_other (gs : STab) (keys : ShakeOutput) {input : TwoOracles.ShortIn IsShort}
+    (h : input ≠ keysShort seed) : setKeys seed gs keys input = gs input :=
+  Function.update_of_ne h _ _
+
+/-- The secrets read off a table do not see its key answer. -/
+theorem swapIn_setKeys (gs : STab) (keys : ShakeOutput) (outs : SecretOutputs) :
+    swapIn seed parameter (setKeys seed gs keys) outs = swapIn seed parameter gs outs := by
+  funext p
+  cases hp : slotOf seed parameter p with
+  | none => simp only [swapIn, hp]
+  | some slot =>
+      obtain ⟨input, j⟩ := slot
+      simp only [swapIn, hp, setKeys_other seed gs keys (slotOf_ne_keys seed parameter hp)]
+
+/-- The table with the secrets of the material and the given key answer at the seed agrees with the
+material at the seed. -/
+theorem setKeys_agreement (gs : STab) (material : Material) (keys : ShakeOutput) :
+    @TableAgreement _ (tableOf (setKeys seed (swapOut seed (SeedModel.parameter material) gs material.2) keys))
+      seed material := by
+  refine ⟨fun lay tree leaf chain => ?_, fun index κ leaf => ?_⟩
+  · show secretOf chain.val ((tableOf _).fn _) = _
+    have hne : (⟨keygenHashInput (SeedModel.parameter material) (.ots lay tree leaf (chainGroup chain)) seed,
+        keygen_short _ _ _⟩ : TwoOracles.ShortIn IsShort) ≠ keysShort seed :=
+      slotOf_ne_keys seed _ (p := .inl (lay, tree, leaf, chain)) rfl
+    rw [tableOf_fn _ (keygen_short _ _ _), secretOf_eq, setKeys, Function.update_apply]
+    simp only [hne, ↓reduceIte]
+    exact swapOut_slot seed _ gs material.2 (p := .inl (lay, tree, leaf, chain)) rfl
+  · show secretOf leaf.val ((tableOf _).fn _) = _
+    have hne : (⟨keygenHashInput (SeedModel.parameter material) (.fors index κ (leafGroup leaf)) seed,
+        keygen_short _ _ _⟩ : TwoOracles.ShortIn IsShort) ≠ keysShort seed :=
+      slotOf_ne_keys seed _ (p := .inr (.inl (index, κ, leaf))) rfl
+    rw [tableOf_fn _ (keygen_short _ _ _), secretOf_eq, setKeys, Function.update_apply]
+    simp only [hne, ↓reduceIte]
+    exact swapOut_slot seed _ gs material.2 (p := .inr (.inl (index, κ, leaf))) rfl
+
+/-- The key answer of the table is the given one. -/
+theorem fn_keysInput_setKeys (gs : STab) (keys : ShakeOutput) :
+    (tableOf (setKeys seed gs keys)).fn (keysInput seed) = keys := by
+  rw [keysInput, tableOf_fn _ (keygen_short _ _ _)]
+  exact setKeys_keys seed gs keys
+
+/-- The key answer is not read at the other derivations of the seed. -/
+theorem tableOf_setKeys_keygen (gs : STab) (keys : ShakeOutput) {parameter' : PublicParameter}
+    {domain : KeygenDomain} (hd : domain ≠ .keys) :
+    (tableOf (setKeys seed gs keys)).fn (keygenHashInput parameter' domain seed) =
+      (tableOf gs).fn (keygenHashInput parameter' domain seed) := by
+  rw [tableOf_fn _ (keygen_short _ _ _), tableOf_fn _ (keygen_short _ _ _)]
+  refine setKeys_other seed gs keys fun h => hd ?_
+  simp only [keysShort, shortOf, Subtype.mk.injEq] at h
+  exact (keygenInput_injective h).2.1
+
+/-- Off the derivations of the seed, the table with the secrets and the key answer at the seed is the
+table. -/
+theorem setKeys_swapOut_other (gs : STab) (outs : SecretOutputs) (keys : ShakeOutput)
+    (input : TwoOracles.ShortIn IsShort) (hinput : ¬SeedGuess.SeedHit input.1 seed) :
+    setKeys seed (swapOut seed parameter gs outs) keys input = gs input := by
+  rw [setKeys_other seed _ _ (fun h => hinput ⟨keyTag, .keys, (congrArg Subtype.val h).symm⟩),
+    swapOut_other seed parameter gs outs input hinput]
 
 /-- Exchanging the secret parts of a uniform table with uniform secrets leaves it uniform. -/
 theorem evalDist_swapOut :

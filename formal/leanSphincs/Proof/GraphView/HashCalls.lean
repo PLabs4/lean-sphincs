@@ -70,15 +70,10 @@ call. -/
   rw [deriveSecrets_table, tableQuery, hashCalls_bind, hashCalls_pure, Nat.add_zero]
   exact hashCalls_oracleHash f _
 
-omit [ShakeTable] in
-@[simp] theorem hashCalls_deriveParameter (f : QueryImpl HashSpec Id) (seed : MasterSeed) :
-    hashCalls f (deriveParameter seed : OracleComp HashSpec PublicParameter) = 1 := by
-  simp only [deriveParameter, hashCalls_bind, hashCalls_oracleHash, hashCalls_pure, Nat.add_zero]
-
-omit [ShakeTable] in
-@[simp] theorem hashCalls_derivePrf (f : QueryImpl HashSpec Id) (seed : MasterSeed) :
-    hashCalls f (derivePrf seed : OracleComp HashSpec HashOutput) = 1 := by
-  simp only [derivePrf, hashCalls_oracleHash]
+/-- The key derivation is one hash call. -/
+@[simp] theorem hashCalls_deriveKeys (f : QueryImpl HashSpec Id) (seed : MasterSeed) :
+    hashCalls f (deriveKeys seed : OracleComp HashSpec ShakeOutput) = 1 :=
+  hashCalls_deriveSecrets f keyTag .keys seed
 
 omit [ShakeTable] in
 theorem hashCalls_sequenceFin {α : Type} {n : Nat} (f : QueryImpl HashSpec Id)
@@ -350,15 +345,15 @@ theorem hashCalls_treeRoot (f : QueryImpl HashSpec Id) (parameter : PublicParame
       (leafCost * 2 ^ keptHeight lay - 1) + 2 * (layerHeight lay - keptHeight lay) := by
   rw [Seeded.treeRoot, hashCalls_spineNode f _ _ _ seed _ (le_refl _)]
 
-/-- The hash calls of key generation: the parameter and `SK.prf`, the top layer's kept subtree and its
-surrogate spine. -/
+/-- The hash calls of key generation: the key derivation (`P` and `SK.prf`), the top layer's kept
+subtree and its surrogate spine. -/
 def keygenHashCost : Nat :=
-  leafCost * 2 ^ keptHeight topLayer + 2 * (layerHeight topLayer - keptHeight topLayer) + 1
+  leafCost * 2 ^ keptHeight topLayer + 2 * (layerHeight topLayer - keptHeight topLayer)
 
 theorem hashCalls_keygenFromSeed (f : QueryImpl HashSpec Id) (seed : MasterSeed) :
     hashCalls f (Seeded.keygenFromSeed seed) = keygenHashCost := by
   unfold keygenHashCost
-  simp only [Seeded.keygenFromSeed, hashCalls_bind, hashCalls_deriveParameter, hashCalls_derivePrf,
+  simp only [Seeded.keygenFromSeed, hashCalls_bind, hashCalls_deriveKeys,
     hashCalls_treeRoot, hashCalls_pure, Nat.add_zero]
   have : 0 < leafCost * 2 ^ keptHeight topLayer :=
     Nat.mul_pos (Nat.lt_of_lt_of_le (by decide) leafCost_ge) (Nat.two_pow_pos _)

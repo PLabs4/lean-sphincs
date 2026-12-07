@@ -133,8 +133,6 @@ theorem sum_range_le_of_double (f : ℕ → ℕ) (hf : ∀ l, 2 * f l ≤ f (l +
 
 /-- A seed derivation `P || ADRS || S`, `n + 64` bytes. -/
 def deriveCost : ℕ := callCost (hashBytes + 64)
-/-- A key derivation `tag || S || 0/1`, 44 bytes. -/
-def seedCost : ℕ := callCost 44
 /-- A chain step or a FORS leaf, `2 n + 32` bytes. -/
 def chainStepCost : ℕ := callCost (hashBytes + 32 + hashBytes)
 /-- A node of a tree or of a FORS tree, `3 n + 32` bytes. -/
@@ -168,8 +166,8 @@ def spineCost (lay : Layer) (steps : ℕ) : ℕ :=
 
 def treeRootCost (lay : Layer) : ℕ := spineCost lay (layerHeight lay - keptHeight lay)
 
-/-- **Key generation**: `P`, `SK.prf` and the root of the top layer. -/
-def keygenCost : ℕ := 2 * seedCost + treeRootCost topLayer
+/-- **Key generation**: the key derivation (`P` and `SK.prf`) and the root of the top layer. -/
+def keygenCost : ℕ := deriveCost + treeRootCost topLayer
 
 /-! ## Key generation -/
 
@@ -283,24 +281,12 @@ theorem CostAtMost.treeRoot (parameter : PublicParameter) (lay : Layer) (tree : 
       (treeRootCost lay) :=
   CostAtMost.spineNode _ _ _ _ _
 
-theorem CostAtMost.seedHash (seed : MasterSeed) (domain : UInt8) :
-    CostAtMost (Concrete.oracleHash (seedHashInput seed domain) : OracleComp spec HashOutput)
-      seedCost := by
-  have := CostAtMost.oracleHash (spec := spec) (seedHashInput seed domain)
-  rwa [Security.seedHashInput_length] at this
-
 theorem CostAtMost.keygenFromSeed (seed : MasterSeed) :
     CostAtMost (Seeded.keygenFromSeed seed : OracleComp TwoHash (PublicKey × Seeded.SecretKey))
       keygenCost := by
-  have hP : CostAtMost (leanSphincs.deriveParameter seed : OracleComp TwoHash PublicParameter)
-      seedCost := by
-    unfold leanSphincs.deriveParameter
-    exact (CostAtMost.seedHash seed 0).bind (fun _ ↦ CostAtMost.pure _ 0) (Nat.add_zero _).le
-  have hprf : CostAtMost (leanSphincs.derivePrf seed : OracleComp TwoHash HashOutput) seedCost :=
-    CostAtMost.seedHash seed 1
-  unfold Seeded.keygenFromSeed
-  exact hP.bind (fun _ ↦ hprf.bind (fun _ ↦
-    (CostAtMost.treeRoot _ _ _ _).bind (fun _ ↦ CostAtMost.pure _ 0) le_rfl) le_rfl)
+  unfold Seeded.keygenFromSeed deriveKeys
+  exact (CostAtMost.deriveSecrets keyTag .keys seed).bind (fun _ ↦
+    (CostAtMost.treeRoot _ _ _ _).bind (fun _ ↦ CostAtMost.pure _ 0) le_rfl)
     (by simp only [keygenCost]; omega)
 
 /-! ## Sums -/

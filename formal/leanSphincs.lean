@@ -185,6 +185,7 @@ public import leanSphincs.Proof.ScanSigner.ScanReveals
 public import leanSphincs.Proof.ScanSigner.SignatureLaw
 public import leanSphincs.Proof.Seed.Coupling
 public import leanSphincs.Proof.Seed.Guess
+public import leanSphincs.Proof.Seed.Keys
 public import leanSphincs.Proof.Seed.Model
 public import leanSphincs.Proof.Seed.Slots
 public import leanSphincs.Proof.SeedGame.Absorb

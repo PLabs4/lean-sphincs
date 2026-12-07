@@ -15,17 +15,15 @@ the chains `s g .. s g + s - 1` of a one-time key, and the secrets of the leaves
 of a FORS tree, are the `s` parts of one call (`secretOf`, `Seed/Slots.lean`). A surrogate is one
 Keccak-256 derivation (its first `n` bytes, `n = hashBytes`).
 
-The material holds the 256-bit answer of the parameter derivation `tag || S || 0` (the public
-parameter is its first `n` bytes) and one 256-bit value per secret; the secret is its first
-`n` bytes (`truncateHash`), as for a scheme with one derivation per secret. Two things are prepared from
-it.
+The material holds a 256-bit value whose first `n` bytes are the public parameter and one 256-bit
+value per secret; the secret is its first `n` bytes (`truncateHash`), as for a scheme with one
+derivation per secret. Two things are prepared from it.
 
-* The Keccak-256 cache is programmed at the seed (`programCache`): the parameter derivation, the
-  surrogates (`derivedOutput`) and `SK.prf`, the answer of `tag || S || 1`, a separate
-  value that the seed-free game never reads.
+* The Keccak-256 cache is programmed at the seed (`programCache`): the surrogates (`derivedOutput`).
 * The answers of SHAKE256 are a table (`ShakeTable`, `Scheme/Table.lean`), which agrees with the
-  material when the parts of its answers at the derivations of the seed are the secrets of the
-  material (`TableAgreement`). The parts of one answer are independent: the answer is the same thing
+  material when its answer at the key derivation `T || ADRS || S` gives the public parameter and
+  `SK.prf` (`KeysAgreement`) and the parts of its answers at the derivations of the seed are the
+  secrets of the material (`TableAgreement`). The parts of one answer are independent: the answer is the same thing
   as its `s` parts (`slotEquiv`), so a uniform answer gives `s` uniform secrets, and revealing one of
   them says nothing of the others. `materialTable` is a table that agrees with a given material at
   every seed.
@@ -71,11 +69,11 @@ noncomputable opaque secretOutputsSampleableType : SampleableType SecretOutputs 
 
 noncomputable local instance : SampleableType SecretOutputs := secretOutputsSampleableType
 
-/-- The answer of the parameter derivation. -/
+/-- The value whose first `n` bytes are the public parameter. -/
 noncomputable def sampleKeyOutputs : ProbComp HashOutput := $ᵗ HashOutput
 
-/-- This sampling procedure has no master seed as an input: the answer of the parameter derivation,
-then the secrets. -/
+/-- This sampling procedure has no master seed as an input: the value of the public parameter, then
+the secrets. -/
 noncomputable def sampleMaterial : ProbComp Material := do
   let keyOutput ← sampleKeyOutputs
   let outputs ← $ᵗ SecretOutputs
@@ -113,11 +111,8 @@ def derivedOutput (outputs : SecretOutputs) : Derivation → HashOutput :=
 
 /-! ### Programming the cache -/
 
-/-- `tag || S || 0`, the derivation of the public parameter. -/
-def parameterInput (seed : MasterSeed) : HashInput := seedHashInput seed 0
-
-/-- `tag || S || 1`, the derivation of `SK.prf`. -/
-def prfInput (seed : MasterSeed) : HashInput := seedHashInput seed 1
+/-- `T || ADRS || S`, the key derivation of the seed (SHAKE256): its answer gives `P` and `SK.prf`. -/
+def keysInput (seed : MasterSeed) : HashInput := keygenHashInput keyTag .keys seed
 
 /-- The input of a Keccak-256 derivation at the public parameter of the material. -/
 def derivationInput (seed : MasterSeed) (material : Material) (derivation : Derivation) : HashInput :=
@@ -132,80 +127,40 @@ theorem derivationInput_injective (seed : MasterSeed) (material : Material) :
   intro left right h
   exact derivationDomain_injective (keygenInput_injective h).2.1
 
-theorem derivationInput_ne_seedHashInput (seed seed' : MasterSeed) (material : Material)
-    (derivation : Derivation) (domain : UInt8) :
-    derivationInput seed material derivation ≠ seedHashInput seed' domain := by
-  intro h
-  have := congrArg List.length h
-  rw [derivationInput, keygenHashInput_length', seedHashInput_length] at this
-  omega
-
-theorem secretInput_ne_seedHashInput (seed seed' : MasterSeed) (material : Material)
-    (position : SecretPosition) (domain : UInt8) :
-    secretInput seed material position ≠ seedHashInput seed' domain := by
-  intro h
-  have := congrArg List.length h
-  rw [secretInput, keygenHashInput_length', seedHashInput_length] at this
-  omega
-
-theorem parameterInput_ne_prfInput (seed : MasterSeed) : parameterInput seed ≠ prfInput seed := by
-  intro h
-  have := (seedHashInput_injective h).2
-  exact absurd this (by decide)
-
-/-- Program the parameter, `SK.prf` and every surrogate over a base cache. This
-definition overwrites its specified entries; a later lemma explicitly requires those entries fresh to
-preserve the base. -/
+/-- Program every surrogate over a base cache. This definition overwrites its specified entries; a
+later lemma explicitly requires those entries fresh to preserve the base. -/
 noncomputable def programCache (base : QueryCache HashSpec) (seed : MasterSeed)
-    (material : Material) (prf : HashOutput) : QueryCache HashSpec := QueryCache.ofFn fun input =>
-  if input = parameterInput seed then some material.1
-  else if input = prfInput seed then some prf
-  else if h : ∃ derivation, input = derivationInput seed material derivation then
+    (material : Material) : QueryCache HashSpec := QueryCache.ofFn fun input =>
+  if h : ∃ derivation, input = derivationInput seed material derivation then
     some (derivedOutput material.2 (Classical.choose h))
   else base input
 
-theorem programCache_parameter (base : QueryCache HashSpec) (seed : MasterSeed) (material : Material)
-    (prf : HashOutput) : programCache base seed material prf (parameterInput seed) = some material.1 := by
-  simp [programCache]
-
-theorem programCache_prf (base : QueryCache HashSpec) (seed : MasterSeed) (material : Material)
-    (prf : HashOutput) : programCache base seed material prf (prfInput seed) = some prf := by
-  rw [programCache, QueryCache.ofFn_apply, ite_eq_right (parameterInput_ne_prfInput seed).symm,
-    ite_eq_left rfl]
-
 theorem programCache_derivation (base : QueryCache HashSpec) (seed : MasterSeed)
-    (material : Material) (prf : HashOutput) (derivation : Derivation) :
-    programCache base seed material prf (derivationInput seed material derivation) =
+    (material : Material) (derivation : Derivation) :
+    programCache base seed material (derivationInput seed material derivation) =
       some (derivedOutput material.2 derivation) := by
-  rw [programCache, QueryCache.ofFn_apply, ite_eq_right (show derivationInput seed material derivation ≠ parameterInput seed from
-      derivationInput_ne_seedHashInput seed seed material derivation 0),
-    ite_eq_right (show derivationInput seed material derivation ≠ prfInput seed from
-      derivationInput_ne_seedHashInput seed seed material derivation 1)]
+  rw [programCache, QueryCache.ofFn_apply]
   have h : ∃ other, derivationInput seed material derivation = derivationInput seed material other :=
     ⟨derivation, rfl⟩
   rw [dite_eq_left h]
   exact congrArg (fun p => some (derivedOutput material.2 p))
     (derivationInput_injective seed material (Classical.choose_spec h).symm)
 
-/-- Precisely the addressed parameter, `SK.prf` and surrogate entries are programmed;
-other seed-bearing inputs are left alone, including derivations under any other public parameter. -/
+/-- Precisely the surrogate entries are programmed; other seed-bearing inputs are left alone,
+including derivations under any other public parameter. -/
 theorem programCache_other (base : QueryCache HashSpec) (seed : MasterSeed) (material : Material)
-    (prf : HashOutput) (input : HashInput) (hparameter : input ≠ parameterInput seed)
-    (hprf : input ≠ prfInput seed)
-    (hsecret : ∀ position, input ≠ secretInput seed material position) :
-    programCache base seed material prf input = base input := by
-  simp only [programCache, QueryCache.ofFn_apply, hparameter, hprf, ↓reduceIte]
+    (input : HashInput) (hsecret : ∀ position, input ≠ secretInput seed material position) :
+    programCache base seed material input = base input := by
+  simp only [programCache, QueryCache.ofFn_apply]
   refine dite_eq_right ?_
   rintro ⟨derivation, hd⟩
   exact hsecret (.inr (.inr derivation)) hd
 
 /-- An input that is none of the programmed ones reads the base cache. -/
 theorem programCache_miss (base : QueryCache HashSpec) (seed : MasterSeed) (material : Material)
-    (prf : HashOutput) (input : HashInput) (hparameter : input ≠ parameterInput seed)
-    (hprf : input ≠ prfInput seed)
-    (hderivation : ∀ derivation, input ≠ derivationInput seed material derivation) :
-    programCache base seed material prf input = base input := by
-  simp only [programCache, QueryCache.ofFn_apply, hparameter, hprf, ↓reduceIte]
+    (input : HashInput) (hderivation : ∀ derivation, input ≠ derivationInput seed material derivation) :
+    programCache base seed material input = base input := by
+  simp only [programCache, QueryCache.ofFn_apply]
   refine dite_eq_right ?_
   rintro ⟨derivation, hd⟩
   exact hderivation derivation hd
@@ -214,41 +169,33 @@ def AgreeOutsideSeed (seed : MasterSeed) (left right : QueryCache HashSpec) : Pr
   ∀ input, ¬SeedGuess.SeedHit input seed → left input = right input
 
 /-- Programming cannot affect an input that fails the exact hidden-seed predicate. -/
-theorem programCache_agreeOutside (base : QueryCache HashSpec) (seed : MasterSeed) (material : Material)
-    (prf : HashOutput) : AgreeOutsideSeed seed (programCache base seed material prf) base := by
+theorem programCache_agreeOutside (base : QueryCache HashSpec) (seed : MasterSeed) (material : Material) :
+    AgreeOutsideSeed seed (programCache base seed material) base := by
   intro input hnot
   apply programCache_other
-  · intro heq
-    exact hnot (Or.inr ⟨0, heq.symm⟩)
-  · intro heq
-    exact hnot (Or.inr ⟨1, heq.symm⟩)
-  · intro position heq
-    exact hnot (Or.inl ⟨parameter material, secretDomain position, heq.symm⟩)
+  intro position heq
+  exact hnot ⟨parameter material, secretDomain position, heq.symm⟩
 
-/-- The programmed entries depend on the parameter derivation and the surrogates of
-the material alone. -/
+/-- The programmed entries depend on the public parameter and the surrogates of the material
+alone. -/
 theorem programCache_congr (base : QueryCache HashSpec) (seed : MasterSeed) (material material' : Material)
-    (prf : HashOutput) (h1 : material.1 = material'.1)
+    (h1 : material.1 = material'.1)
     (h2 : ∀ level, material.2 (.inr (.inr level)) = material'.2 (.inr (.inr level))) :
-    programCache base seed material prf = programCache base seed material' prf := by
+    programCache base seed material = programCache base seed material' := by
   have hinput : derivationInput seed material = derivationInput seed material' := by
     funext derivation
     simp only [derivationInput, parameter, h1]
   refine QueryCache.ext fun input => ?_
-  simp only [programCache, QueryCache.ofFn_apply, hinput, h1, derivedOutput, h2]
+  simp only [programCache, QueryCache.ofFn_apply, hinput, derivedOutput, h2]
 
 /-- The concrete verifier never touches a programmed derivation entry. -/
 theorem programCache_verifier (base : QueryCache HashSpec) (seed : MasterSeed) (material : Material)
-    (prf : HashOutput) (p : PublicParameter) (domain : HashDomain) (payload : HashInput) :
-    programCache base seed material prf (tweakableHashInput p domain payload) =
+    (p : PublicParameter) (domain : HashDomain) (payload : HashInput) :
+    programCache base seed material (tweakableHashInput p domain payload) =
       base (tweakableHashInput p domain payload) := by
   apply programCache_agreeOutside
-  rintro (⟨p', domain', heq⟩ | ⟨domain', heq⟩)
-  · exact keygenInput_ne_hashInput p' p domain' domain seed payload heq
-  · have := congrArg List.length heq
-    rw [seedHashInput_length, tweakableHashInput_length'] at this
-    have := hashBytes_eq
-    omega
+  rintro ⟨p', domain', heq⟩
+  exact keygenInput_ne_hashInput p' p domain' domain seed payload heq
 
 /-! ### The table of SHAKE256 answers -/
 
@@ -275,6 +222,7 @@ noncomputable def materialSlots (outputs : SecretOutputs) :
         truncateHash (outputs (.inr (.inl (index, κ, ⟨secretsPerHash * group.val + j.val, h⟩))))
       else 0
   | .surrogate _, _ => 0
+  | .keys, _ => 0
 
 theorem materialSlots_ots (outputs : SecretOutputs) (lay : Layer) (tree : TreeIndex)
     (leaf : LeafIndex) (chain : ChainIndex) :
@@ -324,13 +272,17 @@ theorem materialTable_agreement (material : Material) (seed : MasterSeed) :
   · show secretOf leaf.val ((materialTable material).fn _) = _
     rw [materialTable_fn, secretOf_joinSlots, materialSlots_fors]
 
+/-- The table of SHAKE256 answers gives the material's public parameter and `SK.prf` at the key
+derivation of the seed. -/
+def KeysAgreement [ShakeTable] (seed : MasterSeed) (material : Material) (prf : HashOutput) : Prop :=
+  keyParameter (ShakeTable.fn (keysInput seed)) = parameter material ∧
+    keyPrf (ShakeTable.fn (keysInput seed)) = prf
+
 /-- An answer function and the table of SHAKE256 answers extend the prepared material: the
-parameter and the surrogates in the answer function, the chain starts and the FORS
-secrets in the table. -/
+surrogates in the answer function, the chain starts and the FORS secrets in the table. -/
 def PreparedAgreement [ShakeTable] (f : QueryImpl HashSpec Id) (seed : MasterSeed)
     (material : Material) : Prop :=
-  f (parameterInput seed) = material.1 ∧
-    (∀ derivation, f (derivationInput seed material derivation) = derivedOutput material.2 derivation) ∧
+  (∀ derivation, f (derivationInput seed material derivation) = derivedOutput material.2 derivation) ∧
     TableAgreement seed material
 
 /-- The start of a WOTS+C chain reads the sampled table. -/
@@ -339,7 +291,7 @@ theorem eval_ots_prepared [ShakeTable] (f : QueryImpl HashSpec Id) (seed : Maste
     (leaf : LeafIndex) (chain : ChainIndex) :
     evalWithAnswerFn f (Seeded.otsStart (parameter material) lay tree leaf chain seed :
       OracleComp HashSpec Digest) = truncateHash (material.2 (.inl (lay, tree, leaf, chain))) := by
-  rw [← h.2.2.1 lay tree leaf chain]
+  rw [← h.2.1 lay tree leaf chain]
   exact Completeness.otsSecret_eq f _ lay tree leaf seed chain
 
 /-- The secret of a FORS leaf reads the sampled table. -/
@@ -348,7 +300,7 @@ theorem eval_fors_prepared [ShakeTable] (f : QueryImpl HashSpec Id) (seed : Mast
     (leaf : FLeaf) :
     evalWithAnswerFn f (Seeded.forsSecret (parameter material) index κ leaf seed :
       OracleComp HashSpec Digest) = truncateHash (material.2 (.inr (.inl (index, κ, leaf)))) := by
-  rw [← h.2.2.2 index κ leaf]
+  rw [← h.2.2 index κ leaf]
   exact Completeness.forsSecretValue_eq f _ index κ seed leaf
 
 /-- A surrogate reads the sampled table. -/
@@ -357,6 +309,6 @@ theorem eval_surrogate_prepared [ShakeTable] (f : QueryImpl HashSpec Id) (seed :
     evalWithAnswerFn f (deriveKey (parameter material) (.surrogate level) seed :
       OracleComp HashSpec Digest) = truncateHash (material.2 (.inr (.inr level))) := by
   rw [Completeness.eval_deriveKey]
-  exact congrArg truncateHash (h.2.1 level)
+  exact congrArg truncateHash (h.1 level)
 
 end leanSphincs.Security.SeedModel

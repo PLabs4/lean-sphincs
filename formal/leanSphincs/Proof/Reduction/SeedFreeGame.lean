@@ -63,20 +63,20 @@ noncomputable def graphCoordinates (material : Material) (answers : CanonicalGra
     (labelsOf material answers)
 
 omit [ShakeTable] in
-theorem sampleFn_agree (material : Material) (seed : MasterSeed) (prf : HashOutput)
+theorem sampleFn_agree (material : Material) (seed : MasterSeed)
     (answers : CanonicalGraphLabels)
     (table : Eager.Table) (input : HashInput) (hnot : ¬SeedGuess.SeedHit input seed) :
-    sampleFn material seed prf answers table input = graphFn material answers table input := by
+    sampleFn material seed answers table input = graphFn material answers table input := by
   simp only [sampleFn, graphFn, extend, preparedCache, graphCache]
   rw [programGraphCache_congr_base _ _ _ _ _ _ ∅ input
-    (programCache_agreeOutside ∅ seed material prf input hnot)]
+    (programCache_agreeOutside ∅ seed material input hnot)]
 
-theorem sampleCoordinates_eq (material : Material) (seed : MasterSeed) (prf : HashOutput)
+theorem sampleCoordinates_eq (material : Material) (seed : MasterSeed)
     (answers : CanonicalGraphLabels) (table : Eager.Table) (htable : TableAgreement seed material) :
-    sampleCoordinates material seed prf answers table = graphCoordinates material answers := by
+    sampleCoordinates material seed answers table = graphCoordinates material answers := by
   rw [sampleCoordinates, graphCoordinates,
-    ← GraphCorrectness.materialOts_eq _ seed material (sample_agreement material seed prf answers table htable),
-    ← GraphCorrectness.materialFts_eq _ seed material (sample_agreement material seed prf answers table htable)]
+    ← GraphCorrectness.materialOts_eq _ seed material (sample_agreement material seed answers table htable),
+    ← GraphCorrectness.materialFts_eq _ seed material (sample_agreement material seed answers table htable)]
 
 omit [ShakeTable] in
 /-- Every realized capped trace respects the budget. -/

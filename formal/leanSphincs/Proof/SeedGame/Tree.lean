@@ -181,15 +181,16 @@ theorem eval_treeRoot (g : QueryImpl HashSpec Id) (parameter : PublicParameter) 
       rootVal g parameter (secretsOf g ShakeTable.fn parameter seed) :=
   eval_spineNode g parameter topLayer rootTree seed _
 
-/-- Key generation from a seed: `P` from `tag || S || 0`, then the root of its secrets under `P`. -/
+/-- Key generation from a seed: `P` from the table's answer at the key derivation `T || ADRS || S`,
+then the root of its secrets under `P`. -/
 theorem eval_keygenFromSeed (g : QueryImpl HashSpec Id) (seed : MasterSeed) :
     (evalWithAnswerFn g (keygenFromSeed seed :
         OracleComp HashSpec (PublicKey × Seeded.SecretKey))).1 =
-      ⟨rootVal g (truncateHash (g (seedHashInput seed 0)))
-        (secretsOf g ShakeTable.fn (truncateHash (g (seedHashInput seed 0))) seed),
-        truncateHash (g (seedHashInput seed 0))⟩ := by
-  simp only [keygenFromSeed, evalWithAnswerFn_bind, eval_deriveParameter, eval_derivePrf,
-    eval_treeRoot, evalWithAnswerFn_pure]
+      ⟨rootVal g (keyParameter (ShakeTable.fn (keygenHashInput keyTag .keys seed)))
+        (secretsOf g ShakeTable.fn (keyParameter (ShakeTable.fn (keygenHashInput keyTag .keys seed))) seed),
+        keyParameter (ShakeTable.fn (keygenHashInput keyTag .keys seed))⟩ := by
+  simp only [keygenFromSeed, evalWithAnswerFn_bind, eval_deriveKeys, eval_treeRoot,
+    evalWithAnswerFn_pure]
 
 end Table
 

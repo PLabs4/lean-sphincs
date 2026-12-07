@@ -137,12 +137,12 @@ def topKept(b):
 
 def kcredit(b):
     """Key generation, in hash calls (`Prefix.keygenHashCost`): LEAF per leaf of the kept part of the top layer (its
-    chain starts, its chains, its leaf hash and its tree node), 2 per surrogate of the top layer above it and 1 more
-    (the two derivations from the seed, P and SK.prf, less the node that the kept part's root does not have). The
-    layers below the top one are not built by key generation (the signer computes them)."""
+    chain starts, its chains, its leaf hash and its tree node) and 2 per surrogate of the top layer above it (the
+    one key derivation from the seed, P and SK.prf, takes the place of the node that the kept part's root does not
+    have). The layers below the top one are not built by key generation (the signer computes them)."""
     kt = topKept(b)
     assert 0 < kt <= TOP
-    return LEAF * 2 ** kt + 2 * (TOP - kt) + 1
+    return LEAF * 2 ** kt + 2 * (TOP - kt)
 def betaWQ(qb): return Fr(2 * (2 ** D - qb) + 1, 2 ** (2 * D))
 
 # ---------------- the moment tables ----------------

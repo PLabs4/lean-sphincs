@@ -53,16 +53,6 @@ variable (f : QueryImpl HashSpec Id)
   simp [deriveKey]
 
 
-@[simp] theorem eval_deriveParameter (seed : MasterSeed) :
-    evalWithAnswerFn f (deriveParameter seed : OracleComp HashSpec PublicParameter)
-      = truncateHash (f (seedHashInput seed 0)) := by
-  simp only [deriveParameter, bind_pure_comp]
-  exact (evalWithAnswerFn_map _ _ _).trans (congrArg truncateHash (eval_oracleHash f _))
-
-@[simp] theorem eval_derivePrf (seed : MasterSeed) :
-    evalWithAnswerFn f (derivePrf seed : OracleComp HashSpec HashOutput) = f (seedHashInput seed 1) := by
-  simp [derivePrf]
-
 @[simp] theorem eval_sequenceFin {α : Type} {n : Nat} (computation : Fin n → OracleComp HashSpec α) :
     evalWithAnswerFn f (sequenceFin computation)
       = fun index => evalWithAnswerFn f (computation index) := by
@@ -130,6 +120,12 @@ is not read. -/
     evalWithAnswerFn f (deriveSecrets parameter domain seed : OracleComp HashSpec ShakeOutput)
       = ShakeTable.fn (keygenHashInput parameter domain seed) := by
   rw [deriveSecrets_table, tableQuery, evalWithAnswerFn_bind, evalWithAnswerFn_pure]
+
+/-- The key derivation reads the table of SHAKE256 answers at `T || ADRS || S`. -/
+@[simp] theorem eval_deriveKeys (seed : MasterSeed) :
+    evalWithAnswerFn f (deriveKeys seed : OracleComp HashSpec ShakeOutput)
+      = ShakeTable.fn (keygenHashInput keyTag .keys seed) :=
+  eval_deriveSecrets f keyTag .keys seed
 
 /-- One chain's secret, as the seed derives it: its part of the derivation of its group of chains. -/
 def otsSecret (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex)
