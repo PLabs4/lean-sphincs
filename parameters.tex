@@ -5,6 +5,8 @@
 \usepackage{array}
 \usepackage{xcolor}
 \newcommand{\no}{\textcolor{red!70!black}{no}}
+\newcommand{\fips}{\textcolor{green!40!black}{[FIPS 205]}}
+\newcommand{\nofips}[1][]{\textcolor{red!70!black}{[not FIPS 205#1]}}
 \usepackage[compact]{titlesec}
 \titlespacing*{\section}{0pt}{1.6ex}{0.8ex}
 
@@ -29,12 +31,6 @@ WOTS+C & $v = 36$ chains of length $w = 16$, target sum $T = 340$, a 4-byte coun
 hash & Keccak-256; secrets derived with SHAKE256 \\
 \bottomrule
 \end{tabular}
-
-\smallskip\noindent
-A tree is a Merkle tree whose leaves are WOTS+C public keys. The digest of a message picks one of the $2^{34}$ leaves of
-the bottom layer and $k$ secrets of the FORS key under it, which the signature reveals with their paths. That leaf's
-WOTS+C key signs the FORS key, a WOTS+C key of the tree above signs the root of its tree, and so on up to the top tree,
-whose root is in the public key.
 
 \section*{Hash functions}
 
@@ -97,21 +93,21 @@ FORS uses layer 0 and the tree and leaf of the bottom index. A derivation call c
 secrets: call $g$ gives chains (or leaves of one FORS tree) $7g, \dots, 7g+6$, the last call fewer; secret $j$ is bytes
 $18 (j \bmod 7)$ to $18 (j \bmod 7) + 17$ of the output.
 
-\textbf{Digest.} The first 26 bytes of $\mathrm{H}_{msg}$ (one call, untruncated): the tree index is bytes 0--3 big-endian mod
+\textbf{Digest} \nofips[: its own fields]\textbf{.} The first 26 bytes of $\mathrm{H}_{msg}$ (one call, untruncated): the tree index is bytes 0--3 big-endian mod
 $2^{28}$, the leaf index byte 4 mod $2^6$, and the 18 FORS indices are bytes 5--25 read as a bit string, 9 bits each, most
 significant first (the last 6 bits unused). The index is $\mathit{tree} \cdot 2^6 + \mathit{leaf}$: its low 6 bits are the
 leaf in the bottom tree, the next 6 the middle one, the top 22 the top one.
 
-\textbf{Randomizer.} $R = R_0 + i \cdot s \bmod 2^{8n}$, serialized little-endian, with $R_0$ the first $n$ bytes of
+\textbf{Randomizer} \nofips[: a walk from PRF$_{msg}$]\textbf{.} $R = R_0 + i \cdot s \bmod 2^{8n}$, serialized little-endian, with $R_0$ the first $n$ bytes of
 $\mathrm{PRF}_{msg}$ and $s$ its other 14 bytes with the lowest bit set (both little-endian); the signer takes the least
 $i \ge 0$ whose index lands in its kept subtree.
 
-\textbf{WOTS+C.} A key signs $M$ (the FORS key at the bottom layer, the root of the tree below otherwise) with the least
+\textbf{WOTS+C} \nofips[, which has WOTS+ with a checksum]\textbf{.} A key signs $M$ (the FORS key at the bottom layer, the root of the tree below otherwise) with the least
 counter $c \ge 0$ such that the 36 digits of $\mathrm{Th}(P, \mathrm{ADRS}_{\text{type 7}}, M \cat \mathrm{BE32}(c))$ (4 bits
 each, the high half of each byte first) sum to $T$; chain $i$ is revealed after $x_i$ steps from its secret, and the
 verifier walks the remaining $15 - x_i$ (steps $x_i, \dots, 14$).
 
-\textbf{Kept subtree.} A signer keeps the first $2^b$ top leaves, $0, \dots, 2^b - 1$; above them, the sibling at level $z$
+\textbf{Kept subtree} \nofips\textbf{.} A signer keeps the first $2^b$ top leaves, $0, \dots, 2^b - 1$; above them, the sibling at level $z$
 ($b \le z < 22$) is the surrogate $\mathrm{Th}(P, \mathrm{ADRS}_{\text{type 11}, z}, S)$. An index lands iff its top 22 bits are
 below $2^b$.
 
@@ -123,17 +119,16 @@ public key & $P \cat \mathit{root}$: 36 bytes \\
 signature & $R$ ($n$) $\cat$ FORS ($k$ times: secret $\cat$ $a$ siblings from the leaf up) $\cat$ the 3 layers from the bottom up, each counter (4) $\cat$ WOTS+C ($vn$) $\cat$ path (6, 6, then 22 siblings from the leaf up) \\
  & $= 18 + 3{,}240 + 3 \times 652 + 612 = 5{,}826$ bytes \\
 verification & 839 Keccak-f permutations (822 hash calls) \\
-EVM & \texttt{verify(bytes32 P, bytes32 root, bytes32 m0, bytes32 m1, bytes sig)}. Execution at most 89.3K gas (the largest of 1{,}000 signatures, 89.1K on average; called from a contract with the account warm, a cold account adds 2{,}500; the 6{,}052 calldata bytes not included). $m = m_0 \cat$ the first 4 bytes of $m_1$; the low bytes of $P$, $\mathit{root}$ and $m_1$ must be zero and the signature 5{,}826 bytes, else \texttt{false}. \\
+EVM & \texttt{verify(bytes32 P, bytes32 root, bytes32 m0, bytes32 m1, bytes sig)}. $m = m_0 \cat$ the first 4 bytes of $m_1$. Execution at most 89.3K gas (the largest of 1{,}000 signatures, a warm call; the 6{,}052 calldata bytes not included). \\
 \bottomrule
 \end{tabular}
 
 \section*{Signers}
 
-A signer keeps the first $2^b$ leaves of the top layer and grinds the randomizer until
-the index lands in it ($2^{22-b}$ attempts expected, one permutation each); the two lower trees are rebuilt per signature.
-Expected times, rounded up, at 5{,}800 permutations per second (a Ledger Nano S+, measured, with a 16 KiB node cache; a Trezor Safe 3 does 14{,}400, and phones and laptops, assumed at $10^6$ and $10^7$, take well under a second) and $2^{29}$ (bots: a CPU, all cores). The lifetime, proved at 143 bits, is a number of signatures: an obligation of the signer, since the scheme is stateless. The lifetimes are proved in Lean~4,
-in the random-oracle model and in the random-permutation model for Keccak-f[1600] (forgery probability at most
-$Q/2^{143} + Q^2/2^{509}$, $Q$ the permutation calls).
+A signer keeps the first $2^b$ leaves of the top tree and grinds the randomizer until the index lands in them
+($2^{22-b}$ attempts expected, one permutation each); the two lower trees are rebuilt at every signature. Times are
+expected and rounded up, at 5{,}800 permutations per second (a Ledger Nano S+, measured, with a 16 KiB cache) and at
+$2^{29}$ (bots, all cores of a CPU). The lifetimes are proved in Lean~4 at 143 bits: a signer must count its signatures.
 
 \begin{tabular}{lrrrr}
 \toprule
