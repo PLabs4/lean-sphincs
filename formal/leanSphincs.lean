@@ -163,6 +163,7 @@ public import Proof.Rpm.Bridge
 public import Proof.Rpm.Correctness
 public import Proof.Rpm.Cost
 public import Proof.Rpm.Headline
+public import Proof.Rpm.Keys
 public import Proof.Rpm.Security
 public import Proof.Rpm.TwoHashes
 public import Proof.ScanSigner.AfterSigning
@@ -215,6 +216,7 @@ public import Proof.Signing.Main
 public import Proof.Signing.Numbers
 public import Proof.Signing.Potential
 public import Proof.Signing.SearchRule
+public import Proof.Signing.SearchCount
 public import Proof.Signing.Searches
 public import Proof.Signing.Sign
 public import Proof.Signing.Transfer
@@ -247,7 +249,9 @@ public import Proof.SmallBudget.SampleEvents
 public import Proof.SmallBudget.SegmentCheck
 public import Proof.SmallBudget.Slack
 public import Proof.Spec.BridgeKeygen
+public import Proof.Spec.BridgeVerify
 public import Proof.Spec.Codec
+public import Proof.Spec.Counted
 public import Proof.Spec.Decode
 public import Proof.Spec.Eager
 public import Proof.Spec.LiftRpm
