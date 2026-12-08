@@ -10,8 +10,7 @@ public import Model.SignatureScheme
 
 The scheme, over the model's permutation `π` (Keccak-f[1600]): every hash is Keccak-256 or SHAKE256,
 the sponges of `Scheme/Keccak.lean` and `Scheme/Shake.lean` over `π`. Keys, messages and signatures
-are byte strings. It follows `spec.py` definition by definition, except that the two searches of the
-signer stop after `2^32` attempts (the signer then returns nothing).
+are byte strings.
 -/
 
 open OracleComp OracleSpec
