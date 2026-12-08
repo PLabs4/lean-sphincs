@@ -634,15 +634,15 @@ contract LeanSphincs {
 
             if iszero(eq(sig.length, 5646)) { mstore(0, 0) return(0, 32) }
             let p := sig.offset
-            // the digest: keccak256(R | P | root | 0x00 | 41 | context | m), m the 36 bytes of m0 and m1's first 4
+            // the digest: keccak256(R | P | root | 0x00 | 40 | context | m), m the 36 bytes of m0 and m1's first 4
             mstore(0x00, calldataload(p))
             mstore(0x12, P)
             mstore(0x24, root)
-            mstore(0x36, 0x296c65616e535048494e43533a6e31383a68352e352e31383a6b3136613130)
-            mstore(0x41, 0x43533a6e31383a68352e352e31383a6b31366131303a77313676333654333430)
-            mstore(0x61, m0)
-            mstore(0x81, m1)
-            let d0 := keccak256(0, 0x85)
+            mstore(0x36, 0x286c65616e535048494e43533a6e31383a68352e352e31383a6b3136613130)
+            mstore(0x40, 0x4e43533a6e31383a68352e352e31383a6b313661313077313676333654333430)
+            mstore(0x60, m0)
+            mstore(0x80, m1)
+            let d0 := keccak256(0, 0x84)
             mstore(0x00, P)
             let tree := and(shr(72, d0), 0x7fffff)
             let leaf := and(shr(64, d0), 0x1f)

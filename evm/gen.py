@@ -166,10 +166,11 @@ def verifier_source():
     The place of the value is read in a constant, `byte(bit, 0x283a...)`, and the sibling's is their sum minus
     it: 6 gas for the place, where a multiplication by 18 and an addition would take 14.
 
-    The digest input is R | P | root | 0x00 | len(context) | context | m at 0x00, 0x12, 0x24, 0x36 and 0x36 + len(FRAME): R (the
+    The digest input is R | P | root | 0x00 | 40 | the context | m at 0x00, 0x12, 0x24, 0x36 and 0x60: R (the
     first word of the signature), P and the root are words written in that order, each over the tail of the one
-    before, then the frame (two constant words, the second ending right before m0), m0 and m1; 0x85 bytes are hashed,
-    and P is then written back at 0. The input runs into the region of the one-time key at 0x60, which is written only
+    before, then the 42 bytes of the frame (two constant words, the second ending at 0x60), m0 at 0x60 and m1 at
+    0x80; 0x84 bytes are hashed, and P is then written back at 0. The input runs 36 bytes into the region of the
+    one-time key at 0x60 (with the tail of m1, to 0xa0), which is written only
     afterwards: its P, its address and its first chain end cover 0x60 to 0xa8. The digest is read as sphincs.py's
     `digest` reads it: FORS index c is its bits 10c to 10c + 9 (bit 0 the most significant), the bottom tree the low
     23 bits of its bytes 20 to 22, the leaf of that tree the low 5 bits of its byte 23.

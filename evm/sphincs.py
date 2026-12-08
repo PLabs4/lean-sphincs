@@ -10,8 +10,8 @@ MSG_LEN = 36              # bytes of a message
 STANDARD, AUTOMATED = 10, 18    # the two pruning profiles: the signer keeps the first 2^10 leaves of the top tree, or all 2^18
 SIG = N + K * (A + 1) * N + sum(4 + V * N + h * N for h in LAYERS)
 TAG = b"leanSPHINCS"
-CONTEXT = b"leanSPHINCS:n18:h5.5.18:k16a10:w16v36T340"    # 41 bytes: the parameter set
-FRAME = b"\x00" + bytes([len(CONTEXT)]) + CONTEXT   # FIPS 205's framing of a message under a context: 0x00 || len(CONTEXT) || CONTEXT
+CONTEXT = b"leanSPHINCS:n18:h5.5.18:k16a10w16v36T340"    # 40 bytes: the parameter set
+FRAME = b"\x00\x28" + CONTEXT   # FIPS 205's framing of a message under a context: 0x00 || len(CONTEXT) || CONTEXT
 
 # Address types. 0 to 6 are FIPS 205's.
 CHAIN, WOTS_PK, TREE, FORS_TREE, FORS_ROOTS, WOTS_PRF, FORS_PRF, ENCODING, SURROGATE, KEYS = 0, 1, 2, 3, 4, 5, 6, 7, 8, 9

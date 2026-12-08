@@ -22,23 +22,23 @@
  "hash_calls": 812,
  "execution_gas": 84719,
  "execution_gas_of_each_vector": [
-  84556,
-  84500,
-  84543,
-  84625
+  84569,
+  84481,
+  84496,
+  84611
  ],
  "execution_gas_sample": {
   "signatures": 1000,
-  "least": 84339,
-  "mean": 84530,
+  "least": 84335,
+  "mean": 84531,
   "largest": 84719
  },
- "verifier_sha256": "a9c4a76842da336771cfab31e209c350b21bb2b198f39972f00a61a0794dd460",
- "test_sha256": "ac625af8f797d1b6d434b1843c876806e619e61f501ad411d6bba325207b8d87",
+ "verifier_sha256": "48fb924fb3f10990d806cce451a58908f32fcb9cd179ba8b084c0aace871bead",
+ "test_sha256": "6dabae7fd880d966df4595d06c60ee61916ce1bb2e5ec97ada3682035d8ee412",
  "calldata_zero_bytes_of_each_vector": [
-  162,
+  170,
+  170,
   159,
-  172,
-  165
+  163
  ]
 }

@@ -98,9 +98,9 @@ def derive(count):
 WOTS_DERIVE = derive(CHAINS)                         # the chain starts of a one-time key: one call
 FORS_TREE_DERIVE = derive(2**FORS_HEIGHT)            # the leaf secrets of one FORS tree: one call
 WOTS_PK = call(CHAINS * N)                           # the one-time public key, from its chain ends
-FRAME = 2 + 41  # 0x00, the length of the context, the context (41 bytes): FIPS 205's framing of the message
-RND_LENGTH = 32 + N + FRAME + MESSAGE     # PRF_msg over SK.prf || P || M' (129 bytes): the randomizer
-DIGEST_LENGTH = 3 * N + FRAME + MESSAGE   # the digest, R || P || root || M' (133 bytes)
+FRAME = 2 + 40  # 0x00, the length of the context, the context (40 bytes): FIPS 205's framing of the message
+RND_LENGTH = 32 + N + FRAME + MESSAGE     # PRF_msg over SK.prf || P || M' (128 bytes): the randomizer
+DIGEST_LENGTH = 3 * N + FRAME + MESSAGE   # the digest, R || P || root || M' (132 bytes)
 RND, DIGEST = cost(RND_LENGTH), cost(DIGEST_LENGTH)
 KEYS = DERIVE            # P and SK.prf from SK.seed: one SHAKE256(tag || 0^6 || b || ADRS(type 9) || S), 50 bytes read; the kept subtree is the first 2^b top leaves
 ENCODING = call(N + 4)   # the WOTS+C encoding of what a one-time key signs, per counter
