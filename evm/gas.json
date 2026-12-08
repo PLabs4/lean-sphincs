@@ -20,18 +20,18 @@
  "signature_bytes": 5646,
  "calldata_bytes": 5860,
  "hash_calls": 812,
- "execution_gas": 84719,
+ "execution_gas": 82219,
  "execution_gas_of_each_vector": [
-  84569,
-  84481,
-  84496,
-  84611
+  82069,
+  81981,
+  81996,
+  82111
  ],
  "execution_gas_sample": {
   "signatures": 1000,
-  "least": 84335,
-  "mean": 84531,
-  "largest": 84719
+  "least": 81835,
+  "mean": 82031,
+  "largest": 82219
  },
  "verifier_sha256": "48fb924fb3f10990d806cce451a58908f32fcb9cd179ba8b084c0aace871bead",
  "test_sha256": "6dabae7fd880d966df4595d06c60ee61916ce1bb2e5ec97ada3682035d8ee412",
