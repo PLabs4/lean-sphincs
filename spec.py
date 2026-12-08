@@ -2,7 +2,7 @@ N = 18                    # bytes of a hash value
 LAYERS = (6, 6, 22)       # tree heights, bottom layer first: 34 in all
 K, A = 18, 9              # FORS: K trees of height A
 V, W, T = 36, 16, 340     # WOTS+C: V chains of W positions, digits of sum T
-STANDARD, BOTS = 9, 22    # the two pruning profiles: the signer keeps the first 2^9 leaves of the top tree, or all 2^22
+STANDARD, AUTOMATED = 9, 22    # the two pruning profiles: the signer keeps the first 2^9 leaves of the top tree, or all 2^22
 SIG = N + K * (A + 1) * N + sum(4 + V * N + h * N for h in LAYERS)
 TAG = b"leanSPHINCS"
 FRAME = b"\x00\x0b" + TAG   # FIPS 205's framing of a message under a context: 0x00 || len(TAG) || TAG
@@ -197,7 +197,7 @@ def position(index, layer):
 def keygen(S, b):
     """The key of the seed S whose signer keeps the first 2^b leaves of the top tree; the nodes of the rest
     of the top tree are replaced by surrogates, so b changes the public key."""
-    assert b in (STANDARD, BOTS)
+    assert b in (STANDARD, AUTOMATED)
     o = shake256(TAG + bytes(6) + bytes([b]) + adrs(0, 0, KEYS) + S, N + 32)    # the profile b in P's place: a key per profile
     P, prf = o[:N], o[N:]
     node = tree_node(P, 2, 0)

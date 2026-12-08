@@ -1,36 +1,9 @@
 module
 
-public import leanSphincs.Model.DigestBytes
-public import leanSphincs.Model.Game
-public import leanSphincs.Model.GameRpm
-public import leanSphincs.Model.Keccak
-public import leanSphincs.Model.RandomPermutation
-public import leanSphincs.Model.Shake
+public import leanSphincs.Model.Correctness
+public import leanSphincs.Model.RandomPermutationModel
+public import leanSphincs.Model.SignatureScheme
 public import leanSphincs.Model.SufCma
-public import leanSphincs.Model.TwoHashes
-public import leanSphincs.Proof.Scheme.Bytes
-public import leanSphincs.Proof.Scheme.Code
-public import leanSphincs.Proof.Scheme.Correctness
-public import leanSphincs.Proof.Scheme.Counter
-public import leanSphincs.Proof.Scheme.DigestView
-public import leanSphincs.Proof.Scheme.Domains
-public import leanSphincs.Proof.Scheme.Encoding
-public import leanSphincs.Proof.Scheme.LandedDigest
-public import leanSphincs.Proof.Scheme.Landing
-public import leanSphincs.Proof.Scheme.Layout
-public import leanSphincs.Proof.Scheme.Lemmas
-public import leanSphincs.Proof.Scheme.Pruning
-public import leanSphincs.Proof.Scheme.RandomOracle
-public import leanSphincs.Proof.Scheme.Recovery
-public import leanSphincs.Proof.Scheme.Search
-public import leanSphincs.Proof.Scheme.Table
-public import leanSphincs.Proof.Scheme.Uniform
-public import leanSphincs.Proof.Scheme.VerificationCost
-public import leanSphincs.Scheme.Definitions
-public import leanSphincs.Scheme.OverPermutation
-public import leanSphincs.Statements.Correctness
-public import leanSphincs.Statements.Costs
-public import leanSphincs.Statements.Security
 public import leanSphincs.Proof.Base.Domination
 public import leanSphincs.Proof.Base.Poisson
 public import leanSphincs.Proof.Base.Prelude
@@ -171,7 +144,10 @@ public import leanSphincs.Proof.Reduction.Swap
 public import leanSphincs.Proof.Reduction.TwoOracles
 public import leanSphincs.Proof.Reduction.UntilSeed
 public import leanSphincs.Proof.Reduction.WinValue
+public import leanSphincs.Proof.Rom.Game
+public import leanSphincs.Proof.Rom.Security
 public import leanSphincs.Proof.Rpm.Bridge
+public import leanSphincs.Proof.Rpm.Correctness
 public import leanSphincs.Proof.Rpm.Cost
 public import leanSphincs.Proof.Rpm.Headline
 public import leanSphincs.Proof.Rpm.Security
@@ -183,6 +159,24 @@ public import leanSphincs.Proof.ScanSigner.LoopWalk
 public import leanSphincs.Proof.ScanSigner.Scan
 public import leanSphincs.Proof.ScanSigner.ScanReveals
 public import leanSphincs.Proof.ScanSigner.SignatureLaw
+public import leanSphincs.Proof.Scheme.Bytes
+public import leanSphincs.Proof.Scheme.Code
+public import leanSphincs.Proof.Scheme.Correctness
+public import leanSphincs.Proof.Scheme.Counter
+public import leanSphincs.Proof.Scheme.DigestView
+public import leanSphincs.Proof.Scheme.Domains
+public import leanSphincs.Proof.Scheme.Encoding
+public import leanSphincs.Proof.Scheme.LandedDigest
+public import leanSphincs.Proof.Scheme.Landing
+public import leanSphincs.Proof.Scheme.Layout
+public import leanSphincs.Proof.Scheme.Lemmas
+public import leanSphincs.Proof.Scheme.Pruning
+public import leanSphincs.Proof.Scheme.RandomOracle
+public import leanSphincs.Proof.Scheme.Recovery
+public import leanSphincs.Proof.Scheme.Search
+public import leanSphincs.Proof.Scheme.Table
+public import leanSphincs.Proof.Scheme.Uniform
+public import leanSphincs.Proof.Scheme.VerificationCost
 public import leanSphincs.Proof.Seed.Coupling
 public import leanSphincs.Proof.Seed.Guess
 public import leanSphincs.Proof.Seed.Keys
@@ -232,6 +226,7 @@ public import leanSphincs.Proof.Transfer.CostCombinators
 public import leanSphincs.Proof.Transfer.Defs
 public import leanSphincs.Proof.Transfer.Fold
 public import leanSphincs.Proof.Transfer.Game2
+public import leanSphincs.Proof.Transfer.GameWithHash
 public import leanSphincs.Proof.Transfer.HashOracle
 public import leanSphincs.Proof.Transfer.Indiff.Games
 public import leanSphincs.Proof.Transfer.Indiff.Main
@@ -249,10 +244,21 @@ public import leanSphincs.Proof.Transfer.Signature
 public import leanSphincs.Proof.Transfer.Sponge
 public import leanSphincs.Proof.Transfer.Transfer
 public import leanSphincs.Proof.Transfer.TwoOracles
+public import leanSphincs.Scheme.Definitions
+public import leanSphincs.Scheme.DigestBytes
+public import leanSphincs.Scheme.Forgery
+public import leanSphincs.Scheme.Keccak
+public import leanSphincs.Scheme.OverPermutation
+public import leanSphincs.Scheme.Shake
+public import leanSphincs.Scheme.TwoHashes
+public import leanSphincs.Statements.Correctness
+public import leanSphincs.Statements.Costs
+public import leanSphincs.Statements.Security
 
 /-!
 # leanSphincs
 
-`Model/`: the setting (signature schemes, the SUF-CMA games, the random-oracle and random-permutation
-models). `Scheme/`: leanSphincs as an instance. `Statements/`: the headline theorems. `Proof/`: the proofs.
+`Model/`: the setting (the random permutation model, signature schemes over it, correctness, the SUF-CMA
+game and strong unforgeability). `Scheme/`: leanSphincs and its hashes over the permutation.
+`Statements/`: the headline theorems. `Proof/`: the proofs.
 -/

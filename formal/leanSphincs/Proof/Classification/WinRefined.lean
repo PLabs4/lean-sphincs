@@ -268,7 +268,7 @@ variable (f : QueryImpl HashSpec Id) (parameter : PublicParameter) (seed : Maste
 
 include hconsistent in
 /-- A tree hit at a queried node input, which is first order. -/
-theorem treeHit_hitA (hboundary : BoundaryCorrect f parameter seed labels) (pk : PublicKey)
+theorem treeHit_hitA (hboundary : BoundaryCorrect parameter seed labels) (pk : PublicKey)
     (hparameter : pk.parameter = parameter) (message : Message) (signature : Signature) (j : Nat)
     (h : SignatureWitness.TreeHit f pk seed message signature j) :
     ∃ input ∈ SignatureWitness.trace f pk message signature,
@@ -330,7 +330,7 @@ theorem treeHit_hitA (hboundary : BoundaryCorrect f parameter seed labels) (pk :
     refine ⟨_, hmem (level - 1) (by omega), ?_, hnode (level - 1)⟩
     have hlevel' : level < maxLayerHeight := hlevel.trans_le (layerHeight_le _)
     have hentry := PrunedGraph.referenceTable_surrogate pk.parameter (otsSecrets f pk.parameter seed)
-      (ftsSecrets f pk.parameter seed) (surrogates f pk.parameter seed) labels topLayer rootTree
+      (ftsSecrets f pk.parameter seed) (surrogates pk.parameter seed) labels topLayer rootTree
       ⟨level, hlevel'⟩ hpositive rfl rfl hlower
     have hinput : merkleInput f pk.parameter (fun height index => .node topLayer rootTree height index)
         leaf.val path value (level - 1) =
@@ -432,7 +432,7 @@ theorem badA_of_accepted [ShakeTable] (hb : 0 < keptHeight topLayer) (keyOutput 
     (hcons : GraphCorrectness.Consistent f (truncateHash keyOutput) seed
       (labelsOf (materialT keyOutput fixed highs remaining table)
         (answersT fixed highs remaining table)))
-    (hbound : GraphCorrectness.BoundaryCorrect f (truncateHash keyOutput) seed
+    (hbound : GraphCorrectness.BoundaryCorrect (truncateHash keyOutput) seed
       (labelsOf (materialT keyOutput fixed highs remaining table)
         (answersT fixed highs remaining table)))
     (hdata : GraphView.DataCorrect f (truncateHash keyOutput) seed
@@ -735,35 +735,34 @@ theorem win_implies_badA (hb : 0 < keptHeight topLayer) (adversary : Adversary) 
     OnlyC.withReveals (OnlyC.cap (OnlyC.costGameX _ _ adversary) q)
   have hshortE := costRun_entries_short _ table _ hOnly _ hrun
   have hcost := costRun_withReveals_cap_cost _ table _ q _ hrun
-  obtain ⟨seed, hseed⟩ := exists_seed_avoiding
+  -- a seed: the table of the material agrees with it at every seed, and no entry of the
+  -- Keccak-256 oracle depends on it (it is chosen off the run's inputs, as before)
+  obtain ⟨seed, -⟩ := exists_seed_avoiding
     (entries.filterMap fun entry => match entry with | .inl input => some input | .inr _ => none)
     (lt_of_le_of_lt ((ordinary_length_le_cost entries).trans hcost) hq)
-  have hseed' : ∀ input, Sum.inl input ∈ entries → ¬SeedGuess.SeedHit input seed :=
-    fun input hinput => hseed input (List.mem_filterMap.mpr ⟨_, hinput, rfl⟩)
   have hstructPrep := (preparation_support _ _ _ prepared hprepared
-    (preferCache prepared.2 (sampleFn (materialT keyOutput fixed highs remaining table) seed
+    (preferCache prepared.2 (sampleFn (materialT keyOutput fixed highs remaining table)
       (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF)))
     (preferCache_agrees _ _))
   have hstruct : ∀ input answer, structCache (splitMaterial keyOutput highs remaining fixed)
       (splitAnswers highs remaining fixed) input = some answer → cacheF input = some answer :=
     fun input answer h => hgrow input answer (hstructPrep.1 h)
-  have hagreeAll := sampleFn_final keyOutput fixed highs remaining table htable' cacheF seed hstruct
+  have hagreeAll := sampleFn_final keyOutput fixed highs remaining table htable' cacheF hstruct
   have hagree : ∀ input, Sum.inl input ∈ entries →
-      sampleFn (materialT keyOutput fixed highs remaining table) seed
+      sampleFn (materialT keyOutput fixed highs remaining table)
         (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF) input =
       finalFn (sampleModel keyOutput highs) table cacheF input :=
-    fun input hinput => hagreeAll input (hshortE input hinput) (hseed' input hinput)
-  set f' := sampleFn (materialT keyOutput fixed highs remaining table) seed
+    fun input hinput => hagreeAll input (hshortE input hinput)
+  set f' := sampleFn (materialT keyOutput fixed highs remaining table)
     (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF) with hf'
   have hrun' := costRun_support_congr _ f' table _ _ hrun (fun input hinput => (hagree input hinput).symm)
-  have hagreement := sample_agreement (materialT keyOutput fixed highs remaining table) seed
-    (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF)
-    (SeedModel.materialTable_agreement _ seed)
+  have hagreement := SeedModel.materialTable_agreement
+    (materialT keyOutput fixed highs remaining table) seed
   have hcons := sample_consistent (materialT keyOutput fixed highs remaining table) seed
     (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF)
     (SeedModel.materialTable_agreement _ seed)
   have hbound := sample_boundary (materialT keyOutput fixed highs remaining table) seed
-    (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF)
+    (answersT fixed highs remaining table)
     (SeedModel.materialTable_agreement _ seed)
   have hdata : GraphView.DataCorrect f' (truncateHash keyOutput) seed
       (sampleData keyOutput fixed highs remaining) := by
@@ -788,7 +787,7 @@ theorem win_implies_badA (hb : 0 < keptHeight topLayer) (adversary : Adversary) 
       preferCache prepared.2 f' (Wots.encodingInput (truncateHash keyOutput) key.1 key.2.1 key.2.2
         (keyMessages (sampleData keyOutput fixed highs remaining) key) counter) :=
     fun key counter => encoding_preferCache keyOutput highs table cacheF prepared.2 f' seed
-      (fun input hshort hnot => hagreeAll input hshort hnot) hgrow _ _ _ _
+      (fun input hshort _ => hagreeAll input hshort) hgrow _ _ _ _
       (shortMessage_keyMessage _ _ _ _) counter
   have hselection := selection_of_agree (truncateHash keyOutput)
     (keyMessages (sampleData keyOutput fixed highs remaining)) prepared.1 f' (preferCache prepared.2 f')

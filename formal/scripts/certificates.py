@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Generate leanSphincs/Proof/Certificates/H34: exact rational certificates for the FORS lifetimes of leanSphincs.
 
-The key, `v144m` (KEYS, set_key), has hash values of 18 bytes (D = 144, the target q / 2^143), WOTS+C of 36 chains
-of length 16 (target sum 340; key generation makes ceil(36 / 7) + 36 * 15 + 2 = 548 hash calls per leaf of the top
-layer, seven secrets per SHAKE256 call), a hypertree of three layers 22 + 6 + 6 (H = 34) and FORS of 18 trees of
-height 9, with two kept subtrees: b = 34 (the bots, every instance) and b = 21 (the hardware wallet: 2^9 leaves of the top
+The key, `leanSphincs` (KEYS, set_key), has hash values of 18 bytes (D = 144, the target q / 2^143), WOTS+C of 36 chains
+of length 16 (target sum 340; key generation makes 1 + 36 * 15 + 2 = 543 hash calls per leaf of the top
+layer, one SHAKE256 call for the 36 chain starts of a key), a hypertree of three layers 22 + 6 + 6 (H = 34) and FORS of 18 trees of
+height 9, with two kept subtrees: b = 34 (the automated users, every instance) and b = 21 (the standard users: 2^9 leaves of the top
 layer and everything below them); b is `subtreeHeight`, the index bits of the kept instances. A key signs at most N
 messages. PINNED pins, per kept subtree, the limit N at D - 1 = 143 bits, proved on two routes, with the split lx of
 the routes. The files are leanSphincs/Proof/Certificates/H34.lean (H34/) and leanSphincs/Proof/LifetimesH34.lean, where each
@@ -221,8 +221,8 @@ ELOW = Fr(27182818283, 10 ** 10)
 # q / 2^(D - 1). The WOTS+C code has CHAINS = v chains of length CHAIN_LENGTH = w (v log2(w) >= D). VC is the chain
 # bound v of the small-route checks (a codeword has at most v - 1 unit neighbours at one chain and v (v - 1) in all).
 # LEAF is the one parameter of the key-generation cost: the hash calls of key generation per leaf of the tree
-# (`Prefix.leafCost` of the scheme: ceil(v / s) + v (w - 1) + 2 = 548 here, the derivations of the chain starts,
-# s = SECRETS_PER_CALL per SHAKE256 call; the chain steps, the leaf hash and its tree node). It enters only the keygen
+# (`Prefix.leafCost` of the scheme: 1 + v (w - 1) + 2 = 543 here, the one SHAKE256 call that derives the chain
+# starts, read to n v bytes; the chain steps, the leaf hash and its tree node). It enters only the keygen
 # credit K (kcredit) of the large route; the option --leaf N of every command sets it. The certificates of another
 # LEAF are kernel-checked only where `Prefix.leafCost` of the scheme is that LEAF.
 
@@ -239,16 +239,16 @@ ELOW = Fr(27182818283, 10 ** 10)
 
 KEYS = {
     # hash values of 18 bytes, WOTS+C of 36 chains of 16 (target sum 340), a hypertree 22 + 6 + 6 (H = 34), FORS of
-    # 18 trees of height 9, seven secrets per SHAKE256 call: the bots keep every instance (b = 34), the hardware wallet 2^9
+    # 18 trees of height 9, one SHAKE256 call per WOTS+C key and per FORS tree: the automated users keep every instance (b = 34), the standard users 2^9
     # leaves of the top layer and everything below them (b = 21)
-    'v144m': dict(n=18, chains=36, clen=16, layers=(22, 6, 6), k=18, a=9, kept=(34, 21),
+    'leanSphincs': dict(n=18, chains=36, clen=16, layers=(22, 6, 6), k=18, a=9, kept=(34, 21),
                   params=None, family='hyper18'),
 }
 
 def set_key(name):
     """Select the key every function below works at (the globals of the parameter set, the moment tables and the
     pinned tables)."""
-    global KEY, N_BYTES, D, LEVEL, CHAINS, CHAIN_LENGTH, VC, SECRETS_PER_CALL, LEAF, LAYERS, TOP, TOTAL, KQ, FK, FA
+    global KEY, N_BYTES, D, LEVEL, CHAINS, CHAIN_LENGTH, VC, LEAF, LAYERS, TOP, TOTAL, KQ, FK, FA
     global KEPT, P1, P2, LIMITS, ATTACK
     kd = KEYS[name]
     KEY = name
@@ -257,8 +257,7 @@ def set_key(name):
     LEVEL = D - 1
     CHAINS, CHAIN_LENGTH = kd['chains'], kd['clen']
     VC = CHAINS
-    SECRETS_PER_CALL = 136 // N_BYTES      # secretsPerHash: the hash values that one SHAKE256 call of one permutation gives
-    LEAF = -(-CHAINS // SECRETS_PER_CALL) + CHAINS * (CHAIN_LENGTH - 1) + 2
+    LEAF = 1 + CHAINS * (CHAIN_LENGTH - 1) + 2     # one SHAKE256 call gives the chain starts of a key
     assert CHAINS * int(math.log2(CHAIN_LENGTH)) >= D
     LAYERS = kd['layers']
     TOP, TOTAL = LAYERS[0], sum(LAYERS)
@@ -280,12 +279,13 @@ def topKept(b):
 
 def kcredit(b):
     """Key generation, in hash calls (`Prefix.keygenHashCost`): LEAF per leaf of the kept part of the top layer (its
-    chain starts, its chains, its leaf hash and its tree node) and 2 per surrogate of the top layer above it (the
-    one key derivation from the seed, P and SK.prf, takes the place of the node that the kept part's root does not
-    have). The layers below the top one are not built by key generation (the signer computes them)."""
+    chain starts, its chains, its leaf hash and its tree node), 1 per level of the top layer above it (the node of
+    the spine; the one key derivation from the seed, P and SK.prf, takes the place of the node that the kept part's
+    root does not have) and, when there is such a level, the one SHAKE256 call that derives the surrogates. The
+    layers below the top one are not built by key generation (the signer computes them)."""
     kt = topKept(b)
     assert 0 < kt <= TOP
-    return LEAF * 2 ** kt + 2 * (TOP - kt)
+    return LEAF * 2 ** kt + (TOP - kt) + (1 if kt < TOP else 0)
 def betaWQ(qb): return Fr(2 * (2 ** D - qb) + 1, 2 ** (2 * D))
 
 # ---------------- the moment tables ----------------
@@ -1503,7 +1503,7 @@ def write_layout(path, text, single=False):
 #  * `attack`: an upper bound for the searches (the lifetime at which a digest query covers an instance's FORS trees
 #    with probability 2^-(D - 1), `attack_bits`); it is not used by any certificate.
 PINNED = {
-    'v144m': dict(
+    'leanSphincs': dict(
         limits={
             34: (1480000000, -7.609375),
             21: (715800, -5.5458984375),
@@ -1515,7 +1515,7 @@ def pinned_ok():
     """every kept subtree of the key has its limits pinned"""
     return tuple(LIMITS) == tuple(ATTACK) == KEPT
 
-set_key('v144m')    # the key of this tree
+set_key('leanSphincs')    # the key of this tree
 assert pinned_ok()
 
 def pname(c):
@@ -1540,7 +1540,8 @@ key `%(key)s`): hash values of %(n)d bytes (digests of `D = %(D)d` bits), WOTS+C
 %(layers)s (top first), FORS with %(k)d trees of height %(a)d. Each theorem holds for every `Params` with the key's
 fields (`Statements/Security.lean` applies them to `Params.%(params)s`): the digest size, the chain bound, the total height, the kept
 subtree height `b` (`subtreeHeight`: the top layer keeps `2^(b - %(below)d)` of its `2^%(t)d` leaves, the layers below
-are whole), the FORS shape, the keygen credit `K` (`Prefix.keygenHashCost` = `%(leaf)d · 2^(b - %(below)d) + 2 (%(t)d - (b - %(below)d))`)
+are whole), the FORS shape, the keygen credit `K` (`Prefix.keygenHashCost` = `%(leaf)d · 2^(b - %(below)d) + (%(t)d - (b - %(below)d))`, and one more
+for the derivation of the surrogates when the top layer is pruned, `b - %(below)d < %(t)d`)
 and the limit `N`, and a kept top layer that is not empty (`0 < keptHeight topLayer`). Each is
 `ForsPotential.det_bitsFLHD` (the small route at graded rates) at the chain bound `v = %(v)d`, applied to the certificates of the kept subtree
 (`Certificates/H%(h)d.lean`). -/

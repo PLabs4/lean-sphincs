@@ -12,7 +12,7 @@ public import leanSphincs.Proof.Base.Probability
 
 The library proves one key (`Params.hyper18`, `Statements/Security.lean`): hash values of 18 bytes, a hypertree of three
 layers of heights 22 (the top), 6 and 6 of WOTS+C keys of 36 chains of length 16 (target sum 340), FORS of
-18 trees of height 9, and a kept subtree of the top layer of height 9 (the hardware wallet) or 22 (the bots).
+18 trees of height 9, and a kept subtree of the top layer of height 9 (the standard users) or 22 (the automated users).
 The hash size and the WOTS+C code are fixed; the definitions take the shape of the hypertree as a
 parameter (`Params`): several layers whose top layer may be pruned. The key is its case
 `numLayers = 3`.
@@ -27,12 +27,10 @@ generation builds a kept subtree of the top layer; the kept instances are those 
 (`d = 1`) is the case of a pruned single tree. The few-time signature under every bottom leaf is
 **FORS** with `k = forsTrees` trees of height `a = forsHeight`:
 
-* a FORS leaf is the hash of a secret. The secrets of a tree are derived with SHAKE256, `s` per call
-  (`secretsPerHash`: `⌊136 / n⌋`, the hash values that one Keccak-f permutation gives; seven at 18
-  bytes): the derivation of the leaves `s g .. s g + s - 1` of tree `κ` (FIPS 205's `PRF` at
-  `FORS_PRF` with `word3 = κ 2^a + s g`, the address of its first leaf, read to `s n` bytes) gives leaf
-  `s g + i` its bytes `n i .. n i + n - 1`. A tree is `⌈2^a / s⌉` calls, the last one giving the
-  `2^a mod s` remaining secrets;
+* a FORS leaf is the hash of a secret. The `2^a` secrets of a tree are one SHAKE256 call: the
+  derivation of tree `κ` (FIPS 205's `PRF` at `FORS_PRF` with `word3 = κ 2^a`, the address of its
+  first leaf), read to `n 2^a` bytes (9,216 for the key), gives leaf `j` its bytes
+  `n j .. n j + n - 1`;
 * a tree is hashed up to its root (levels `1 .. a`), and the FORS key of an instance is
   `T_k(root_0 || ... || root_{k-1})`, one `n`-byte hash of the `k` roots (FIPS 205's `fors_pkFromSig`);
 * the digest is FIPS 205's `H_msg`, one call `H(R || P || root || M')` (`M'` the framing of the
@@ -46,10 +44,9 @@ generation builds a kept subtree of the top layer; the kept instances are those 
 At every layer a WOTS+C key signs an `n`-byte message: the FORS key at the bottom layer, the root of
 the tree below at a layer above. Its code is 36 chains of length 16 with target sum 340 at 18 bytes
 (`numChains`, `winternitzBits`, `targetSum`: its 144 bits of four-bit digits are the first
-144 bits of the 32-byte output of the encoding hash). Its chain starts are derived with SHAKE256, `s` per call: the
-derivation at `WOTS_PRF` with `word2 = s g` gives the chains `s g .. s g + s - 1` (chain `s g + i`
-starts at its bytes `n i .. n i + n - 1`); a key is `⌈v / s⌉` calls (6 for the key), and the last one
-gives the `v mod s` remaining chains when `s` does not divide `v`. Layers are numbered from the
+144 bits of the 32-byte output of the encoding hash). Its `v` chain starts are one SHAKE256 call: the
+derivation at `WOTS_PRF` (key pair the leaf, `word2 = word3 = 0`), read to `n v` bytes (648), gives
+chain `c` its bytes `n c .. n c + n - 1`. Layers are numbered from the
 top (`topLayer = 0`). Every tweakable hash input is FIPS 205's `PK.seed || ADRS || M`: the `n`-byte
 public parameter `P`, then the 32-byte address of the call (`fieldBytes`: the layer counted from the
 bottom, the tree on 12 bytes, the type, then the words `keypair`, `word2`, `word3`, every field
@@ -62,7 +59,7 @@ that signs the instance's key.
 
 The key derivation is SHAKE256 over `T || ADRS || S` (`deriveKeys`): `T` (`keyTag`), in the place of
 `P`, is the tag `leanSPHINCS`, six zero bytes and, as the last of its `n` bytes, the height of the
-kept subtree of the top layer (`keptHeight topLayer`: 9 for the hardware wallet, 22 for the bots);
+kept subtree of the top layer (`keptHeight topLayer`: 9 for the standard users, 22 for the automated users);
 `ADRS` has the type `KEYS = 9`; its answer gives `P` (its first `n` bytes) and the 32-byte secret
 `SK.prf` (the next 32). `T` binds the pruning profile: one seed gives the two profiles different
 `P`, `SK.prf` and secrets. Two Keccak-256 inputs have no
@@ -71,25 +68,32 @@ with `M'` pure SLH-DSA's framing of `m` under the tag) and the digest `R || P ||
 (`3 n + 49` bytes, 103 at 18 bytes; FIPS 205's `H_msg`). Their lengths are not those of a tweakable
 input of the scheme (`n + 32 + payload`, the payloads having `n`, `n + 4`, `2 n`, 32, `n k` and `n v`
 bytes: at 18 bytes 68, 72, 86, 82, `50 + 18 k` and `50 + 18 v`, 374 and 698 for the key) nor of each
-other, which separates them. The layout is leanVM's leanSPHINCS except for three changes: the key
-derivation and the secrets (the WOTS+C chain starts and the FORS secrets) are SHAKE256, several
-values per call, and the digest is FIPS 205's `H_msg`.
+other, which separates them. The key
+derivation and the secrets (the WOTS+C chain starts and the FORS secrets) are SHAKE256, one call
+per WOTS+C key and per FORS tree, and the digest is FIPS 205's `H_msg`.
 
 The seed `S` is where the model starts (`Seeded.keygenFromSeed`): a hash that an implementation makes
 before it, to derive `S` from another secret, is not in this model.
 
 **Two hash functions.** Every hash of the scheme is Keccak-256, which hashes these inputs as they are
 (FIPS 205's SHAKE instance, Keccak-256 standing in for SHAKE256), except the derivations from the
-seed of the key and of the secrets of the signer, which are SHAKE256 over `P || ADRS || S` (`T` in
-the place of `P` for the key; `n + 64` bytes), read to `s n` bytes: both within the rate of 136
-bytes, one Keccak-f permutation. Within SHAKE256 the address type separates them: `WOTS_PRF = 5`
-and `FORS_PRF = 6` for the secrets, `KEYS = 9` for the key, whose `T` also separates the pruning
+seed of the key, of the secrets of the signer and of the surrogates, which are SHAKE256 over
+`P || ADRS || S` (`T` in the place of `P` for the key; `n + 64` bytes, one block of the rate of 136
+bytes), read as the extendable-output function it is (`ShakeRead`): to `n + 32` bytes for the key,
+`n v` for the chain starts of a WOTS+C key, `n 2^a` for the secrets of a FORS tree and `n (t - k)`
+for the surrogates of the top layer, `t` its height and `k` the height of its kept part (50, 648,
+9,216 and, for the standard key, 234 bytes: 1, 5, 68 and 2 Keccak-f permutations, one for the input
+and one more per further block of 136 bytes read; no call for the surrogates when the top layer is
+whole). The seed `S` enters SHAKE256 only, never Keccak-256.
+Within SHAKE256 the address type separates them: `WOTS_PRF = 5`
+and `FORS_PRF = 6` for the secrets, `SURROGATE = 8`, `KEYS = 9` for the key, whose `T` also separates the pruning
 profiles (its last byte, the kept height of the top layer). The model has two random oracles, `HashSpec`
-for Keccak-256 (32-byte answers) and `ShakeSpec` for SHAKE256 (`s n`-byte answers): the two functions
+for Keccak-256 (32-byte answers) and `ShakeSpec` for SHAKE256 (answers of the longest read, `shakeBytes`:
+9,216 bytes for the key; a call gets the bytes it reads, the first ones, `shakePrefix`): the two functions
 run the same permutation on inputs padded with different domain bytes, so they are independent random
-functions when the permutation is ideal: `Proof/Transfer/` proves it (`Common.SufCma.rpm_bound`: a bound
+functions when the permutation is ideal: `Proof/Transfer/` proves it (`Transfer.rpm_bound`: a bound
 with the model's two random oracles holds over a random permutation with `Q² / 2^509` more, `Q` its
-calls), and `Statements/Security.lean` states the result (`hardwareWallet_rpm`, `bots_rpm`). A verifier never
+calls), and `Statements/Security.lean` states the result (`standardUsers`, `automatedUsers`). A verifier never
 calls SHAKE256: `Concrete` needs `HashSpec` alone. The verification costs (`Cost`) count Keccak-f
 permutations.
 -/
@@ -164,8 +168,8 @@ export Params (totalHeight numLayers forsTrees forsHeight lowerHeight subtreeHei
 340; a hypertree of `lay` layers and `H` index bits, the layers below the top of height `low`, the top
 layer of height `H - low (lay - 1)`; key generation keeps the first subtree of height `b` of the top layer, its leaves
 `0 .. 2^(b - low (lay - 1)) - 1` (the layers below the top are always whole); FORS with `k` trees of height `a`; at most
-`N` signatures. `Statements/Security.lean` uses `H = 34`, `lay = 3`, `low = 6`, `k = 18`, `a = 9`, with `b = 9` (hardware wallet)
-or `b = 22` (bots). -/
+`N` signatures. `Statements/Security.lean` uses `H = 34`, `lay = 3`, `low = 6`, `k = 18`, `a = 9`, with `b = 9` (standard users)
+or `b = 22` (automated users). -/
 abbrev Params.hyper18 (H lay low b k a N : Nat) (hlay : 0 < lay := by decide)
     (hlow : 5 ≤ low := by decide) (hle : low * lay ≤ H := by decide) (hH : H ≤ 34 := by decide)
     (htop : H ≤ 32 + low * (lay - 1) := by decide)
@@ -205,15 +209,12 @@ def digestBits : Nat := 8 * hashBytes
 /-- The public parameter `P` has the size of a hash value. -/
 def publicParameterBits : Nat := digestBits
 
-/-- The rate of SHAKE256 in bits: 136 bytes, what one Keccak-f permutation gives. -/
-def shakeRateBits : Nat := 1088
+/-- The bytes of the longest read of a SHAKE256 call, the secrets of a FORS tree or the chain starts
+of a WOTS+C key: `n · max(v, 2^a)`, 9,216 for the key (`n 2^a`, `a = 9`). -/
+def shakeBytes : Nat := hashBytes * max numChains (2 ^ forsHeight)
 
-/-- `s`, the secrets that one seed derivation gives: the hash values that one Keccak-f permutation
-of SHAKE256 gives, `⌊136 / 18⌋ = 7`. -/
-def secretsPerHash : Nat := shakeRateBits / digestBits
-
-/-- The bits read from one SHAKE256 call, `s` hash values: 1,008 (126 bytes). -/
-def shakeOutputBits : Nat := secretsPerHash * digestBits
+/-- The bits of an answer of the SHAKE256 oracle, those of the longest read: 73,728 for the key. -/
+def shakeOutputBits : Nat := 8 * shakeBytes
 
 /-- The positions of a WOTS+C chain, `2^w = 16`. -/
 def chainLength : Nat := 2 ^ winternitzBits
@@ -252,41 +253,6 @@ theorem digestAttemptLimit_le : digestAttemptLimit ≤ 2 ^ digestBits := digestA
 
 theorem two_pow_digestBits : 2 ^ digestBits = 2 * 2 ^ (digestBits - 1) := by
   rw [← pow_succ', Nat.sub_add_cancel digestBits_pos]
-
-/-- Seven secrets per derivation. -/
-theorem secretsPerHash_eq : secretsPerHash = 7 := by
-  rw [secretsPerHash, digestBits_eq]
-  decide
-
-theorem secretsPerHash_pos : 0 < secretsPerHash := by
-  rw [secretsPerHash_eq]
-  decide
-
-/-- The bits read from a call fit the rate: one Keccak-f permutation. -/
-theorem shakeOutputBits_le : shakeOutputBits ≤ shakeRateBits :=
-  Nat.div_mul_le_self _ _
-
-/-- The derivations that give `total` secrets, `⌈total / s⌉`: the last one gives the `total mod s`
-remaining secrets when `s` does not divide `total`. -/
-def groupCount (total : Nat) : Nat := (total + (secretsPerHash - 1)) / secretsPerHash
-
-/-- Secret `c` is one of derivation `c / s`. -/
-theorem div_lt_groupCount {total c : Nat} (h : c < total) :
-    c / secretsPerHash < groupCount total := by
-  have hs := secretsPerHash_pos
-  unfold groupCount
-  calc c / secretsPerHash < c / secretsPerHash + 1 := Nat.lt_succ_self _
-    _ = (c + secretsPerHash) / secretsPerHash := (Nat.add_div_right c hs).symm
-    _ ≤ (total + (secretsPerHash - 1)) / secretsPerHash := Nat.div_le_div_right (by omega)
-
-/-- The first secret of a derivation is one of the `total`. -/
-theorem group_first_lt {total g : Nat} (h : g < groupCount total) : secretsPerHash * g < total := by
-  have hs := secretsPerHash_pos
-  unfold groupCount at h
-  have h1 : (g + 1) * secretsPerHash ≤ total + (secretsPerHash - 1) :=
-    (Nat.le_div_iff_mul_le hs).mp h
-  have h2 : (g + 1) * secretsPerHash = secretsPerHash * g + secretsPerHash := by ring
-  omega
 
 theorem chainLength_eq : chainLength = 16 := by
   rw [chainLength, winternitzBits_eq]
@@ -340,12 +306,9 @@ abbrev Index := Fin (2 ^ totalHeight)
 abbrev TreeIndex := Fin (2 ^ totalHeight)
 /-- `e`, a leaf of a tree. Layer `lay` only uses the values below `2^layerHeight lay`. -/
 abbrev LeafIndex := Fin (2 ^ maxLayerHeight)
-/-- A SHAKE256 output as read: `s` hash values. -/
+/-- An answer of the SHAKE256 oracle: `shakeBytes` bytes, byte `i` its bits `8 i .. 8 i + 7`. -/
 abbrev ShakeOutput := BitVec shakeOutputBits
 abbrev ChainIndex := Fin numChains
-/-- The derivations of the chain starts of a one-time key: derivation `g` starts the chains
-`s g .. s g + s - 1` (those below `v`). -/
-abbrev ChainGroup := Fin (groupCount numChains)
 abbrev Digit := Fin chainLength
 abbrev ChainStep := Fin (chainLength - 1)
 abbrev Encoding := ChainIndex → Digit
@@ -359,10 +322,6 @@ abbrev FTree := Fin forsTrees
 abbrev FLeaf := Fin (2 ^ forsHeight)
 /-- A level of a FORS tree above the leaves, `1 .. a` (the root), as `level - 1`. -/
 abbrev FLevel := Fin forsHeight
-/-- The derivations of the secrets of a FORS tree: derivation `g` gives the secrets of the leaves
-`s g .. s g + s - 1` (those below `2^a`). -/
-abbrev LeafGroup := Fin (groupCount (2 ^ forsHeight))
-
 /-- The height of a layer: `h - ℓ (d - 1)` at the top (`maxLayerHeight`), `ℓ = lowerHeight` below. -/
 def layerHeight (lay : Layer) : Nat := if lay.val = 0 then maxLayerHeight else lowerHeight
 
@@ -379,9 +338,55 @@ def truncateHash (output : HashOutput) : Digest :=
   output.extractLsb' 0 digestBits
 
 /-- The part of the output of its derivation that starts chain `i` (or is the secret of leaf `i`):
-secret `i mod s` of the call, its bytes `n (i mod s) .. n (i mod s) + n - 1`. -/
+its bytes `n i .. n i + n - 1`. -/
 def secretOf (i : Nat) (output : ShakeOutput) : Digest :=
-  output.extractLsb' (digestBits * (i % secretsPerHash)) digestBits
+  output.extractLsb' (digestBits * i) digestBits
+
+/-! ### What a SHAKE256 call is read to -/
+
+/-- What a SHAKE256 call is read to: the key derivation to `P` and `SK.prf`, the derivation of a
+WOTS+C key to its `v` chain starts, the derivation of a FORS tree to its `2^a` secrets, the
+derivation of the surrogates to one per level of the top layer above its kept part. -/
+inductive ShakeRead where
+  | keys
+  | chains
+  | leaves
+  | surrogates
+deriving DecidableEq
+
+/-- The bytes read from a SHAKE256 call: `n + 32` (50), `n v` (648), `n 2^a` (9,216 for the key),
+`n (h - b)`, one hash value per level of the top layer above its kept part (234 for the standard
+key; `h - b` is the height of the top layer less that of its kept part). -/
+def ShakeRead.bytes : ShakeRead → Nat
+  | .keys => hashBytes + 32
+  | .chains => hashBytes * numChains
+  | .leaves => hashBytes * 2 ^ forsHeight
+  | .surrogates => hashBytes * (totalHeight - subtreeHeight)
+
+/-- The blocks of 136 bytes (the rate of SHAKE256) that a read covers, `⌈bytes / 136⌉`: 1, 5, 68 and 2
+for the standard key. The call costs the Keccak-f permutations of its input and one more per block after the
+first. -/
+def ShakeRead.blocks (read : ShakeRead) : Nat := (read.bytes - 1) / 136 + 1
+
+/-- A read is at most the longest read. -/
+theorem ShakeRead.bytes_le (read : ShakeRead) : read.bytes ≤ shakeBytes := by
+  have hn := hashBytes_eq
+  have hv := numChains_eq
+  cases read
+  · simp only [ShakeRead.bytes, shakeBytes, hn, hv]
+    have : 36 ≤ max 36 (2 ^ forsHeight) := le_max_left _ _
+    omega
+  · exact Nat.mul_le_mul_left _ (le_max_left _ _)
+  · exact Nat.mul_le_mul_left _ (le_max_right _ _)
+  · refine Nat.mul_le_mul_left _ (le_trans ?_ (le_max_left _ _))
+    have := Params.topHeight_le
+    have := Params.below_le
+    omega
+
+/-- The bytes of a SHAKE256 answer that a call reads, the first `read.bytes`: the other bytes are
+zero. -/
+def shakePrefix (read : ShakeRead) (output : ShakeOutput) : ShakeOutput :=
+  BitVec.ofNat shakeOutputBits (output.toNat % 2 ^ (8 * read.bytes))
 
 /-! ### The message digest: `DIGEST_BYTES` bytes from `⌈DIGEST_BYTES / 32⌉` calls
 
@@ -613,39 +618,32 @@ def messageDigestInput (parameter : PublicParameter) (root : Digest) (message : 
   bytesBE hashBytes randomness ++ bytesLE hashBytes parameter ++ bytesLE hashBytes root ++
     framedMessage message
 
-/-- The derivation of a chain of a one-time key: `c / s`. -/
-def chainGroup (chain : ChainIndex) : ChainGroup :=
-  ⟨chain.val / secretsPerHash, div_lt_groupCount chain.isLt⟩
-
 theorem two_pow_forsHeight : 2 ^ forsHeight = 2 * 2 ^ (forsHeight - 1) := by
   have := Params.forsHeight_ge
   rw [← pow_succ']
   congr 1
   omega
 
-/-- The derivation of the secret of a FORS leaf: `j / s`. -/
-def leafGroup (leaf : FLeaf) : LeafGroup :=
-  ⟨leaf.val / secretsPerHash, div_lt_groupCount leaf.isLt⟩
-
 /-- The seed derivations (FIPS 205's `PRF`). `ots` and `fors` are SHAKE256 calls: `ots` gives the
-starts of the chains `s g .. s g + s - 1` of the one-time key at a leaf, and `fors` the secrets of the
-leaves `s g .. s g + s - 1` of tree `κ` of instance `idx` (`secretOf`). `surrogate` is a Keccak-256
-call, which gives a surrogate sibling of the pruned top layer (its first `n` bytes). -/
+starts of the `v` chains of the one-time key at a leaf, and `fors` the secrets of the `2^a` leaves of
+tree `κ` of instance `idx` (`secretOf`); `surrogates` is the SHAKE256 call that gives the surrogate
+siblings of the pruned top layer, one per level; `keys` is the key derivation. Every one is a
+SHAKE256 call: the seed never enters Keccak-256. -/
 inductive KeygenDomain where
-  | ots (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex) (group : ChainGroup)
-  | fors (index : Index) (κ : FTree) (group : LeafGroup)
-  | surrogate (level : Fin maxLayerHeight)
+  | ots (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex)
+  | fors (index : Index) (κ : FTree)
+  | surrogates
   | keys
 deriving DecidableEq
 
-/-- The addresses of the seed derivations: `WOTS_PRF = 5` (key pair the leaf, `word2` the first
-chain of the derivation, `s g`), `FORS_PRF = 6` (the instance, `word3` the tree index of the first
-leaf of the derivation, `κ 2^a + s g`), `SURROGATE = 8` (`word2` the level), `KEYS = 9` (the key
-derivation: every other field 0). -/
+/-- The addresses of the seed derivations: `WOTS_PRF = 5` (key pair the leaf, `word2` and `word3`
+0), `FORS_PRF = 6` (the instance, `word3` the tree index of the first leaf of the tree, `κ 2^a`),
+`SURROGATE = 8` (the top layer, tree 0, every other field 0), `KEYS = 9` (the key derivation: every
+other field 0). -/
 def keygenDomainFields : KeygenDomain → TweakFields
-  | .ots lay tree leaf group => treeFields 5 lay tree leaf (secretsPerHash * group.val) 0
-  | .fors index κ group => instanceFields 6 index 0 (forsTreeIndex κ 0 (secretsPerHash * group.val))
-  | .surrogate level => globalFields 8 level 0
+  | .ots lay tree leaf => treeFields 5 lay tree leaf 0 0
+  | .fors index κ => instanceFields 6 index 0 (forsTreeIndex κ 0 0)
+  | .surrogates => treeFields 8 topLayer ⟨0, Nat.two_pow_pos _⟩ 0 0 0
   | .keys => globalFields 9 0 0
 
 /-- `P || ADRS || S`, FIPS 205's `PRF(PK.seed, SK.seed, ADRS)` (`n + 64` bytes). -/
@@ -698,12 +696,28 @@ signing. Hashing routines work in any monad with access to `HashSpec`. -/
 /-- A Keccak-256 query takes an arbitrary byte string and returns 32 bytes. -/
 abbrev HashSpec := HashInput →ₒ HashOutput
 
-/-- A SHAKE256 query takes an arbitrary byte string and returns the `s n = 126` bytes read from it: a
-second random oracle, independent of Keccak-256. -/
+/-- A SHAKE256 query takes an arbitrary byte string and returns the bytes of the longest read
+(`shakeBytes`, 9,216 for the key): a second random oracle, independent of Keccak-256. -/
 abbrev ShakeSpec := HashInput →ₒ ShakeOutput
 
 /-- The two hash functions of the scheme: Keccak-256 and SHAKE256. -/
 abbrev HashesSpec := HashSpec + ShakeSpec
+
+/-- **A SHAKE256 call of the scheme**: an input and what the call is read to. Its answer is the
+bytes read, the first `read.bytes` bytes of SHAKE256 of the input (the other bytes of the answer
+are zero). The signer's algorithms make these calls (`deriveSecrets`); with the SHAKE256 oracle a
+call is the prefix it reads of the oracle's answer (`shakeCallOfOracle`), and over the permutation
+it is SHAKE256 read to that length (`Scheme/OverPermutation.lean`). -/
+abbrev ShakeCallSpec := (HashInput × ShakeRead) →ₒ ShakeOutput
+
+/-- The hash calls of the scheme's algorithms: Keccak-256 and SHAKE256 read to a length. -/
+abbrev SchemeHashSpec := HashSpec + ShakeCallSpec
+
+/-- A SHAKE256 call where SHAKE256 is an oracle with answers of the longest read: the oracle's
+answer, cut to the bytes that the call reads. -/
+instance shakeCallOfOracle {m : Type → Type} [Functor m] [HasQuery ShakeSpec m] :
+    HasQuery ShakeCallSpec m where
+  query call := shakePrefix call.2 <$> HasQuery.query (spec := ShakeSpec) (m := m) call.1
 
 namespace Concrete
 
@@ -1015,31 +1029,26 @@ def keptHeight (lay : Layer) : Nat := if lay.val = 0 then subtreeHeight - height
 
 end Pruning
 
-/-- One seed derivation (FIPS 205's `PRF`), its first `n` bytes: a surrogate. -/
-def deriveKey {m : Type → Type} [Monad m] [HasQuery HashSpec m]
-    (parameter : PublicParameter) (domain : KeygenDomain) (seed : MasterSeed) : m Digest := do
-  return truncateHash (← Concrete.oracleHash (keygenHashInput parameter domain seed))
-
-/-- One derivation of secrets: SHAKE256 over `P || ADRS || S`, read to `s n` bytes. The starts of `s`
-chains of a one-time key, or the secrets of `s` leaves of a FORS tree, are its `s` parts
-(`secretOf`). -/
-def deriveSecrets {m : Type → Type} [HasQuery ShakeSpec m]
+/-- One derivation of secrets: SHAKE256 over `P || ADRS || S`, read to `read.bytes` bytes. The starts
+of the `v` chains of a one-time key, the secrets of the `2^a` leaves of a FORS tree, or the
+surrogates of the top layer, are its parts of `n` bytes, in order (`secretOf`). -/
+def deriveSecrets {m : Type → Type} [HasQuery ShakeCallSpec m] (read : ShakeRead)
     (parameter : PublicParameter) (domain : KeygenDomain) (seed : MasterSeed) : m ShakeOutput :=
-  HasQuery.query (spec := ShakeSpec) (m := m) (keygenHashInput parameter domain seed)
+  HasQuery.query (spec := ShakeCallSpec) (m := m) (keygenHashInput parameter domain seed, read)
 
 /-- `T`, in the place of `P` in the key derivation, binds the pruning profile of the key. Its `n = 18`
 bytes, little-endian as `P`'s, are the tag `leanSPHINCS` (bytes 0 to 10), six zero bytes (bytes 11 to
 16), then one byte, the height of the kept subtree of the top layer (byte 17: `keptHeight topLayer`,
-at most 32; 9 for the hardware wallet, 22 for the bots). Two keys that keep subtrees of different
+at most 32; 9 for the standard users, 22 for the automated users). Two keys that keep subtrees of different
 heights have different `T`: one seed gives them different `P`, `SK.prf` and secrets. -/
 def keyTag : PublicParameter :=
   BitVec.ofNat publicParameterBits (0x53434e494850536e61656c + 2 ^ 136 * keptHeight topLayer)
 
 /-- The key derivation: SHAKE256 over `T || ADRS || S` (`T = keyTag`, with the kept height of the top
-layer as its last byte; `ADRS` of type `KEYS = 9`, every other field 0), `n + 64` bytes, read as the
-secrets are. -/
-def deriveKeys {m : Type → Type} [HasQuery ShakeSpec m] (seed : MasterSeed) : m ShakeOutput :=
-  deriveSecrets keyTag .keys seed
+layer as its last byte; `ADRS` of type `KEYS = 9`, every other field 0), `n + 64` bytes, read to
+`n + 32` bytes (50). -/
+def deriveKeys {m : Type → Type} [HasQuery ShakeCallSpec m] (seed : MasterSeed) : m ShakeOutput :=
+  deriveSecrets .keys keyTag .keys seed
 
 /-- `P`, the first `n` bytes of the key derivation: the public parameter (FIPS 205's `PK.seed`). -/
 def keyParameter (keys : ShakeOutput) : PublicParameter := keys.extractLsb' 0 publicParameterBits
@@ -1057,7 +1066,7 @@ def truncateHashBE (output : HashOutput) : Digest :=
 
 /-- One hash per message, `PRF_msg(SK.prf, P, M')`, its first `n` bytes read as a big-endian integer
 (FIPS 205's deterministic `PRF_msg`, the output truncated as the tweakable hash's): the base
-randomizer `R0` (leanVM's randomizer). The other `32 - n` bytes of the output are not read. -/
+randomizer `R0`. The other `32 - n` bytes of the output are not read. -/
 def deriveRandomizer {m : Type → Type} [Monad m] [HasQuery HashSpec m]
     (prf : HashOutput) (parameter : PublicParameter)
     (message : Message) : m Randomness := do
@@ -1079,15 +1088,14 @@ structure SecretKey where
   root : Digest
   prf : HashOutput
 
-variable {m : Type → Type} [Monad m] [HasQuery HashSpec m] [HasQuery ShakeSpec m]
+variable {m : Type → Type} [Monad m] [HasQuery HashSpec m] [HasQuery ShakeCallSpec m]
 
-/-- `wots_secrets`: the starts of the `v` chains of the one-time key at a leaf, from `⌈v / s⌉`
-SHAKE256 calls: chain `c` starts at part `c mod s` of derivation `c / s`. -/
+/-- `wots_secrets`: the starts of the `v` chains of the one-time key at a leaf, from one SHAKE256
+call read to `n v` bytes: chain `c` starts at its bytes `n c .. n c + n - 1`. -/
 def otsSecrets (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
     (leaf : LeafIndex) (seed : MasterSeed) : m (ChainIndex → Digest) := do
-  let outputs ← sequenceFin fun group : ChainGroup =>
-    deriveSecrets parameter (.ots lay tree leaf group) seed
-  return fun chainIdx => secretOf chainIdx.val (outputs (chainGroup chainIdx))
+  let output ← deriveSecrets .chains parameter (.ots lay tree leaf) seed
+  return fun chainIdx => secretOf chainIdx.val output
 
 def oneTimePublicKey (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
     (leaf : LeafIndex) (seed : MasterSeed) : m (ChainIndex → Digest) := do
@@ -1126,36 +1134,48 @@ def treeNode (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
       let right ← treeNode parameter lay tree seed level (2 * nodeIdx + 1)
       tweakableHash parameter (.node lay tree (level + 1) nodeIdx) (nodePayload left right)
 
-/-- The surrogate sibling at `level >= b`, derived from the seed (`SURROGATE`). Honest calls
-have `level < h`. -/
-def surrogate (parameter : PublicParameter) (seed : MasterSeed) (level : Nat) : m Digest :=
-  if hlevel : level < maxLayerHeight then deriveKey parameter (.surrogate ⟨level, hlevel⟩) seed else pure 0
+/-- The surrogate siblings of a layer's tree above its kept part, by level: one SHAKE256 call
+(`SURROGATE`), read to `n (t - k)` bytes, `t` the height of the top layer and `k = keptHeight` that
+of its kept part, whose bytes `n j .. n j + n - 1` are the surrogate at level `k + j`.
+A layer that is whole (every layer below the top one, and the top layer of a key that keeps all its
+leaves) has no surrogate and makes no call. -/
+def surrogates (parameter : PublicParameter) (seed : MasterSeed) (lay : Layer) : m (Nat → Digest) :=
+  if keptHeight lay < layerHeight lay then do
+    let output ← deriveSecrets .surrogates parameter .surrogates seed
+    return fun level => secretOf (level - keptHeight lay) output
+  else
+    pure fun _ => 0
 
+omit [HasQuery ShakeCallSpec m] in
 /-- The node at level `k + steps` above the kept part (`k = keptHeight lay`), node `0` of its level:
-the kept part's root folded with the first `steps` surrogates, each the right sibling
-(`XmssTree::from_leaves`). -/
+the kept part's root folded with the first `steps` surrogates (`sibling`, by level), each the right
+sibling (`XmssTree::from_leaves`). -/
 def spineNode (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
-    (seed : MasterSeed) : Nat → m Digest
-  | 0 => treeNode parameter lay tree seed (keptHeight lay) 0
+    (sibling : Nat → Digest) (keptRoot : Digest) : Nat → m Digest
+  | 0 => pure keptRoot
   | steps + 1 => do
-      let below ← spineNode parameter lay tree seed steps
-      let sibling ← surrogate parameter seed (keptHeight lay + steps)
-      tweakableHash parameter (.node lay tree (keptHeight lay + steps + 1) 0) (nodePayload below sibling)
+      let below ← spineNode parameter lay tree sibling keptRoot steps
+      tweakableHash parameter (.node lay tree (keptHeight lay + steps + 1) 0)
+        (nodePayload below (sibling (keptHeight lay + steps)))
 
-/-- The root of a layer's tree: the spine's top (the whole tree's root below the top layer). -/
+/-- The root of a layer's tree: its surrogates (one SHAKE256 call, at the pruned top layer only),
+the root of its kept part, then the spine's top (the whole tree's root below the top layer). -/
 def treeRoot (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
-    (seed : MasterSeed) : m Digest :=
-  spineNode parameter lay tree seed (layerHeight lay - keptHeight lay)
+    (seed : MasterSeed) : m Digest := do
+  let sibling ← surrogates parameter seed lay
+  let keptRoot ← treeNode parameter lay tree seed (keptHeight lay) 0
+  spineNode parameter lay tree sibling keptRoot (layerHeight lay - keptHeight lay)
 
 /-- The authentication path of a kept leaf (`XmssTree::path`): nodes of the kept part below level
-`keptHeight`, surrogates from that level on. -/
+`keptHeight`, surrogates from that level on (one SHAKE256 call, at the pruned top layer only). -/
 def treePath (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
-    (seed : MasterSeed) (leaf : LeafIndex) : m (Fin (layerHeight lay) → Digest) :=
+    (seed : MasterSeed) (leaf : LeafIndex) : m (Fin (layerHeight lay) → Digest) := do
+  let sibling ← surrogates parameter seed lay
   sequenceFin fun level =>
     if level.val < keptHeight lay then
       treeNode parameter lay tree seed level.val (Nat.xor (leaf.val / 2 ^ level.val) 1)
     else
-      surrogate parameter seed level.val
+      pure (sibling level.val)
 
 end Seeded
 
@@ -1163,17 +1183,16 @@ namespace Seeded
 
 open Concrete
 
-variable {m : Type → Type} [Monad m] [HasQuery HashSpec m] [HasQuery ShakeSpec m]
+variable {m : Type → Type} [Monad m] [HasQuery HashSpec m] [HasQuery ShakeCallSpec m]
 
-/-- The secrets of the `2^a` leaves of one FORS tree (FIPS 205's `fors_skGen`), from `⌈2^a / s⌉`
-SHAKE256 calls: the secret of leaf `j` is part `j mod s` of derivation `j / s` of the tree. -/
+/-- The secrets of the `2^a` leaves of one FORS tree (FIPS 205's `fors_skGen`), from one SHAKE256
+call read to `n 2^a` bytes: the secret of leaf `j` is its bytes `n j .. n j + n - 1`. -/
 def forsSecrets (parameter : PublicParameter) (index : Index) (κ : FTree)
     (seed : MasterSeed) : m (FLeaf → Digest) := do
-  let outputs ← sequenceFin fun group : LeafGroup =>
-    deriveSecrets parameter (.fors index κ group) seed
-  return fun leaf => secretOf leaf.val (outputs (leafGroup leaf))
+  let output ← deriveSecrets .leaves parameter (.fors index κ) seed
+  return fun leaf => secretOf leaf.val output
 
-omit [HasQuery ShakeSpec m] in
+omit [HasQuery ShakeCallSpec m] in
 /-- A node of a FORS tree at tree level `level` over the secrets of its leaves (FIPS 205's
 `fors_node`): a leaf hashes its secret, a node its two children. -/
 def forsNode (parameter : PublicParameter) (index : Index) (κ : FTree) (secrets : FLeaf → Digest) :

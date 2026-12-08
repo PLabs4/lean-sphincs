@@ -8,7 +8,7 @@ public import leanSphincs.Proof.Seed.Coupling
 # From two random oracles to one
 
 The game of the statement has two random oracles, Keccak-256 and SHAKE256 (`HashWorld`,
-`Model/Game.lean`). The proofs work with the Keccak-256 oracle alone (`OracleWorld`). This file shows
+`Proof/Rom/Game.lean`). The proofs work with the Keccak-256 oracle alone (`OracleWorld`). This file shows
 that the lazy two-oracle run of any computation is an average, over a uniform table of SHAKE256
 answers on a finite set of inputs (the `short` ones), of lazy one-oracle runs of the computation in
 which every SHAKE256 query is absorbed (`absorbW`): the query becomes one Keccak-256 query on the

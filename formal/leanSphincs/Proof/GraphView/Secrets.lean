@@ -11,7 +11,7 @@ section
 /-!
 A hash output as its low `digestBits` bits (the digest the scheme keeps) and its unused high bits
 (`combine`, `split_combine`, `combine_split`), so a sampled output can be split without losing the
-part the adversary sees. Adapted from leanVM's OtsPrefixOracle.
+part the adversary sees.
 -/
 
 open OracleComp OracleSpec
@@ -45,7 +45,7 @@ section
 
 /-!
 Chain addresses, secret tables indexed by them, the address of a selected prefix segment, and
-secret tables whose selected coordinate is erased. Adapted from leanVM's OtsPrefixSecretSampling.
+secret tables whose selected coordinate is erased.
 -/
 
 open OracleComp OracleSpec

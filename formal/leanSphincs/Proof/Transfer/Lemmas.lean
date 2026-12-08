@@ -10,10 +10,13 @@ public import leanSphincs.Proof.Transfer.Defs
 # The permutation calls of a hash
 
 A hash of `n` bytes, Keccak-256 or SHAKE256, pads to `⌊n / 136⌋ + 1` blocks (`dualPad_length`), one
-permutation call each (leanVM's `keccakPad_length`, for the two functions' padding).
+permutation call each; SHAKE256 read to
+`i + 1` blocks calls the permutation `i` more times (`xofPad_length`).
 -/
 
-namespace Common
+namespace leanSphincs.Transfer
+
+open Model
 
 /-- Splitting a list whose length is a multiple of 136 gives a block per 136 bytes. -/
 theorem toBlocks_length (bs : List UInt8) (h : bs.length % 136 = 0) :
@@ -34,4 +37,20 @@ theorem dualPad_length (m : HashInput) :
   rw [toBlocks_length _ (by rw [padBytes_length]; omega), padBytes_length]
   omega
 
-end Common
+/-- **A hash query calls the permutation once per block of its padded message, and for SHAKE256
+once more per block read after the first.** -/
+theorem xofPad_length (m : XofInput) : (xofPadding.pad m).length = m.calls := by
+  rcases m with msg | ⟨msg, i⟩
+  · exact dualPad_length (.inl msg)
+  · show (dualPad (.inr msg) ++ List.replicate i zeroBlock).length = _
+    rw [List.length_append, List.length_replicate]
+    exact congrArg (· + i) (dualPad_length (.inr msg))
+
+/-- A hash query reads at most as many blocks as it calls the permutation. -/
+theorem xofOuts_length_le (m : XofInput) : (xofPadding.outs m).length ≤ m.calls := by
+  rcases m with msg | ⟨msg, i⟩
+  · simp [xofPadding, xofOuts, XofInput.calls]
+  · simp only [xofPadding, xofOuts, List.length_map, List.length_range, XofInput.calls]
+    omega
+
+end leanSphincs.Transfer

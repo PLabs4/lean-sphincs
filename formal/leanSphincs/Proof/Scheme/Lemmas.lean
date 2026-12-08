@@ -48,21 +48,21 @@ namespace Seeded
 
 open Concrete
 
-variable {m : Type → Type} [Monad m] [HasQuery HashSpec m] [HasQuery ShakeSpec m]
+variable {m : Type → Type} [Monad m] [HasQuery HashSpec m] [HasQuery ShakeCallSpec m]
 
-/-- The start of one chain of a one-time key: its part of the derivation of its group of chains. The
+/-- The start of one chain of a one-time key: its part of the derivation of the key. The
 signer calls `otsSecrets`; this is the value of each of its entries
 (`Completeness.eval_otsSecrets`). -/
 def otsStart (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
     (leaf : LeafIndex) (chainIdx : ChainIndex) (seed : MasterSeed) : m Digest := do
-  let output ← deriveSecrets parameter (.ots lay tree leaf (chainGroup chainIdx)) seed
+  let output ← deriveSecrets .chains parameter (.ots lay tree leaf) seed
   return secretOf chainIdx.val output
 
-/-- The secret of one FORS leaf: its part of the derivation of its group of leaves. The signer calls
+/-- The secret of one FORS leaf: its part of the derivation of its tree. The signer calls
 `forsSecrets`; this is the value of each of its entries. -/
 def forsSecret (parameter : PublicParameter) (index : Index) (κ : FTree) (leaf : FLeaf)
     (seed : MasterSeed) : m Digest := do
-  let output ← deriveSecrets parameter (.fors index κ (leafGroup leaf)) seed
+  let output ← deriveSecrets .leaves parameter (.fors index κ) seed
   return secretOf leaf.val output
 
 /-- Assemble the signature once a randomizer lands: the digest, the FORS opening and the layers. -/

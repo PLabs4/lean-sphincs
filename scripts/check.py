@@ -153,6 +153,7 @@ ESCAPES = (r"\b(sorry|admit|sorryAx|native_decide|ofReduceBool|implemented_by|ex
            r"|(\+native)\b|(#exit)\b")
 META = r"^\s*(?:(?:local|scoped|private|protected)\s+)*(notation|macro|macro_rules|syntax|elab|elab_rules|infix[lr]?|prefix|postfix|run_cmd|run_elab|run_meta|initialize|builtin_initialize)\b"
 META_IN = {"leanSphincs/Proof/Transfer/CostCombinators.lean": {"notation"}, "leanSphincs/Proof/Transfer/PiOnly.lean": {"notation"},
+           "leanSphincs/Proof/Transfer/TwoOracles.lean": {"notation"},
            "leanSphincs/Proof/Transfer/Lanes.lean": {"macro"}, "leanSphincs/AxiomsCheck.lean": {"run_cmd"},
            "leanSphincs/StatementsCheck.lean": {"run_cmd"}}
 OPAQUE_IN = {"leanSphincs/Proof/Seed/Model.lean", "leanSphincs/Proof/GraphView/Sampling.lean", "leanSphincs/Proof/LazyRun/GraphSampling.lean"}
@@ -180,14 +181,14 @@ for path, text in sources.items():
 # inside Lean (it fails to build if one differs), and leanSphincs/AxiomsCheck.lean pins their axioms. Here: the first
 # is the text below, written from the model's figures, and the second is the file this script knows.
 
-AXIOMS_CHECK_SHA256 = "6a63789c81697c00ea4195008a9c7397fa69fd829c37c1e0a927c77c500ccde7"
+AXIOMS_CHECK_SHA256 = "3017bf8fa55ba36e30411e1eb1091be79fbb1c39bca9100496c7e22de89c28cc"
 check(sha256("formal", "leanSphincs", "AxiomsCheck.lean") == AXIOMS_CHECK_SHA256, "formal/leanSphincs/AxiomsCheck.lean changed")
 
 # scripts/StatementsCheck.lean.in is that text with the model's figures left out (@NAME@): the statements and the
 # definitions it pins are the ones this script knows (its hash), and the figures are filled in from the model.
-TEMPLATE_SHA256 = "2b464bd72e50be02af560cd1c27f5991e78aca1610d580feba38f1dce0654eb1"
+TEMPLATE_SHA256 = "ca17e0f4dc3167c8207e0dc6e850a2b45c626fcc96d4bcf2873f892ed234371f"
 check(sha256("scripts", "StatementsCheck.lean.in") == TEMPLATE_SHA256, "scripts/StatementsCheck.lean.in changed")
-standard, bots = S.DEVICES
+standard, automated = S.DEVICES
 
 
 def parameters(key, device):
@@ -200,9 +201,10 @@ def parameters(key, device):
 assert all(x == S.LOWER[0] for x in S.LOWER)
 figures = {
     "BITS": S.BITS, "MESSAGE_BITS": 8 * S.MESSAGE, "SIZE": S.SIZE, "VERIFY": S.VERIFY,
-    "KEYGEN_STANDARD": S.keygen(standard["kept"]), "KEYGEN_BOTS": S.keygen(bots["kept"]),
-    "KEYGEN_CALLS_STANDARD": S.keygen_calls(standard["kept"]), "KEYGEN_CALLS_BOTS": S.keygen_calls(bots["kept"]),
-    "PARAMETERS": parameters("hardwareWalletKey", standard) + "\n" + parameters("botsKey", bots),
+    "KEYGEN_STANDARD": S.keygen(standard["kept"]), "KEYGEN_AUTOMATED": S.keygen(automated["kept"]),
+    "KEYGEN_CALLS_STANDARD": S.keygen_calls(standard["kept"]), "KEYGEN_CALLS_AUTOMATED": S.keygen_calls(automated["kept"]),
+    "LIMIT_STANDARD": S.LIMITS[S.reach(standard["kept"])], "LIMIT_AUTOMATED": S.LIMITS[S.reach(automated["kept"])],
+    "PARAMETERS": parameters("standardUsersKey", standard) + "\n" + parameters("automatedUsersKey", automated),
 }
 expected = read("scripts", "StatementsCheck.lean.in")
 check(set(re.findall(r"@([A-Z_]+)@", expected)) == set(figures), "scripts/StatementsCheck.lean.in: other figures than the model's")

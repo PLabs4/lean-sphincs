@@ -1,6 +1,6 @@
 module
 
-public import leanSphincs.Model.Game
+public import leanSphincs.Proof.Rom.Game
 public import leanSphincs.Proof.Scheme.Table
 
 @[expose] public section
@@ -8,7 +8,7 @@ public import leanSphincs.Proof.Scheme.Table
 /-!
 # The game of the one-oracle world
 
-The SUF-CMA game of `Model/Game.lean` with the Keccak-256 oracle alone (`OracleWorld`): the signer
+The SUF-CMA game of `Proof/Rom/Game.lean` with the Keccak-256 oracle alone (`OracleWorld`): the signer
 reads its SHAKE256 answers from a table (`ShakeTable`, `Scheme/Table.lean`), and the adversary has no
 SHAKE256 oracle. `Reduction/TwoOracles` shows that the game of the statement, with its two random
 oracles, is an average over uniform tables of games of this form, played by the adversary that

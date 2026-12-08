@@ -8,9 +8,11 @@ public import leanSphincs.Proof.Scheme.Table
 # The honest algorithms are natural in the hash oracles
 
 Key generation and signing (`Scheme/Definitions.lean`) are written once, for any monad with the two query
-capabilities, Keccak-256 (`HashSpec`) and SHAKE256 (`ShakeSpec`). The statement runs them with the two
-random oracles (`OracleComp HashesSpec`), the proofs with the Keccak-256 oracle and a table of
-SHAKE256 answers (`OracleComp HashSpec` with `ShakeTable`, `Scheme/Table.lean`).
+capabilities, Keccak-256 (`HashSpec`) and SHAKE256 read to a length (`ShakeCallSpec`). The statement
+runs them with the two random oracles (`OracleComp HashesSpec`, a SHAKE256 call the prefix it reads
+of the oracle's answer), the proofs with the Keccak-256 oracle and a table of SHAKE256 answers
+(`OracleComp HashSpec` with `ShakeTable`, `Scheme/Table.lean`), and the random-permutation model with
+the two sponges over the permutation.
 
 A monad morphism that preserves the two capabilities (`SchemeHom`) sends each algorithm to itself:
 `SchemeHom.map_keygenFromSeed`, `SchemeHom.map_sign`. The interpretation of the two oracles in the
@@ -32,19 +34,20 @@ attribute [local irreducible] digestAttemptLimit encodingAttemptLimit
 
 /-- A monad morphism that preserves the two hash-query capabilities. -/
 structure SchemeHom (m n : Type → Type) [Monad m] [Monad n]
-    [HasQuery HashSpec m] [HasQuery ShakeSpec m] [HasQuery HashSpec n] [HasQuery ShakeSpec n] where
+    [HasQuery HashSpec m] [HasQuery ShakeCallSpec m] [HasQuery HashSpec n]
+    [HasQuery ShakeCallSpec n] where
   map : {α : Type} → m α → n α
   map_pure : ∀ {α : Type} (a : α), map (pure a) = pure a
   map_bind : ∀ {α β : Type} (x : m α) (f : α → m β), map (x >>= f) = map x >>= fun a => map (f a)
   map_hash : ∀ input, map (HasQuery.query (spec := HashSpec) (m := m) input) =
     HasQuery.query (spec := HashSpec) (m := n) input
-  map_shake : ∀ input, map (HasQuery.query (spec := ShakeSpec) (m := m) input) =
-    HasQuery.query (spec := ShakeSpec) (m := n) input
+  map_shake : ∀ call, map (HasQuery.query (spec := ShakeCallSpec) (m := m) call) =
+    HasQuery.query (spec := ShakeCallSpec) (m := n) call
 
 namespace SchemeHom
 
 variable {m n : Type → Type} [Monad m] [Monad n]
-  [HasQuery HashSpec m] [HasQuery ShakeSpec m] [HasQuery HashSpec n] [HasQuery ShakeSpec n]
+  [HasQuery HashSpec m] [HasQuery ShakeCallSpec m] [HasQuery HashSpec n] [HasQuery ShakeCallSpec n]
   (φ : SchemeHom m n)
 
 /-! ### Control flow -/
@@ -91,12 +94,9 @@ theorem map_tweakableHash (parameter : PublicParameter) (domain : HashDomain) (p
     φ.map (tweakableHash parameter domain payload) = tweakableHash parameter domain payload := by
   simp only [tweakableHash, φ.map_bind, φ.map_pure, map_oracleHash]
 
-theorem map_deriveKey (parameter : PublicParameter) (domain : KeygenDomain) (seed : MasterSeed) :
-    φ.map (deriveKey parameter domain seed) = deriveKey parameter domain seed := by
-  simp only [deriveKey, φ.map_bind, φ.map_pure, map_oracleHash]
-
-theorem map_deriveSecrets (parameter : PublicParameter) (domain : KeygenDomain) (seed : MasterSeed) :
-    φ.map (deriveSecrets parameter domain seed) = deriveSecrets parameter domain seed :=
+theorem map_deriveSecrets (read : ShakeRead) (parameter : PublicParameter) (domain : KeygenDomain)
+    (seed : MasterSeed) :
+    φ.map (deriveSecrets read parameter domain seed) = deriveSecrets read parameter domain seed :=
   φ.map_shake _
 
 theorem map_deriveKeys (seed : MasterSeed) : φ.map (deriveKeys seed) = deriveKeys seed := by
@@ -151,7 +151,7 @@ theorem map_messageDigest (parameter : PublicParameter) (root : Digest) (message
 theorem map_otsSecrets (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
     (leaf : LeafIndex) (seed : MasterSeed) :
     φ.map (otsSecrets parameter lay tree leaf seed) = otsSecrets parameter lay tree leaf seed := by
-  simp only [otsSecrets, φ.map_bind, φ.map_pure, map_sequenceFin, map_deriveSecrets]
+  simp only [otsSecrets, φ.map_bind, φ.map_pure, map_deriveSecrets]
 
 theorem map_oneTimePublicKey (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
     (leaf : LeafIndex) (seed : MasterSeed) :
@@ -188,35 +188,36 @@ theorem map_treeNode (parameter : PublicParameter) (lay : Layer) (tree : TreeInd
   | zero => simp only [treeNode, φ.map_bind, map_oneTimePublicKey, map_leafHash]
   | succ level ih => simp only [treeNode, φ.map_bind, ih, map_tweakableHash]
 
-theorem map_surrogate (parameter : PublicParameter) (seed : MasterSeed) (level : Nat) :
-    φ.map (surrogate parameter seed level) = surrogate parameter seed level := by
-  simp only [surrogate, map_dite, map_deriveKey, φ.map_pure]
+theorem map_surrogates (parameter : PublicParameter) (seed : MasterSeed) (lay : Layer) :
+    φ.map (surrogates parameter seed lay) = surrogates parameter seed lay := by
+  simp only [surrogates, map_ite, φ.map_bind, map_deriveSecrets, φ.map_pure]
 
 theorem map_spineNode (parameter : PublicParameter) (lay : Layer)
-    (tree : TreeIndex) (seed : MasterSeed) (steps : Nat) :
-    φ.map (spineNode parameter lay tree seed steps) =
-      spineNode parameter lay tree seed steps := by
+    (tree : TreeIndex) (sibling : Nat → Digest) (keptRoot : Digest) (steps : Nat) :
+    φ.map (spineNode parameter lay tree sibling keptRoot steps) =
+      spineNode parameter lay tree sibling keptRoot steps := by
   induction steps with
-  | zero => simp only [spineNode, map_treeNode]
+  | zero => simp only [spineNode, φ.map_pure]
   | succ steps ih =>
-      simp only [spineNode, φ.map_bind, ih, map_surrogate, map_tweakableHash]
+      simp only [spineNode, φ.map_bind, ih, map_tweakableHash]
 
 theorem map_treeRoot (parameter : PublicParameter) (lay : Layer)
     (tree : TreeIndex) (seed : MasterSeed) :
     φ.map (treeRoot parameter lay tree seed) = treeRoot parameter lay tree seed := by
-  simp only [treeRoot, map_spineNode]
+  simp only [treeRoot, φ.map_bind, map_surrogates, map_treeNode, map_spineNode]
 
 theorem map_treePath (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
     (seed : MasterSeed) (leaf : LeafIndex) :
     φ.map (treePath parameter lay tree seed leaf) = treePath parameter lay tree seed leaf := by
-  simp only [treePath, map_sequenceFin, map_ite, map_treeNode, map_surrogate]
+  simp only [treePath, φ.map_bind, map_surrogates, map_sequenceFin, map_ite, map_treeNode,
+    φ.map_pure]
 
 /-! ### FORS -/
 
 theorem map_forsSecrets (parameter : PublicParameter) (index : Index) (κ : FTree)
     (seed : MasterSeed) :
     φ.map (forsSecrets parameter index κ seed) = forsSecrets parameter index κ seed := by
-  simp only [forsSecrets, φ.map_bind, φ.map_pure, map_sequenceFin, map_deriveSecrets]
+  simp only [forsSecrets, φ.map_bind, φ.map_pure, map_deriveSecrets]
 
 theorem map_forsNode (parameter : PublicParameter) (index : Index) (κ : FTree)
     (secrets : FLeaf → Digest) (level node : Nat) :
@@ -327,7 +328,12 @@ noncomputable def tableHom [ShakeTable] : SchemeHom (OracleComp HashesSpec) (Ora
   map_pure := fun a => simulateQ_pure _ a
   map_bind := fun x f => simulateQ_bind _ x f
   map_hash := fun input => simulateQ_spec_query tableImpl (.inl input)
-  map_shake := fun input => simulateQ_spec_query tableImpl (.inr input)
+  map_shake := fun call => by
+    show simulateQ tableImpl (shakePrefix call.2 <$>
+      (liftM (HashesSpec.query (.inr call.1)) : OracleComp HashesSpec ShakeOutput)) =
+        shakePrefix call.2 <$> tableQuery call.1
+    rw [simulateQ_map, simulateQ_spec_query]
+    rfl
 
 /-- Key generation with the two oracles, read in the one-oracle world, is key generation there. -/
 theorem simulateQ_tableImpl_keygenFromSeed [ShakeTable] (seed : MasterSeed) :

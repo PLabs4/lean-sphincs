@@ -8,7 +8,7 @@ public import Mathlib.Data.Nat.Bitwise
 /-!
 # Recovery: what the signer produces, the verifier accepts
 
-Adapted from leanVM b7a107256. One-time recovery returns the leaf the signer built,
+One-time recovery returns the leaf the signer built,
 and each FORS path returns its node. Scheme/Pruning.lean adds the surrogate spine;
 Scheme/Correctness.lean composes these facts into signer/verifier correctness.
 
@@ -45,12 +45,6 @@ variable (f : QueryImpl HashSpec Id)
     evalWithAnswerFn f (tweakableHash parameter domain payload : OracleComp HashSpec Digest)
       = truncateHash (f (tweakableHashInput parameter domain payload)) := by
   simp [tweakableHash]
-
-@[simp] theorem eval_deriveKey (parameter : PublicParameter) (domain : KeygenDomain)
-    (seed : MasterSeed) :
-    evalWithAnswerFn f (deriveKey parameter domain seed : OracleComp HashSpec Digest)
-      = truncateHash (f (keygenHashInput parameter domain seed)) := by
-  simp [deriveKey]
 
 
 @[simp] theorem eval_sequenceFin {α : Type} {n : Nat} (computation : Fin n → OracleComp HashSpec α) :
@@ -113,21 +107,22 @@ The signer walks each chain to the digit the encoding names; the verifier walks 
 
 variable [ShakeTable]
 
-/-- A derivation of secrets reads the table of SHAKE256 answers: the answer of its Keccak-256 query
-is not read. -/
-@[simp] theorem eval_deriveSecrets (parameter : PublicParameter) (domain : KeygenDomain)
-    (seed : MasterSeed) :
-    evalWithAnswerFn f (deriveSecrets parameter domain seed : OracleComp HashSpec ShakeOutput)
-      = ShakeTable.fn (keygenHashInput parameter domain seed) := by
-  rw [deriveSecrets_table, tableQuery, evalWithAnswerFn_bind, evalWithAnswerFn_pure]
+/-- A derivation of secrets reads the table of SHAKE256 answers, to the bytes of its read: the
+answer of its Keccak-256 query is not read. -/
+@[simp] theorem eval_deriveSecrets (read : ShakeRead) (parameter : PublicParameter)
+    (domain : KeygenDomain) (seed : MasterSeed) :
+    evalWithAnswerFn f (deriveSecrets read parameter domain seed : OracleComp HashSpec ShakeOutput)
+      = shakePrefix read (ShakeTable.fn (keygenHashInput parameter domain seed)) := by
+  rw [deriveSecrets_table, tableQuery, map_eq_bind_pure_comp, bind_assoc, evalWithAnswerFn_bind,
+    pure_bind, Function.comp_apply, evalWithAnswerFn_pure]
 
-/-- The key derivation reads the table of SHAKE256 answers at `T || ADRS || S`. -/
+/-- The key derivation reads the table of SHAKE256 answers at `T || ADRS || S`, to `n + 32` bytes. -/
 @[simp] theorem eval_deriveKeys (seed : MasterSeed) :
     evalWithAnswerFn f (deriveKeys seed : OracleComp HashSpec ShakeOutput)
-      = ShakeTable.fn (keygenHashInput keyTag .keys seed) :=
-  eval_deriveSecrets f keyTag .keys seed
+      = shakePrefix .keys (ShakeTable.fn (keygenHashInput keyTag .keys seed)) :=
+  eval_deriveSecrets f .keys keyTag .keys seed
 
-/-- One chain's secret, as the seed derives it: its part of the derivation of its group of chains. -/
+/-- One chain's secret, as the seed derives it: its part of the derivation of its key. -/
 def otsSecret (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex)
     (seed : MasterSeed) (chainIdx : ChainIndex) : Digest :=
   evalWithAnswerFn f (otsStart parameter lay tree leaf chainIdx seed : OracleComp HashSpec Digest)
@@ -136,17 +131,18 @@ theorem otsSecret_eq (parameter : PublicParameter) (lay : Layer) (tree : TreeInd
     (seed : MasterSeed) (chainIdx : ChainIndex) :
     otsSecret f parameter lay tree leaf seed chainIdx =
       secretOf chainIdx.val
-        (ShakeTable.fn (keygenHashInput parameter (.ots lay tree leaf (chainGroup chainIdx)) seed)) := by
-  simp only [otsSecret, otsStart, evalWithAnswerFn_bind, evalWithAnswerFn_pure, eval_deriveSecrets]
+        (ShakeTable.fn (keygenHashInput parameter (.ots lay tree leaf) seed)) := by
+  simp only [otsSecret, otsStart, evalWithAnswerFn_bind, evalWithAnswerFn_pure, eval_deriveSecrets,
+    secretOf_shakePrefix_chains]
 
-/-- The `⌈v / s⌉` derivations of a one-time key give the secret of each of its `v` chains. -/
+/-- The derivation of a one-time key gives the secret of each of its `v` chains. -/
 @[simp] theorem eval_otsSecrets (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
     (leaf : LeafIndex) (seed : MasterSeed) :
     evalWithAnswerFn f (otsSecrets parameter lay tree leaf seed : OracleComp HashSpec (ChainIndex → Digest))
       = otsSecret f parameter lay tree leaf seed := by
   funext chainIdx
-  simp only [otsSecrets, otsSecret_eq, evalWithAnswerFn_bind, evalWithAnswerFn_pure, eval_sequenceFin,
-    eval_deriveSecrets]
+  simp only [otsSecrets, otsSecret_eq, evalWithAnswerFn_bind, evalWithAnswerFn_pure,
+    eval_deriveSecrets, secretOf_shakePrefix_chains]
 
 /-- One chain's public endpoint. -/
 def otsEndpoint (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex)
@@ -323,7 +319,7 @@ section Tree
 
 variable (parameter : PublicParameter) (index : Index) (κ : FTree) (seed : MasterSeed)
 
-/-- The secret of a FORS leaf, as the seed derives it: its part of the derivation of its group of
+/-- The secret of a FORS leaf, as the seed derives it: its part of the derivation of its tree of
 leaves. -/
 def forsSecretValue (leaf : FLeaf) : Digest :=
   evalWithAnswerFn f (Seeded.forsSecret parameter index κ leaf seed : OracleComp HashSpec Digest)
@@ -331,9 +327,9 @@ def forsSecretValue (leaf : FLeaf) : Digest :=
 theorem forsSecretValue_eq (leaf : FLeaf) :
     forsSecretValue f parameter index κ seed leaf =
       secretOf leaf.val
-        (ShakeTable.fn (keygenHashInput parameter (.fors index κ (leafGroup leaf)) seed)) := by
+        (ShakeTable.fn (keygenHashInput parameter (.fors index κ) seed)) := by
   simp only [forsSecretValue, Seeded.forsSecret, evalWithAnswerFn_bind, evalWithAnswerFn_pure,
-    eval_deriveSecrets]
+    eval_deriveSecrets, secretOf_shakePrefix_leaves]
 
 /-- The `⌈2^a / s⌉` derivations of a FORS tree give the secret of each of its leaves. -/
 @[simp] theorem eval_forsSecrets :
@@ -341,7 +337,7 @@ theorem forsSecretValue_eq (leaf : FLeaf) :
       = forsSecretValue f parameter index κ seed := by
   funext leaf
   simp only [Seeded.forsSecrets, forsSecretValue_eq, evalWithAnswerFn_bind, evalWithAnswerFn_pure,
-    eval_sequenceFin, eval_deriveSecrets]
+    eval_deriveSecrets, secretOf_shakePrefix_leaves]
 
 /-- The honest value of a FORS node at tree level `level`. -/
 def forsNodeValue (level node : Nat) : Digest :=

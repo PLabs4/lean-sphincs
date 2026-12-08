@@ -16,7 +16,7 @@ it are pseudorandom surrogates) and grind the randomizer of a signature until it
 attempts on average; the two lower trees of a signature (64 leaves each) are rebuilt when it is made. Two modes:
 
     standard users (hardware wallets, phones, laptops)   keep 2^9 leaves of the top layer (16 KiB of cache), rebuild the lower trees
-    bots                                 keep the whole top layer, 2^22 leaves
+    automated users                      keep the whole top layer, 2^22 leaves
 
 A hash of a tree, of FORS or of a chain is Keccak-256(P || ADRS || payload) truncated to n bytes, P the n-byte
 public parameter and ADRS FIPS 205's 32-byte address (the WOTS+C encoding and the digest keep more of the 32 bytes:
@@ -31,8 +31,8 @@ leaf), each a permutation plus one per further 136 bytes. A verifier never deriv
 Keccak-256.
 
 The lifetimes, at 143 bits (BITS), are the limits formal/ proves (LIMITS), and nothing
-else: by reachable height r, the key signing with 2^r of the 2^34 FORS instances (21 = 9 + 6 + 6 for the hardware wallet,
-34 for the bots).
+else: by reachable height r, the key signing with 2^r of the 2^34 FORS instances (21 = 9 + 6 + 6 for the standard users,
+34 for the automated users).
 
     python3 scripts/scheme.py            a summary
     python3 scripts/scheme.py --json     every figure of the site (site/data.json)
@@ -63,8 +63,8 @@ ADRS = 32   # FIPS 205's address
 RATE = 136  # bytes Keccak-256 (and SHAKE256) absorbs per Keccak-f permutation
 
 # The two modes: the height of the subtree of the top layer each keeps (log2 of its leaves), its Keccak-f
-# permutations per second and its cache of tree nodes, in KiB. The hardware wallet's rate is measured
-# (github.com/TomWambsgans/hardware-wallet-benchmark); the bots run on a CPU, all cores, with a cache of 1 MiB
+# permutations per second and its cache of tree nodes, in KiB. The standard users' rate is a hardware wallet's, measured
+# (github.com/TomWambsgans/hardware-wallet-benchmark); the automated users run on a CPU, all cores, with a cache of 1 MiB
 # (the whole top layer, 2^(TOP + 1) - 1 nodes of 18 bytes, would be 144 MiB).
 DEVICES = [
     dict(name="Standard users", short="standard users", kept=9, rate=5_800, cache_kib=16),
@@ -88,8 +88,8 @@ def reach(b):
     return b + sum(LOWER)
 
 
-# The signature limits proved in Lean at 143 bits, by reachable height (formal/leanSphincs: the theorems hardwareWallet and
-# bots, in both models); scripts/check.py compares them with the Lean statements.
+# The signature limits proved in Lean at 143 bits, by reachable height (formal/leanSphincs: the theorems standardUsers and
+# automatedUsers, in the random permutation model); scripts/check.py compares them with the Lean statements.
 LIMITS = {21: 715_800, 34: 1_480_000_000}
 
 

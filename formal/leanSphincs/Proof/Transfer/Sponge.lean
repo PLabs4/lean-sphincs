@@ -5,7 +5,6 @@ public import VCVio.OracleComp.Constructions.SampleableType.Measure
 public import leanSphincs.Proof.Transfer.Defs
 public import leanSphincs.Proof.Transfer.Game2
 
--- Common/Model.lean
 section
 
 @[expose] public section
@@ -32,7 +31,9 @@ What is proved here: a fresh answer is uniform over the points not yet used
 open OracleComp OracleSpec MeasureTheory
 open scoped ENNReal
 
-namespace Common
+namespace leanSphincs.Transfer
+
+open Model
 
 variable {S : Type}
 
@@ -134,12 +135,11 @@ noncomputable def lazyFun : QueryImpl (permutationOracleSpec S) (StateT (Permuta
 
 end LazyPerm
 
-end Common
+end leanSphincs.Transfer
 end
 
 end
 
--- Common/Sponge.lean
 section
 
 @[expose] public section
@@ -159,9 +159,9 @@ padding is any injective map from messages to nonempty block lists with a decode
 (`Padding`). The monad `m` is arbitrary: `π` may be a pure function (`Id`), a query to a random
 permutation oracle (`OracleComp`), or any other effect.
 
-The concrete instance is the sponge of Keccak-256 and SHAKE256 together (`dualHashWith`): the
+The concrete instance is the sponge of Keccak-256 and SHAKE256 together (`xofHashWith`): the
 state is 200 bytes, the 25 little-endian 64-bit lanes of Keccak-f[1600]; the rate is its first 136
-bytes, the capacity its last 64 bytes (512 bits); the output is its first 126 bytes; the padding of
+bytes, the capacity its last 64 bytes (512 bits); the output of a state is its rate; the padding of
 a Keccak-256 input is `0x01 ‖ 0^* ‖ 0x80` (Keccak's domain byte `0x01`, not SHA-3's `0x06`), merged
 into `0x81` when one byte is left in the last block, and that of a SHAKE256 input
 `0x1F ‖ 0^* ‖ 0x80`, merged into `0x9F`.
@@ -171,14 +171,20 @@ strips the padding, reads the function off the first padding byte, and accepts e
 messages. So the two functions never absorb the same blocks (`dualPad_inl_ne_inr`), and are one
 sponge on the disjoint union of their inputs.
 
-Changed from leanVM's `formal/common/Common/Sponge.lean`: its section on Keccak-256's padding is
-proved here for a padding with any nonzero first byte (`stripPad_padBytes`), and the laws for the
-two functions' padding (`dualPadding.Lawful`); the model and the abstract sponge are leanVM's.
+SHAKE256's output is read block by block in a squeezing phase: after the padded message the state is
+permuted once more per block. Permuting a state unchanged is absorbing a zero block, so block `i` of
+the output is the rate of the state after the padded message and `i` zero blocks
+(`xofPad`, `spongeWith_xof_inr`). A padded message never ends with a zero block
+(`dualPad_getLast_ne_zeroBlock`: its last byte is nonzero), so these block lists decode
+(`xofPadding.Lawful`): the sponge with the squeezing phase is still one sponge with an injective
+padding, on the inputs tagged with a block index.
 -/
 
 set_option linter.unusedSectionVars false
 
-namespace Common
+namespace leanSphincs.Transfer
+
+open Model
 
 /-! ## Exclusive-or with cancellation -/
 
@@ -237,6 +243,15 @@ theorem absorbAll_cons {m : Type → Type} [Monad m] (π : SpState Dg E C → m 
     (s : SpState Dg E C) (B : Dg × E) (bs : List (Dg × E)) :
     absorbAll π s (B :: bs) = (π (absorb s B) >>= fun y ↦ absorbAll π y bs) := rfl
 
+@[simp] theorem absorbStates_nil {m : Type → Type} [Monad m]
+    (π : SpState Dg E C → m (SpState Dg E C)) (s : SpState Dg E C) :
+    absorbStates π s [] = pure [] := rfl
+
+theorem absorbStates_cons {m : Type → Type} [Monad m] (π : SpState Dg E C → m (SpState Dg E C))
+    (s : SpState Dg E C) (B : Dg × E) (bs : List (Dg × E)) :
+    absorbStates π s (B :: bs) =
+      (π (absorb s B) >>= fun y ↦ absorbStates π y bs >>= fun ys ↦ pure (y :: ys)) := rfl
+
 end Xor
 
 namespace Padding
@@ -250,6 +265,8 @@ class Lawful (P : Padding Msg Blk) : Prop where
   unpad_eq_some_iff : ∀ β m, P.unpad β = some m ↔ P.pad m = β
   /-- A padded message has at least one block. -/
   pad_ne_nil : ∀ m, P.pad m ≠ []
+  /-- Every message whose digest the sponge of `m` outputs pads to a prefix of the padding of `m`. -/
+  outs_prefix : ∀ m m', m' ∈ P.outs m → P.pad m' <+: P.pad m
 
 variable (P : Padding Msg Blk) [P.Lawful]
 
@@ -259,6 +276,10 @@ theorem unpad_eq_some_iff (β : List Blk) (m : Msg) : P.unpad β = some m ↔ P.
 
 /-- A padded message has at least one block. -/
 theorem pad_ne_nil (m : Msg) : P.pad m ≠ [] := Lawful.pad_ne_nil m
+
+/-- Every message whose digest the sponge of `m` outputs pads to a prefix of the padding of `m`. -/
+theorem outs_prefix {m m' : Msg} (h : m' ∈ P.outs m) : P.pad m' <+: P.pad m :=
+  Lawful.outs_prefix m m' h
 
 /-- The decoder inverts the padding. -/
 @[simp] theorem unpad_pad (m : Msg) : P.unpad (P.pad m) = some m :=
@@ -385,6 +406,10 @@ instance : dualPadding.Lawful where
     · rintro rfl
       exact dualUnpad_dualPad m
   pad_ne_nil := dualPad_ne_nil
+  outs_prefix m m' h := by
+    have h' : m' = m := by simpa [dualPadding] using h
+    subst h'
+    exact List.prefix_refl _
 
 /-- **The paddings of the two functions are disjoint**: no Keccak-256 input and SHAKE256 input have
 the same padded blocks. -/
@@ -394,43 +419,288 @@ theorem dualPad_inl_ne_inr (a b : List UInt8) : dualPad (.inl a) ≠ dualPad (.i
   rw [h, dualUnpad_dualPad] at h1
   cases h1
 
+/-! ## The squeezing phase -/
+
+theorem KBlock.toBytes_zeroBlock : KBlock.toBytes zeroBlock = List.replicate 136 0 := by
+  simp [KBlock.toBytes, zeroBlock]
+
+/-- The last byte of a padded message is nonzero. -/
+theorem padBytes_getLast? {first : UInt8} (msg : List UInt8) :
+    (padBytes first msg).getLast? = some (first ^^^ 0x80) ∨
+      (padBytes first msg).getLast? = some 0x80 := by
+  unfold padBytes
+  split_ifs
+  · left; exact List.getLast?_concat
+  · right; exact List.getLast?_concat
+
+/-- The merged last padding byte is nonzero. -/
+theorem HashInput.first_xor_ne_zero : ∀ m : HashInput, m.first ^^^ 0x80 ≠ 0
+  | .inl _ => by show (0x01 : UInt8) ^^^ 0x80 ≠ 0; decide
+  | .inr _ => by show (0x1F : UInt8) ^^^ 0x80 ≠ 0; decide
+
+/-- **A padded message never ends with a zero block**: its last byte is `0x80` or the merged
+`first ^^^ 0x80`. -/
+theorem dualPad_getLast_ne_zeroBlock (m : HashInput) :
+    (dualPad m).getLast (dualPad_ne_nil m) ≠ zeroBlock := by
+  intro h
+  have hb := blocksToBytes_dualPad m
+  rw [← List.dropLast_append_getLast (dualPad_ne_nil m), h, blocksToBytes, List.flatMap_append,
+    List.flatMap_singleton, KBlock.toBytes_zeroBlock] at hb
+  have hl : (padBytes m.first m.bytes).getLast? = some 0 := by
+    rw [← hb, List.getLast?_append]
+    simp
+  have hne := m.first_xor_ne_zero
+  rcases padBytes_getLast? (first := m.first) m.bytes with h1 | h1
+  · rw [hl] at h1
+    exact hne (Option.some.inj h1).symm
+  · rw [hl] at h1
+    exact absurd (Option.some.inj h1) (by decide)
+
+/-- Zero blocks at the head of a list are dropped up to the first other block. -/
+theorem dropWhile_zeroBlocks {B : KBlock} (h : B ≠ zeroBlock) (k : ℕ) (l : List KBlock) :
+    (List.replicate k zeroBlock ++ B :: l).dropWhile (· == zeroBlock) = B :: l := by
+  induction k with
+  | zero => simp [h]
+  | succ k ih => simp [List.replicate_succ, ih]
+
+/-- The blocks of a list before its trailing zero blocks, after a padded message and `i` zero
+blocks: the padded message. -/
+theorem core_dualPad_append (m : HashInput) (i : ℕ) :
+    ((dualPad m ++ List.replicate i zeroBlock).reverse.dropWhile (· == zeroBlock)).reverse =
+      dualPad m := by
+  have hl := List.dropLast_append_getLast (dualPad_ne_nil m)
+  have hrev : (dualPad m).reverse =
+      (dualPad m).getLast (dualPad_ne_nil m) :: (dualPad m).dropLast.reverse := by
+    conv_lhs => rw [← hl]
+    simp
+  rw [List.reverse_append, List.reverse_replicate, hrev,
+    dropWhile_zeroBlocks (dualPad_getLast_ne_zeroBlock m), ← hrev, List.reverse_reverse]
+
+/-- The zero blocks at the head of a list are a list of zero blocks. -/
+theorem takeWhile_zeroBlock_eq_replicate : ∀ l : List KBlock,
+    l.takeWhile (· == zeroBlock) =
+      List.replicate (l.takeWhile (· == zeroBlock)).length zeroBlock
+  | [] => rfl
+  | b :: l => by
+    by_cases h : b = zeroBlock
+    · subst h
+      simp only [List.takeWhile_cons, beq_self_eq_true, ↓reduceIte, List.length_cons,
+        List.replicate_succ]
+      rw [← takeWhile_zeroBlock_eq_replicate l]
+    · simp [h]
+
+/-- A block list is its blocks before the trailing zero blocks, then these zero blocks. -/
+theorem core_append_zeroBlocks (β : List KBlock) :
+    β = (β.reverse.dropWhile (· == zeroBlock)).reverse ++
+      List.replicate (β.length - (β.reverse.dropWhile (· == zeroBlock)).reverse.length)
+        zeroBlock := by
+  have h := List.takeWhile_append_dropWhile (p := (· == zeroBlock)) (l := β.reverse)
+  have ht := takeWhile_zeroBlock_eq_replicate β.reverse
+  have hlen : β.length = (β.reverse.takeWhile (· == zeroBlock)).length +
+      (β.reverse.dropWhile (· == zeroBlock)).length := by
+    rw [← List.length_append, h, List.length_reverse]
+  have hβ : β = (β.reverse.dropWhile (· == zeroBlock)).reverse ++
+      (β.reverse.takeWhile (· == zeroBlock)).reverse := by
+    rw [← List.reverse_append, h, List.reverse_reverse]
+  conv_lhs => rw [hβ]
+  congr 1
+  rw [ht, List.reverse_replicate, List.length_reverse]
+  congr 1
+  omega
+
+/-- **The decoder inverts the padding with the squeezing phase.** -/
+theorem xofUnpad_xofPad (m : XofInput) : xofUnpad (xofPad m) = some m := by
+  rcases m with msg | ⟨msg, i⟩
+  · have h := core_dualPad_append (.inl msg) 0
+    simp only [List.replicate_zero, List.append_nil] at h
+    simp only [xofUnpad, xofPad, h, dualUnpad_dualPad, ↓reduceIte]
+  · simp only [xofUnpad, xofPad, core_dualPad_append, dualUnpad_dualPad, List.length_append,
+      List.length_replicate, Nat.add_sub_cancel_left]
+
+/-- **The laws of the padding with the squeezing phase**: it is injective, and every block of an
+output read to several blocks is the rate of a state on the way to the last one. -/
+instance : xofPadding.Lawful where
+  unpad_eq_some_iff β m := by
+    constructor
+    · intro h
+      have hβ := core_append_zeroBlocks β
+      simp only [xofPadding, xofUnpad] at h
+      split at h
+      · next msg hd =>
+        have hpad : dualPad (.inl msg) = _ := (dualPadding.unpad_eq_some_iff _ _).mp hd
+        split_ifs at h with hlen
+        cases h
+        rw [hlen, Nat.sub_self, List.replicate_zero, List.append_nil] at hβ
+        show dualPad (.inl msg) = β
+        rw [hpad, ← hβ]
+      · next msg hd =>
+        have hpad : dualPad (.inr msg) = _ := (dualPadding.unpad_eq_some_iff _ _).mp hd
+        cases h
+        show dualPad (.inr msg) ++ List.replicate _ zeroBlock = β
+        rw [hpad, ← hβ]
+      · cases h
+    · rintro rfl
+      exact xofUnpad_xofPad m
+  pad_ne_nil m := by
+    rcases m with msg | ⟨msg, i⟩
+    · exact dualPad_ne_nil _
+    · exact fun h ↦ dualPad_ne_nil _ (List.append_eq_nil_iff.mp h).1
+  outs_prefix m m' h := by
+    rcases m with msg | ⟨msg, i⟩
+    · have h' : m' = .inl msg := by simpa [xofPadding, xofOuts] using h
+      subst h'
+      exact List.prefix_refl _
+    · simp only [xofPadding, xofOuts, List.mem_map, List.mem_range] at h
+      obtain ⟨j, hj, rfl⟩ := h
+      show dualPad (.inr msg) ++ List.replicate j zeroBlock <+:
+        dualPad (.inr msg) ++ List.replicate i zeroBlock
+      refine (List.prefix_append_right_inj _).mpr ?_
+      refine ⟨List.replicate (i - j) zeroBlock, ?_⟩
+      rw [← List.replicate_add]
+      congr 1
+      omega
+
 /-! ## The hash: Keccak-256 and SHAKE256 as one sponge -/
 
 /-- **The hash over a permutation `π` of the state**, in any monad: the sponge with rate 136 bytes,
 capacity 64 bytes, the padding of the input's function (Keccak-256's or SHAKE256's), the all-zero
-initial state, and the first 126 bytes of the final state as the output: SHAKE256 read to 126 bytes
-on `.inr msg`, and on `.inl msg` the 126 bytes whose first 32 are Keccak-256's digest. -/
-def dualHashWith {m : Type → Type} [Monad m] (π : KState → m KState) (msg : HashInput) :
-    m WideBytes :=
-  spongeWith dualPadding KState.zero π msg
+initial state, and the rates of the states that the input reads: on `.inl msg` the one block whose
+first 32 bytes are Keccak-256's digest, on `.inr (msg, i)` the first `i + 1` blocks of SHAKE256's
+output. -/
+def xofHashWith {m : Type → Type} [Monad m] (π : KState → m KState) (msg : XofInput) :
+    m (List RateBytes) :=
+  spongeWith xofPadding KState.zero π msg
 
-/-! ## The wide output and its two parts -/
+/-- The squeezing phase on byte states: the rate of the state, then `more` times the permutation
+and the rate of the new state. -/
+def squeezeB {m : Type → Type} [Monad m] (π : KState → m KState) : ℕ → KState → m (List RateBytes)
+  | 0, s => pure [s.1.1]
+  | more + 1, s => do
+    let y ← π s
+    let rest ← squeezeB π more y
+    pure (s.1.1 :: rest)
 
-@[simp] theorem WideBytes.digest_join (d : DigestBytes) (x : ExtBytes) :
-    (WideBytes.join d x).digest = d := by
+/-- Absorbing the zero block changes nothing. -/
+theorem absorb_zeroBlock (s : KState) : absorb s zeroBlock = s := by
+  obtain ⟨⟨a, b⟩, c⟩ := s
+  simp only [absorb, rxor, zeroBlock]
+  refine Prod.ext (Prod.ext (Vector.ext fun i hi ↦ ?_) (Vector.ext fun i hi ↦ ?_)) rfl
+  · change (Vector.zipWith (· ^^^ ·) a (Vector.replicate 136 0))[i] = a[i]
+    simp
+  · omega
+
+section States
+
+variable {m : Type → Type} [Monad m] [LawfulMonad m]
+
+/-- The last of the collected states is the state after absorbing. -/
+theorem map_absorbStates_last {Dg E C α : Type} [XorOp Dg] [XorOp E] [XorCancel Dg] [XorCancel E]
+    (π : SpState Dg E C → m (SpState Dg E C)) (f : SpState Dg E C → α) (d : SpState Dg E C) :
+    ∀ (bs : List (Dg × E)) (s : SpState Dg E C), bs ≠ [] →
+      (fun ss ↦ f (ss.getD (bs.length - 1) d)) <$> absorbStates π s bs = f <$> absorbAll π s bs
+  | [], _, h => absurd rfl h
+  | [B], s, _ => by
+    rw [absorbStates_cons, absorbAll_cons, map_bind, map_bind]
+    refine bind_congr fun y ↦ ?_
+    simp
+  | B :: B' :: bs, s, _ => by
+    rw [absorbStates_cons, absorbAll_cons, map_bind, map_bind]
+    refine bind_congr fun y ↦ ?_
+    rw [← map_absorbStates_last π f d (B' :: bs) y (by simp), map_bind, map_eq_bind_pure_comp]
+    refine bind_congr fun ys ↦ ?_
+    simp
+
+/-- The states after `i` zero blocks are the squeezing phase. -/
+theorem map_absorbStates_zeroBlocks (π : KState → m KState) (d : KState) :
+    ∀ (i : ℕ) (y : KState),
+      (fun ys ↦ (List.range (i + 1)).map fun j ↦ ((y :: ys).getD j d).1.1) <$>
+        absorbStates π y (List.replicate i zeroBlock) = squeezeB π i y
+  | 0, y => by simp [squeezeB]
+  | i + 1, y => by
+    rw [List.replicate_succ, absorbStates_cons, absorb_zeroBlock, squeezeB, map_bind]
+    refine bind_congr fun y' ↦ ?_
+    rw [← map_absorbStates_zeroBlocks π d i y', map_bind, bind_map_left]
+    refine bind_congr fun ys ↦ ?_
+    rw [map_pure, List.range_succ_eq_map, List.map_cons, List.map_map]
+    rfl
+
+/-- **The squeezing phase is absorbing zero blocks**: the rates of the states from the end of the
+blocks `bs` on, after `bs` and `i` zero blocks, are the squeezing phase after absorbing `bs`. -/
+theorem map_absorbStates_append_zeroBlocks (π : KState → m KState) (d : KState) (i : ℕ) :
+    ∀ (bs : List KBlock) (s : KState), bs ≠ [] →
+      (fun ss ↦ (List.range (i + 1)).map fun j ↦ (ss.getD (bs.length - 1 + j) d).1.1) <$>
+        absorbStates π s (bs ++ List.replicate i zeroBlock) = absorbAll π s bs >>= squeezeB π i
+  | [], _, h => absurd rfl h
+  | [B], s, _ => by
+    rw [List.singleton_append, absorbStates_cons, absorbAll_cons, map_bind, bind_assoc]
+    refine bind_congr fun y ↦ ?_
+    rw [absorbAll_nil, pure_bind, ← map_absorbStates_zeroBlocks π d i y, map_bind,
+      map_eq_bind_pure_comp]
+    refine bind_congr fun ys ↦ ?_
+    simp
+  | B :: B' :: bs, s, _ => by
+    rw [List.cons_append, absorbStates_cons, absorbAll_cons, map_bind, bind_assoc]
+    refine bind_congr fun y ↦ ?_
+    rw [← map_absorbStates_append_zeroBlocks π d i (B' :: bs) y (by simp), map_bind,
+      map_eq_bind_pure_comp]
+    refine bind_congr fun ys ↦ ?_
+    rw [map_pure, Function.comp_apply]
+    congr 1
+    refine List.map_congr_left fun j _ ↦ ?_
+    rw [List.length_cons, List.length_cons,
+      show bs.length + 1 + 1 - 1 + j = (bs.length + 1 - 1 + j) + 1 by omega, List.getD_cons_succ]
+
+/-- **Keccak-256 as the sponge**: the rate of the state after the padded input. -/
+theorem spongeWith_xof_inl (π : KState → m KState) (msg : List UInt8) :
+    xofHashWith π (.inl msg) =
+      (fun s : KState ↦ [s.1.1]) <$> absorbAll π KState.zero (dualPad (.inl msg)) := by
+  rw [xofHashWith, spongeWith, ← map_absorbStates_last π (fun s : KState ↦ [s.1.1]) KState.zero
+    (dualPad (.inl msg)) KState.zero (dualPad_ne_nil _)]
+  rfl
+
+/-- **SHAKE256 read to `i + 1` blocks as the sponge**: absorb the padded input, then squeeze. -/
+theorem spongeWith_xof_inr (π : KState → m KState) (msg : List UInt8) (i : ℕ) :
+    xofHashWith π (.inr (msg, i)) =
+      absorbAll π KState.zero (dualPad (.inr msg)) >>= squeezeB π i := by
+  rw [xofHashWith, spongeWith, ← map_absorbStates_append_zeroBlocks π KState.zero i
+    (dualPad (.inr msg)) KState.zero (dualPad_ne_nil _)]
+  congr 1
+  funext ss
+  have hpos : 0 < (dualPad (.inr msg)).length := List.length_pos_iff.mpr (dualPad_ne_nil _)
+  simp only [readOuts, xofPadding, xofOuts, List.map_map]
+  refine List.map_congr_left fun j _ ↦ ?_
+  simp only [Function.comp_apply, xofPad, List.length_append, List.length_replicate]
+  rw [show (dualPad (.inr msg)).length + j - 1 = (dualPad (.inr msg)).length - 1 + j by omega]
+
+end States
+
+/-! ## A block and its two parts -/
+
+@[simp] theorem RateBytes.digest_join (d : DigestBytes) (x : ExtBytes) :
+    (RateBytes.join d x).digest = d := by
   refine Vector.ext fun i hi ↦ ?_
-  simp [WideBytes.digest, WideBytes.join]
+  simp [RateBytes.digest, RateBytes.join]
 
-@[simp] theorem WideBytes.ext_join (d : DigestBytes) (x : ExtBytes) :
-    (WideBytes.join d x).ext = x := by
+@[simp] theorem RateBytes.ext_join (d : DigestBytes) (x : ExtBytes) :
+    (RateBytes.join d x).ext = x := by
   refine Vector.ext fun i hi ↦ ?_
-  simp [WideBytes.ext, WideBytes.join]
+  simp [RateBytes.ext, RateBytes.join]
 
-@[simp] theorem WideBytes.join_digest_ext (w : WideBytes) : WideBytes.join w.digest w.ext = w := by
+@[simp] theorem RateBytes.join_digest_ext (w : RateBytes) : RateBytes.join w.digest w.ext = w := by
   refine Vector.ext fun i hi ↦ ?_
-  simp only [WideBytes.join, WideBytes.digest, WideBytes.ext, Vector.getElem_ofFn]
+  simp only [RateBytes.join, RateBytes.digest, RateBytes.ext, Vector.getElem_ofFn]
   split_ifs with h
   · rfl
   · congr 1; omega
 
-/-- **The wide output is a digest and 94 more bytes.** -/
-def WideBytes.splitEquiv : WideBytes ≃ DigestBytes × ExtBytes where
+/-- **A block is a digest and 104 more bytes.** -/
+def RateBytes.splitEquiv : RateBytes ≃ DigestBytes × ExtBytes where
   toFun w := (w.digest, w.ext)
-  invFun p := WideBytes.join p.1 p.2
-  left_inv := WideBytes.join_digest_ext
+  invFun p := RateBytes.join p.1 p.2
+  left_inv := RateBytes.join_digest_ext
   right_inv p := by simp
 
-end Common
+end leanSphincs.Transfer
 end
 
 end

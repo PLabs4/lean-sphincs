@@ -9,15 +9,18 @@ public import leanSphincs.Proof.Transfer.Defs
 # Transfer: from the random-oracle model to the random-permutation model
 
 Security games of the other projects are stated in the random oracle model (ROM): every party
-hashes through a random oracle `H : Msg → Dg`. In the random-permutation model (RPM) `H` is the
+hashes through a random oracle `Msg → Dg`. In the random-permutation model (RPM) the hash `H` is the
 sponge over a random permutation `π` that every party may also query directly, forward and
-inverse. Indifferentiability (`indifferentiability`) moves any such game across:
+inverse; its answer at a message `m` is the list of the digests of the messages of `P.outs m` (one
+digest for a hash, every block of an extendable output), which the ROM answers with the random
+oracle's digests of these messages (`roOuts`, `romH`). Indifferentiability (`indifferentiability`)
+moves any such game across:
 
 * `transfer`: for a game made of an honest part using `H` only (`pre`, `post`) and an adversary `A`
   using `H`, `π` and `π⁻¹`, the RPM game and the ROM game against the ROM adversary `advS A`
-  (`A` with its permutation queries answered by the simulator, which queries `H`) give every event
-  probabilities within `indiffBound`; so every ROM bound for ROM adversaries transfers to the RPM
-  with the additive cost `indiffBound`;
+  (`A` with its permutation queries answered by the simulator, which queries the random oracle)
+  give every event probabilities within `indiffBound`; so every ROM bound for ROM adversaries
+  transfers to the RPM with the additive cost `indiffBound`;
 * `logImpl_reachable`: for a simulator that moves its state by the bookkeeping replayed from the
   adversary's transcript of permutation queries and answers (`replay`), run in the ROM, the
   simulator's state is that replay, and any invariant of its state and the random oracle's cache
@@ -30,7 +33,9 @@ set_option linter.unusedSectionVars false
 open OracleComp OracleSpec MeasureTheory
 open scoped ENNReal
 
-namespace Common
+namespace leanSphincs.Transfer
+
+open Model
 
 section Setting
 
@@ -43,35 +48,50 @@ variable {Dg E C Msg : Type}
 
 /-! ## Games with an honest part and an adversary -/
 
-/-- Embed a ROM computation (coins and `H`) into the distinguisher's oracles. -/
-def hEmbed : QueryImpl (unifSpec + roSpec Msg Dg)
+/-- Embed a computation of the honest parts (coins and the hash `H`, answered by the digests of a
+message's `outs`) into the distinguisher's oracles. -/
+def hEmbed : QueryImpl (unifSpec + roSpec Msg (List Dg))
     (OracleComp (dSpec Msg Dg (SpState Dg E C)))
   | .inl n => liftM ((dSpec Msg Dg (SpState Dg E C)).query (.inl n))
   | .inr m => liftM ((dSpec Msg Dg (SpState Dg E C)).query (.inr (.inl m)))
 
-/-- A ROM computation as a distinguisher computation that never queries `π`. -/
-def liftH {α : Type} (X : OracleComp (unifSpec + roSpec Msg Dg) α) :
+/-- A computation of the honest parts as a distinguisher computation that never queries `π`. -/
+def liftH {α : Type} (X : OracleComp (unifSpec + roSpec Msg (List Dg)) α) :
     OracleComp (dSpec Msg Dg (SpState Dg E C)) α :=
   simulateQ (hEmbed (E := E) (C := C)) X
 
-/-- Running a lifted ROM computation in the ideal world runs it and keeps the simulator. -/
-theorem run_idealImpl_liftH {α : Type} (X : OracleComp (unifSpec + roSpec Msg Dg) α)
+/-- The honest parts' hash in the random oracle model: coins forwarded, a hash query at `m` the
+random oracle's digests of the messages of `P.outs m` (`roOuts`). -/
+noncomputable def outsImpl : QueryImpl (unifSpec + roSpec Msg (List Dg))
+    (OracleComp (unifSpec + roSpec Msg Dg))
+  | .inl n => liftM ((unifSpec + roSpec Msg Dg).query (.inl n))
+  | .inr m => roOuts P m
+
+/-- A computation of the honest parts in the random oracle model. -/
+noncomputable def romH {α : Type} (X : OracleComp (unifSpec + roSpec Msg (List Dg)) α) :
+    OracleComp (unifSpec + roSpec Msg Dg) α :=
+  simulateQ (outsImpl P) X
+
+/-- Running a lifted computation of the honest parts in the ideal world runs it in the random
+oracle model and keeps the simulator. -/
+theorem run_idealImpl_liftH {α : Type} (X : OracleComp (unifSpec + roSpec Msg (List Dg)) α)
     (σ : SimState Dg E C) :
-    (simulateQ (idealImpl P) (liftH (E := E) (C := C) X)).run σ = (·, σ) <$> X := by
-  unfold liftH
+    (simulateQ (idealImpl P) (liftH (E := E) (C := C) X)).run σ = (·, σ) <$> romH P X := by
+  unfold liftH romH
   induction X using OracleComp.inductionOn generalizing σ with
   | pure a => simp
   | query_bind t k ih =>
-    rw [simulateQ_query_bind, simulateQ_bind, StateT.run_bind]
+    rw [simulateQ_query_bind, simulateQ_bind, StateT.run_bind, simulateQ_query_bind]
     rcases t with n | m
-    · simp only [hEmbed, simulateQ_query, OracleQuery.input_query, OracleQuery.cont_query,
-        id_map, idealImpl, StateT.run_monadLift, monadLift_self, bind_assoc, pure_bind, ih]
+    · simp only [hEmbed, outsImpl, simulateQ_query, OracleQuery.input_query,
+        OracleQuery.cont_query, id_map, idealImpl, StateT.run_monadLift, monadLift_self,
+        bind_assoc, pure_bind, ih]
       simp [map_eq_bind_pure_comp]
       rfl
-    · simp only [hEmbed, simulateQ_query, OracleQuery.input_query, OracleQuery.cont_query,
-        id_map, idealImpl, StateT.run_monadLift, monadLift_self, bind_assoc, pure_bind, ih]
+    · simp only [hEmbed, outsImpl, simulateQ_query, OracleQuery.input_query,
+        OracleQuery.cont_query, id_map, idealImpl, StateT.run_monadLift, monadLift_self,
+        bind_assoc, pure_bind, ih]
       simp [map_eq_bind_pure_comp]
-      rfl
 
 /-- **The ROM adversary of an RPM adversary**: `A` with its permutation queries answered by the
 simulator, from its initial state, which queries the random oracle. -/
@@ -85,18 +105,19 @@ noncomputable def romRun {α : Type} (X : OracleComp (unifSpec + roSpec Msg Dg) 
 
 /-- The RPM game: an honest part using `H`, the adversary using `H`, `π`, `π⁻¹`, an honest part
 using `H`. -/
-def rpmGame {β γ δ : Type} (pre : OracleComp (unifSpec + roSpec Msg Dg) β)
+def rpmGame {β γ δ : Type} (pre : OracleComp (unifSpec + roSpec Msg (List Dg)) β)
     (A : β → OracleComp (dSpec Msg Dg (SpState Dg E C)) γ)
-    (post : β → γ → OracleComp (unifSpec + roSpec Msg Dg) δ) :
+    (post : β → γ → OracleComp (unifSpec + roSpec Msg (List Dg)) δ) :
     OracleComp (dSpec Msg Dg (SpState Dg E C)) δ :=
   liftH (E := E) (C := C) pre >>= fun x ↦ A x >>= fun a ↦ liftH (E := E) (C := C) (post x a)
 
-/-- The ideal world of an RPM game is the ROM game against the simulated adversary. -/
-theorem idealGame_rpmGame {β γ δ : Type} (pre : OracleComp (unifSpec + roSpec Msg Dg) β)
+/-- The ideal world of an RPM game is the ROM game against the simulated adversary, the honest
+parts' hash the random oracle's digests of the query's `outs` (`romH`). -/
+theorem idealGame_rpmGame {β γ δ : Type} (pre : OracleComp (unifSpec + roSpec Msg (List Dg)) β)
     (A : β → OracleComp (dSpec Msg Dg (SpState Dg E C)) γ)
-    (post : β → γ → OracleComp (unifSpec + roSpec Msg Dg) δ) :
+    (post : β → γ → OracleComp (unifSpec + roSpec Msg (List Dg)) δ) :
     idealGame P iv (rpmGame pre A post) =
-      romRun (pre >>= fun x ↦ advS P iv (A x) >>= fun a ↦ post x a) := by
+      romRun (romH P pre >>= fun x ↦ advS P iv (A x) >>= fun a ↦ romH P (post x a)) := by
   simp only [idealGame, romRun, rpmGame, advS]
   congr 2
   simp only [simulateQ_bind, StateT.run'_eq, StateT.run_bind, run_idealImpl_liftH,
@@ -107,15 +128,18 @@ theorem idealGame_rpmGame {β γ δ : Type} (pre : OracleComp (unifSpec + roSpec
 /-- **Transfer.** For an RPM game made of honest parts using `H` only and an adversary `A` with
 `H`, `π` and `π⁻¹`, whose hash and permutation calls cost at most `q` in all (`queryCost`: a hash
 call costs its padded length in blocks), every event has probabilities in the RPM and in the ROM
-against the ROM adversary `advS P iv A` within `indiffBound |S| |C| q`. -/
-theorem transfer {β γ δ : Type} (pre : OracleComp (unifSpec + roSpec Msg Dg) β)
+(the honest parts' hash read by `romH`) against the ROM adversary `advS P iv A` within
+`indiffBound |S| |C| q`. -/
+theorem transfer {β γ δ : Type} (pre : OracleComp (unifSpec + roSpec Msg (List Dg)) β)
     (A : β → OracleComp (dSpec Msg Dg (SpState Dg E C)) γ)
-    (post : β → γ → OracleComp (unifSpec + roSpec Msg Dg) δ) (q : ℕ)
+    (post : β → γ → OracleComp (unifSpec + roSpec Msg (List Dg)) δ) (q : ℕ)
     (hq : QueryCostAtMost (rpmGame pre A post) (queryCost (Dg := Dg) P) q) (p : δ → Prop) :
     Pr{let a ← realGame P iv (rpmGame pre A post)}[p a] ≤
-        Pr{let a ← romRun (pre >>= fun x ↦ advS P iv (A x) >>= fun a ↦ post x a)}[p a] +
+        Pr{let a ← romRun (romH P pre >>= fun x ↦ advS P iv (A x) >>= fun a ↦
+          romH P (post x a))}[p a] +
           indiffBound (Fintype.card (SpState Dg E C)) (Fintype.card C) q ∧
-      Pr{let a ← romRun (pre >>= fun x ↦ advS P iv (A x) >>= fun a ↦ post x a)}[p a] ≤
+      Pr{let a ← romRun (romH P pre >>= fun x ↦ advS P iv (A x) >>= fun a ↦
+          romH P (post x a))}[p a] ≤
         Pr{let a ← realGame P iv (rpmGame pre A post)}[p a] +
           indiffBound (Fintype.card (SpState Dg E C)) (Fintype.card C) q := by
   rw [← idealGame_rpmGame]
@@ -232,4 +256,4 @@ end Logged
 
 end Setting
 
-end Common
+end leanSphincs.Transfer

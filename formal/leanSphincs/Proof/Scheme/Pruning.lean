@@ -1,14 +1,15 @@
 module
 
 public import leanSphincs.Proof.Scheme.Recovery
+public import leanSphincs.Proof.Seed.Slots
 
 @[expose] public section
 
 /-!
 Correctness of the pruned Merkle path, including the surrogate spine, at every layer: the top
-layer's kept subtree and its surrogates, and the whole trees below the top layer (whose kept part
-is the whole tree, with no surrogate). The argument holds for every hash function, height and
-shape. The chain recovery lemmas are adapted from leanVM b7a107256.
+layer's kept subtree and its surrogates (the parts of one SHAKE256 answer, `surrogateTable`), and the
+whole trees below the top layer (whose kept part is the whole tree, with no surrogate). The argument holds for every hash function, height and
+shape.
 -/
 
 open OracleComp
@@ -135,14 +136,55 @@ theorem landed_of_kept_top (index : Index)
 
 variable [ShakeTable]
 
+/-- The surrogate sibling at a level of the top layer, as the seed derives it: its part of the
+SHAKE256 answer at the surrogates' input, part `level - k` at a level above the kept part
+(`surrogateSlot`). -/
+def surrogateValue (parameter : PublicParameter) (seed : MasterSeed) (level : Nat) : Digest :=
+  secretOf (surrogateSlot level) (ShakeTable.fn (keygenHashInput parameter .surrogates seed))
+
+/-- The surrogate siblings of a layer by level, as the seed derives them: the parts of the one
+SHAKE256 answer at the surrogates' input for a pruned layer, zero for a whole one. -/
+def surrogateTable (parameter : PublicParameter) (seed : MasterSeed) (lay : Layer) : Nat → Digest :=
+  evalWithAnswerFn f (surrogates parameter seed lay : OracleComp HashSpec (Nat → Digest))
+
+/-- The surrogates of a pruned layer are read from the table of SHAKE256 answers. -/
+theorem surrogateTable_of_lt (parameter : PublicParameter) (seed : MasterSeed) (lay : Layer)
+    (h : keptHeight lay < layerHeight lay) :
+    surrogateTable f parameter seed lay = fun level =>
+      secretOf (level - keptHeight lay) (shakePrefix .surrogates
+        (ShakeTable.fn (keygenHashInput parameter .surrogates seed))) := by
+  simp only [surrogateTable, surrogates, ite_eq_left h, evalWithAnswerFn_bind, evalWithAnswerFn_pure,
+    eval_deriveSecrets]
+
+/-- A surrogate of a pruned layer, at a level of the layer, is its part of the SHAKE256 answer. -/
+theorem surrogateTable_apply (parameter : PublicParameter) (seed : MasterSeed) (lay : Layer)
+    {level : Nat} (hlow : keptHeight lay ≤ level) (hhigh : level < layerHeight lay) :
+    surrogateTable f parameter seed lay level = surrogateValue parameter seed level := by
+  have htop : lay = topLayer := by
+    by_contra hne
+    have := keptHeight_of_ne_top lay (fun h0 => hne (Fin.ext h0))
+    omega
+  subst htop
+  have hlt : level < maxLayerHeight := lt_of_lt_of_le hhigh (layerHeight_le topLayer)
+  have hsub := maxLayerHeight_sub_keptHeight
+  rw [surrogateTable_of_lt f parameter seed topLayer (by omega), surrogateValue,
+    surrogateSlot_of_le hlow hlt]
+  exact secretOf_shakePrefix_surrogates _ (by rw [← hsub, ← layerHeight_top]; omega)
+
+/-- A whole layer has no surrogate. -/
+theorem surrogateTable_of_not_lt (parameter : PublicParameter) (seed : MasterSeed) (lay : Layer)
+    (h : ¬keptHeight lay < layerHeight lay) :
+    surrogateTable f parameter seed lay = fun _ => 0 := by
+  simp only [surrogateTable, surrogates, ite_eq_right h, evalWithAnswerFn_pure]
+
 theorem eval_treePath (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
     (seed : MasterSeed) (leaf : LeafIndex) (level : Fin (layerHeight lay)) :
     evalWithAnswerFn f (Seeded.treePath parameter lay tree seed leaf
         : OracleComp HashSpec (Fin (layerHeight lay) → Digest)) level
       = if level.val < keptHeight lay then
           node f parameter lay tree seed level.val (Nat.xor (leaf.val / 2 ^ level.val) 1)
-        else evalWithAnswerFn f (surrogate parameter seed level.val : OracleComp HashSpec Digest) := by
-  simp only [Seeded.treePath, eval_sequenceFin]
+        else surrogateTable f parameter seed lay level.val := by
+  simp only [Seeded.treePath, evalWithAnswerFn_bind, eval_sequenceFin]
   split <;> rfl
 
 omit [ShakeTable] in
@@ -155,16 +197,15 @@ theorem kept_div (lay : Layer) (leaf : LeafIndex)
 /-- The kept part's path followed by the surrogate siblings recovers every node of the spine. -/
 theorem eval_treeFold_spine (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
     (seed : MasterSeed) (leaf : LeafIndex) (hkept : Kept lay leaf)
-    (path : Nat → Digest)
+    (path : Nat → Digest) (sibling : Nat → Digest)
     (hlow : ∀ level, level < keptHeight lay →
       path level = node f parameter lay tree seed level (Nat.xor (leaf.val / 2 ^ level) 1))
     (steps : Nat)
-    (hhigh : ∀ t, t < steps → path (keptHeight lay + t) =
-      evalWithAnswerFn f (surrogate parameter seed (keptHeight lay + t)
-        : OracleComp HashSpec Digest)) :
+    (hhigh : ∀ t, t < steps → path (keptHeight lay + t) = sibling (keptHeight lay + t)) :
     evalWithAnswerFn f (treeFold parameter lay tree leaf path (keptHeight lay + steps)
       (node f parameter lay tree seed 0 leaf.val) : OracleComp HashSpec Digest) =
-    evalWithAnswerFn f (spineNode parameter lay tree seed steps : OracleComp HashSpec Digest) := by
+    evalWithAnswerFn f (spineNode parameter lay tree sibling
+      (node f parameter lay tree seed (keptHeight lay) 0) steps : OracleComp HashSpec Digest) := by
   induction steps with
   | zero =>
       rw [Nat.add_zero, eval_treeFold_path f parameter lay tree seed leaf path _ hlow]
@@ -183,6 +224,34 @@ theorem eval_treeFold_spine (parameter : PublicParameter) (lay : Layer) (tree : 
       simp only [spineNode, evalWithAnswerFn_bind, hbit, hidx, Nat.zero_div, Nat.zero_testBit,
         Bool.false_eq_true, ↓reduceIte]
 
+omit [ShakeTable] in
+/-- The spine reads the siblings of its own levels only. -/
+theorem spineNode_congr {m : Type → Type} [Monad m] [HasQuery HashSpec m]
+    (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex) (sibling sibling' : Nat → Digest)
+    (keptRoot : Digest) (steps : Nat)
+    (h : ∀ t, t < steps → sibling (keptHeight lay + t) = sibling' (keptHeight lay + t)) :
+    (spineNode parameter lay tree sibling keptRoot steps : m Digest) =
+      spineNode parameter lay tree sibling' keptRoot steps := by
+  induction steps with
+  | zero => rfl
+  | succ steps ih =>
+      rw [spineNode, spineNode, ih (fun t ht => h t (Nat.lt_succ_of_lt ht)),
+        h steps (Nat.lt_succ_self _)]
+
+/-- The root of a layer's tree: the spine over the surrogates and the root of the kept part. -/
+theorem eval_treeRoot_spine (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
+    (seed : MasterSeed) :
+    evalWithAnswerFn f (treeRoot parameter lay tree seed : OracleComp HashSpec Digest) =
+      evalWithAnswerFn f (spineNode parameter lay tree (surrogateValue parameter seed)
+        (node f parameter lay tree seed (keptHeight lay) 0) (layerHeight lay - keptHeight lay)
+        : OracleComp HashSpec Digest) := by
+  have hb := keptHeight_le lay
+  simp only [treeRoot, evalWithAnswerFn_bind]
+  rw [spineNode_congr parameter lay tree (evalWithAnswerFn f (surrogates parameter seed lay))
+    (surrogateValue parameter seed) _ _ (fun t ht =>
+      surrogateTable_apply f parameter seed lay (Nat.le_add_right _ _) (by omega))]
+  rfl
+
 /-- A complete pruned authentication path reaches the generated root of the layer's tree. -/
 theorem eval_treeFold_pruned_path (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
     (seed : MasterSeed) (leaf : LeafIndex) (hkept : Kept lay leaf)
@@ -196,14 +265,17 @@ theorem eval_treeFold_pruned_path (parameter : PublicParameter) (lay : Layer) (t
   have hb := keptHeight_le lay
   have hsum : keptHeight lay + (layerHeight lay - keptHeight lay) = layerHeight lay :=
     Nat.add_sub_of_le hb
-  rw [treeRoot, ← hsum, Nat.add_sub_cancel_left]
+  rw [eval_treeRoot_spine]
+  conv_lhs => rw [← hsum]
   apply eval_treeFold_spine f parameter lay tree seed leaf hkept path
+    (surrogateValue parameter seed)
   · intro level hlevel
     have hlt : level < layerHeight lay := lt_of_lt_of_le hlevel hb
     rw [hpath level hlt, eval_treePath, ite_eq_left hlevel]
   · intro t ht
     have hlt : keptHeight lay + t < layerHeight lay := by omega
     rw [hpath _ hlt, eval_treePath,
-      ite_eq_right (show ¬keptHeight lay + t < keptHeight lay by omega)]
+      ite_eq_right (show ¬keptHeight lay + t < keptHeight lay by omega),
+      surrogateTable_apply f parameter seed lay (Nat.le_add_right _ _) hlt]
 
 end leanSphincs.Completeness

@@ -4,7 +4,6 @@ public import leanSphincs.Proof.Transfer.Indiff.Games
 public import leanSphincs.Proof.Transfer.Indiff.Support
 public import leanSphincs.Proof.Transfer.Fold
 
--- Common/Indiff/Proj.lean
 section
 
 @[expose] public section
@@ -22,7 +21,9 @@ set_option linter.unusedSectionVars false
 
 open OracleComp OracleSpec
 
-namespace Common
+namespace leanSphincs.Transfer
+
+open Model
 
 section Setting
 
@@ -91,12 +92,11 @@ theorem map_run_visImpl_false {α : Type} (oa : OracleComp (dSpec Msg Dg (SpStat
 
 end Setting
 
-end Common
+end leanSphincs.Transfer
 end
 
 end
 
--- Common/Indiff/Inv.lean
 section
 
 @[expose] public section
@@ -124,7 +124,9 @@ set_option linter.unusedSectionVars false
 
 open OracleComp OracleSpec
 
-namespace Common
+namespace leanSphincs.Transfer
+
+open Model
 
 section Setting
 
@@ -331,12 +333,11 @@ theorem chain_cap_mem_knownC {cs : CState Dg E C Msg} {c : ACache Msg Dg E C}
 
 end Setting
 
-end Common
+end leanSphincs.Transfer
 end
 
 end
 
--- Common/Indiff/InvLemmas.lean
 section
 
 @[expose] public section
@@ -353,7 +354,9 @@ set_option linter.unusedSectionVars false
 
 open OracleComp OracleSpec
 
-namespace Common
+namespace leanSphincs.Transfer
+
+open Model
 
 section Setting
 
@@ -587,12 +590,11 @@ theorem gEdge_snd_inj (hS : Struct P iv cs c) (hC : VisCons cs.sim) (hEC : ¬ EC
 
 end Setting
 
-end Common
+end leanSphincs.Transfer
 end
 
 end
 
--- Common/Indiff/InvFwd.lean
 section
 
 @[expose] public section
@@ -610,7 +612,9 @@ set_option linter.unusedSectionVars false
 
 open OracleComp OracleSpec
 
-namespace Common
+namespace leanSphincs.Transfer
+
+open Model
 
 section Setting
 
@@ -1117,12 +1121,11 @@ theorem inv_invOut {cs : CState Dg E C Msg} {c : ACache Msg Dg E C} (hI : Inv P 
 
 end Setting
 
-end Common
+end leanSphincs.Transfer
 end
 
 end
 
--- Common/Indiff/InvHash.lean
 section
 
 @[expose] public section
@@ -1131,17 +1134,21 @@ section
 # Indifferentiability: the hash step keeps the invariant
 
 A hash query `H m` of the combined game keeps `Inv`, and while no collision happens, the full
-view's walk along the padded message ends in the value of the padded path, whose digest part is
-the random oracle's `H m` (`inv_combHash`). The walk is analysed through `detWalk_spec`: when the
-target edge set is a partial function containing the walk's nodes, the walk follows exactly
-these nodes.
+view's walk along the padded message goes through the values of the padded path's prefixes: the
+digest part of the value of the padding of a message of `P.outs m`, a prefix of the walk, is the
+random oracle's digest of that message, so the digests read back from the full view are the random
+oracle's (`inv_combHash`). The walk is analysed through `detWalk_spec`: when the target edge set is
+a partial function containing the walk's nodes, the walk follows exactly these nodes; the read-back
+through `pathStates_getD`.
 -/
 
 set_option linter.unusedSectionVars false
 
 open OracleComp OracleSpec
 
-namespace Common
+namespace leanSphincs.Transfer
+
+open Model
 
 section Setting
 
@@ -1163,6 +1170,43 @@ theorem walkState_cons (vf : List (Dg × E) → SpState Dg E C) (pre : List (Dg 
     (hy : y = vf (pre ++ [B])) :
     walkState vf (pre ++ [B]) y bs i = walkState vf pre s (B :: bs) (i + 1) := by
   rcases i with _ | i <;> simp [walkState, hy, List.take_succ_cons]
+
+/-- **The read-back follows the walk.** If the edges `A` hold every node edge of the walk, the
+states read back from `A` along the blocks are the values of the path's prefixes. -/
+theorem pathStates_getD (A : PermutationEdges (SpState Dg E C))
+    (vf : List (Dg × E) → SpState Dg E C) :
+    ∀ (bs pre : List (Dg × E)) (s : SpState Dg E C),
+      (∀ i (h : i < bs.length), forwardLookup A (absorb (walkState vf pre s bs i) bs[i]) =
+        some (vf (pre ++ bs.take (i + 1)))) →
+      ∀ j < bs.length, ∀ d, (pathStates A s bs).getD j d = vf (pre ++ bs.take (j + 1)) := by
+  intro bs
+  induction bs with
+  | nil => intro pre s _ j hj; simp at hj
+  | cons B bs ih =>
+    intro pre s h j hj d
+    have h0 := h 0 (by simp)
+    simp only [walkState, ↓reduceIte, List.getElem_cons_zero, List.take_succ_cons,
+      List.take_zero] at h0
+    simp only [pathStates, h0]
+    rcases j with _ | j
+    · simp
+    · have := ih (pre ++ [B]) (vf (pre ++ [B])) (fun i hi ↦ by
+        have := h (i + 1) (by simp; omega)
+        rw [walkState_cons vf pre s _ B bs i rfl]
+        simpa [List.take_succ_cons] using this) j (by simpa using hj) d
+      simpa [List.take_succ_cons] using this
+
+omit [XorOp Dg] [XorOp E] [XorCancel Dg] [XorCancel E] [DecidableEq Dg] [DecidableEq E]
+  [DecidableEq C] [DecidableEq Msg] [Fintype Dg] [Fintype E] [Fintype C] [SampleableType Dg]
+  [SampleableType E] [SampleableType C] in
+/-- A map whose values are the related elements is the related list. -/
+theorem map_eq_of_forall₂ {α β : Type} {R : α → β → Prop} {f : α → β} :
+    ∀ {l : List α} {ds : List β}, List.Forall₂ R l ds → (∀ a ∈ l, ∀ d, R a d → f a = d) →
+      l.map f = ds
+  | _, _, .nil, _ => rfl
+  | _, _, .cons h t, hf => by
+    rw [List.map_cons, hf _ List.mem_cons_self _ h,
+      map_eq_of_forall₂ t fun a ha d hd ↦ hf a (List.mem_cons_of_mem _ ha) d hd]
 
 /-- **The walk follows the target edges.** If the target edge set `G` is a partial function,
 holds every recorded edge and every node edge of the walk, and every used path's node edge is
@@ -1273,18 +1317,18 @@ theorem mem_hPaths_cons {L : List Msg} {m : Msg} {β : List (Dg × E)} :
 
 /-- **The hash step keeps the invariant.** -/
 theorem inv_combHash {cs : CState Dg E C Msg} {c : ACache Msg Dg E C} (hI : Inv P iv cs c)
-    (m : Msg) {z : ((Dg × Dg) × CState Dg E C Msg) × ACache Msg Dg E C}
+    (m : Msg) {z : ((List Dg × List Dg) × CState Dg E C Msg) × ACache Msg Dg E C}
     (hz : z ∈ support ((simulateQ (aSpec Msg Dg E C).romImpl
       ((combHash P iv m).run cs)).run c)) : Inv P iv z.1.2 z.2 := by
   obtain ⟨hS, hcond⟩ := hI
-  obtain ⟨w, c₁, d, hw, hd, hz1⟩ := combHash_support P iv m cs c hz
+  obtain ⟨w, c₁, ds, hw, hd, hz1⟩ := combHash_support P iv m cs c hz
   obtain ⟨hcc₁, hcached, -, us, hdet⟩ := allWalk_support P _ [] iv cs.all (P.pad m) c hw
-  obtain ⟨hc₁c', hd', -⟩ := roStep_support (hs := aSpec Msg Dg E C) (.inl m) c₁ hd
+  obtain ⟨hc₁c', hd', -⟩ := hAll_support (P.outs m) c₁ hd
   simp only [List.nil_append] at hcached hdet
   set c' := z.2 with hc'
   have hcc' : c ≤ c' := le_trans hcc₁ hc₁c'
   rw [hz1]
-  set cs' := (hashOut cs m w d).2 with hcs'
+  set cs' := (hashOut P iv cs m w ds).2 with hcs'
   have hsim : cs'.sim = cs.sim := rfl
   have hhashed : cs'.hashed = m :: cs.hashed := rfl
   set pm := P.pad m with hpm
@@ -1396,13 +1440,25 @@ theorem inv_combHash {cs : CState Dg E C Msg} {c : ACache Msg Dg E C} (hI : Inv 
     hpath hused
   rw [← hw_eq] at hw1 hwG hwA hwN
   simp only [hpm0, ↓reduceIte, List.nil_append] at hw1
-  -- the real answer is the random oracle's digest
-  have hdig : w.1.1.1 = d := by
-    have hlen : 0 < pm.length := List.length_pos_iff.mpr hpm0
-    have hv := hvfc (pm.length - 1) (by omega)
-    rw [Nat.sub_add_cancel (List.length_pos_iff.mpr hpm0), List.take_length] at hv
-    rw [hw1]
-    simp only [valC, hpm, P.unpad_pad, hd'] at hv
+  -- the walk's nodes are recorded in the new full view
+  have hlook : ∀ i (hi : i < pm.length),
+      forwardLookup w.2 (absorb (walkState vf [] iv pm i) pm[i]) =
+        some (vf ([] ++ pm.take (i + 1))) := fun i hi ↦
+    fwdLookup_eq_some_of_mem (hwN i hi) fun e he hex ↦
+      hfun _ _ _ (by rw [← hex]; exact hwG e he) (hwG _ (hwN i hi))
+  -- the real answers are the random oracle's digests
+  have hdig : realOuts P iv w.2 m = ds := by
+    unfold realOuts readOuts
+    refine map_eq_of_forall₂ hd' fun m' hm' d hd ↦ ?_
+    have hpre : P.pad m' <+: pm := P.outs_prefix hm'
+    have hlen : 0 < (P.pad m').length := List.length_pos_iff.mpr (P.pad_ne_nil m')
+    have hle : (P.pad m').length ≤ pm.length := hpre.length_le
+    have htake : pm.take ((P.pad m').length - 1 + 1) = P.pad m' := by
+      rw [Nat.sub_add_cancel hlen]; exact (List.prefix_iff_eq_take.mp hpre).symm
+    rw [pathStates_getD w.2 vf pm [] iv hlook _ (by omega), List.nil_append, htake]
+    have hv := hvfc ((P.pad m').length - 1) (by omega)
+    rw [htake] at hv
+    simp only [valC, P.unpad_pad, hd] at hv
     simp only [Option.bind_some, Option.map_eq_some_iff] at hv
     obtain ⟨t, -, ht⟩ := hv
     rw [← ht]
@@ -1433,12 +1489,11 @@ theorem inv_combHash {cs : CState Dg E C Msg} {c : ACache Msg Dg E C} (hI : Inv 
 
 end Setting
 
-end Common
+end leanSphincs.Transfer
 end
 
 end
 
--- Common/Indiff/InvMain.lean
 section
 
 @[expose] public section
@@ -1456,7 +1511,9 @@ set_option linter.unusedSectionVars false
 
 open OracleComp OracleSpec
 
-namespace Common
+namespace leanSphincs.Transfer
+
+open Model
 
 section Setting
 
@@ -1568,12 +1625,11 @@ theorem diff_imp_bad_or_EC (sel : (t : (dSpec Msg Dg (SpState Dg E C)).Domain) �
 
 end Setting
 
-end Common
+end leanSphincs.Transfer
 end
 
 end
 
--- Common/Indiff/Commute.lean
 section
 
 @[expose] public section
@@ -1595,7 +1651,9 @@ set_option linter.unusedSectionVars false
 
 open OracleComp OracleSpec
 
-namespace Common
+namespace leanSphincs.Transfer
+
+open Model
 
 section Setting
 
@@ -1715,7 +1773,8 @@ theorem visImpl_true_hash (m : Msg) (vs : VState Dg E C Msg) :
 
 /-- The visible game's hash step records the message. -/
 theorem visImpl_hash_support (pre : Bool) (m : Msg) (vs : VState Dg E C Msg)
-    {z : Dg × VState Dg E C Msg} (hz : z ∈ support ((visImpl P iv pre (.inr (.inl m))).run vs)) :
+    {z : List Dg × VState Dg E C Msg}
+    (hz : z ∈ support ((visImpl P iv pre (.inr (.inl m))).run vs)) :
     z.2.2.1 = m :: vs.2.1 := by
   simp only [visImpl, StateT.run_mk] at hz
   split at hz
@@ -1791,12 +1850,11 @@ theorem visRun_true_evalDistEq_false {α : Type}
 
 end Setting
 
-end Common
+end leanSphincs.Transfer
 end
 
 end
 
--- Common/Indiff/Fresh.lean
 section
 
 @[expose] public section
@@ -1815,7 +1873,9 @@ set_option linter.unusedSectionVars false
 
 open OracleComp OracleSpec
 
-namespace Common
+namespace leanSphincs.Transfer
+
+open Model
 
 section Setting
 
@@ -1921,10 +1981,11 @@ variable (P) in
 /-- A hash query of the simulator over path values. -/
 theorem idealT_hash_run (m : Msg) (σ : SimState Dg E C) (c : ACache Msg Dg E C) :
     (simulateQ (aSpec Msg Dg E C).romImpl ((idealTImpl P (.inr (.inl m))).run σ)).run c =
-      (fun w ↦ ((w.1, σ), w.2)) <$> roStep (hs := aSpec Msg Dg E C) (.inl m) c := by
+      (fun w ↦ ((w.1, σ), w.2)) <$>
+        (simulateQ (aSpec Msg Dg E C).romImpl (hOuts (C := C) P m)).run c := by
   simp only [idealTImpl, StateT.run_monadLift, monadLift_self]
-  rw [simulateQ_bind, StateT.run_bind, run_hq]
-  simp
+  rw [simulateQ_bind, StateT.run_bind]
+  simp [map_eq_bind_pure_comp]
 
 variable (P) in
 /-- An inverse query of the simulator over path values. -/
@@ -1958,7 +2019,7 @@ theorem vStruct_idealT (t : (dSpec Msg Dg (SpState Dg E C)).Domain) {σ : SimSta
   · rw [idealT_hash_run] at hz
     simp only [support_map, Set.mem_image] at hz
     obtain ⟨w, hw, rfl⟩ := hz
-    obtain ⟨hc, -, hagree⟩ := roStep_support _ c hw
+    obtain ⟨hc, -, hagree⟩ := hAll_support (P.outs m) c hw
     exact hV.mono hc (fun β ↦ hagree _ (by simp)) rfl fun e he ↦ he
   · rw [idealT_fwd_run] at hz
     simp only [mem_support_bind_iff, support_uniformSample, Set.mem_univ, true_and,
@@ -1975,12 +2036,11 @@ theorem vStruct_idealT (t : (dSpec Msg Dg (SpState Dg E C)).Domain) {σ : SimSta
 
 end Setting
 
-end Common
+end leanSphincs.Transfer
 end
 
 end
 
--- Common/Indiff/Ideal.lean
 section
 
 @[expose] public section
@@ -1998,7 +2058,9 @@ set_option linter.unusedSectionVars false
 
 open OracleComp OracleSpec
 
-namespace Common
+namespace leanSphincs.Transfer
+
+open Model
 
 section RoPart
 
@@ -2071,13 +2133,42 @@ theorem ro_run_hq (m : Msg) (c : (roSpec Msg Dg).QueryCache) :
       roStep (hs := roSpec Msg Dg) m c :=
   run_hq (hs := roSpec Msg Dg) m c
 
+omit [XorOp Dg] [XorOp E] [XorCancel Dg] [XorCancel E] [DecidableEq Dg] [DecidableEq E]
+  [DecidableEq C] [Fintype Dg] [Fintype E] [Fintype C] [SampleableType E] [SampleableType C] in
+theorem roAll_nil : roAll ([] : List Msg) = pure ([] : List Dg) := by
+  simp [roAll]
+
+omit [XorOp Dg] [XorOp E] [XorCancel Dg] [XorCancel E] [DecidableEq Dg] [DecidableEq E]
+  [DecidableEq C] [Fintype Dg] [Fintype E] [Fintype C] [SampleableType E] [SampleableType C] in
+theorem roAll_cons (m : Msg) (ms : List Msg) :
+    roAll (Dg := Dg) (m :: ms) = (hq (hs := roSpec Msg Dg) m >>= fun d ↦
+      roAll ms >>= fun ds ↦ pure (d :: ds)) := by
+  simp [roAll]
+
+omit [XorOp Dg] [XorOp E] [XorCancel Dg] [XorCancel E] [DecidableEq C] [Fintype Dg] [Fintype E]
+  [Fintype C] in
+/-- The digest queries of the intermediate games, seen through the random oracle part. -/
+theorem roPart_hAll (ms : List Msg) (c : ACache Msg Dg E C) :
+    (fun w ↦ (w.1, roPart w.2)) <$>
+        (simulateQ (aSpec Msg Dg E C).romImpl (hAll (E := E) (C := C) ms)).run c =
+      (simulateQ (roSpec Msg Dg).romImpl (roAll ms)).run (roPart c) := by
+  induction ms generalizing c with
+  | nil => simp [hAll_nil, roAll_nil]
+  | cons m ms ih =>
+    simp only [hAll_cons, roAll_cons, simulateQ_bind, StateT.run_bind, run_hq, simulateQ_pure,
+      StateT.run_pure, map_bind, map_pure]
+    rw [← roPart_roStep_inl (O := tSpec Dg E C) m c, bind_map_left]
+    refine bind_congr fun w ↦ ?_
+    rw [← ih w.2, bind_map_left]
+
 /-- A hash query of the ideal world. -/
 theorem ideal_hash_run (m : Msg) (σ : SimState Dg E C) (c : (roSpec Msg Dg).QueryCache) :
     (simulateQ (roSpec Msg Dg).romImpl ((idealImpl P (.inr (.inl m))).run σ)).run c =
-      (fun w ↦ ((w.1, σ), w.2)) <$> roStep (hs := roSpec Msg Dg) m c := by
+      (fun w ↦ ((w.1, σ), w.2)) <$>
+        (simulateQ (roSpec Msg Dg).romImpl (roOuts (Dg := Dg) P m)).run c := by
   simp only [idealImpl, StateT.run_monadLift, monadLift_self]
-  rw [simulateQ_bind, StateT.run_bind, ro_run_hq]
-  simp
+  rw [simulateQ_bind, StateT.run_bind]
+  simp [map_eq_bind_pure_comp]
 
 /-- The simulator's rooted answer for a padded message. -/
 theorem rootedAnswer_run_some {β : List (Dg × E)} {m : Msg} (hm : P.unpad β = some m)
@@ -2138,7 +2229,7 @@ theorem idealT_step_evalDistEq (t : (dSpec Msg Dg (SpState Dg E C)).Domain)
   rcases t with n | m | x | y
   · rw [idealT_inl_run, ideal_inl_run]
     simp [projT, Functor.map_map]
-  · rw [idealT_hash_run, ideal_hash_run, projT, ← roPart_roStep_inl]
+  · rw [idealT_hash_run, ideal_hash_run, projT, roOuts, hOuts, ← roPart_hAll]
     simp [projT, Functor.map_map]
   · rw [idealT_fwd_run]
     simp only [projT, idealImpl, simulator, StateT.run_mk]
@@ -2209,12 +2300,11 @@ theorem idealTGame_evalDistEq_idealGame {α : Type}
 
 end Setting
 
-end Common
+end leanSphincs.Transfer
 end
 
 end
 
--- Common/Indiff/Real.lean
 section
 
 @[expose] public section
@@ -2233,7 +2323,9 @@ set_option linter.unusedSectionVars false
 
 open OracleComp OracleSpec
 
-namespace Common
+namespace leanSphincs.Transfer
+
+open Model
 
 section Setting
 
@@ -2386,13 +2478,28 @@ theorem combHash_run (m : Msg) (cs : CState Dg E C Msg) (c : ACache Msg Dg E C) 
     (simulateQ (aSpec Msg Dg E C).romImpl ((combHash P iv m).run cs)).run c =
       (simulateQ (aSpec Msg Dg E C).romImpl
         (allWalk P (usedPath P cs.sim.chains cs.hashed) [] iv cs.all (P.pad m))).run c >>=
-        fun w ↦ (fun d ↦ (hashOut cs m w.1 d.1, d.2)) <$>
-          roStep (hs := aSpec Msg Dg E C) (.inl m) w.2 := by
+        fun w ↦ (fun d ↦ (hashOut P iv cs m w.1 d.1, d.2)) <$>
+          (simulateQ (aSpec Msg Dg E C).romImpl (hOuts (C := C) P m)).run w.2 := by
   simp only [combHash, StateT.run_mk]
   rw [simulateQ_bind, StateT.run_bind]
   refine bind_congr fun w ↦ ?_
-  rw [simulateQ_bind, StateT.run_bind, run_hq]
-  simp
+  rw [simulateQ_bind, StateT.run_bind]
+  simp [map_eq_bind_pure_comp]
+
+omit [DecidableEq E] [DecidableEq C] [DecidableEq Msg] in
+/-- A nonempty prefix of a list is one of its prefixes. -/
+theorem prefix_mem_prefixesOf {β bs : List (Dg × E)} (h : β <+: bs) (hne : β ≠ []) :
+    β ∈ prefixesOf bs := by
+  have hlen : 0 < β.length := List.length_pos_iff.mpr hne
+  rw [mem_prefixesOf]
+  refine ⟨β.length - 1, by have := h.length_le; omega, ?_⟩
+  rw [Nat.sub_add_cancel hlen]
+  exact List.prefix_iff_eq_take.mp h
+
+/-- The padding of a message whose digest a hash query outputs is a prefix of the query's. -/
+theorem pad_outs_mem_prefixesOf {m m' : Msg} (h : m' ∈ P.outs m) :
+    P.pad m' ∈ prefixesOf (P.pad m) :=
+  prefix_mem_prefixesOf (P.outs_prefix h) (P.pad_ne_nil m')
 
 /-- The prefixes of the padding of a message are used once it is hashed. -/
 theorem usedPath_of_mem_prefixesOf {VC : List (SpState Dg E C × List (Dg × E))} {L : List Msg}
@@ -2420,26 +2527,27 @@ theorem uInv_combStep (t : (dSpec Msg Dg (SpState Dg E C)).Domain) {cs : CState 
     obtain ⟨u, -, rfl⟩ := hz
     exact hU
   · simp only [combStep] at hz
-    obtain ⟨w, c₁, d, hw, hd, hz1⟩ := combHash_support P iv m cs c hz
+    obtain ⟨w, c₁, ds, hw, hd, hz1⟩ := combHash_support P iv m cs c hz
     obtain ⟨hcc₁, -, hagree, -⟩ := allWalk_support P _ [] iv cs.all (P.pad m) c hw
-    obtain ⟨-, -, hagree'⟩ := roStep_support (hs := aSpec Msg Dg E C) (.inl m) c₁ hd
+    obtain ⟨-, -, hagree'⟩ := hAll_support (P.outs m) c₁ hd
     rw [hz1]
     have hmono : ∀ β, usedPath P cs.sim.chains cs.hashed β = true →
         usedPath P cs.sim.chains (m :: cs.hashed) β = true := fun β h ↦
       usedPath_mono P (fun p hp ↦ hp) (fun m' hm' ↦ List.mem_cons_of_mem _ hm') h
-    -- a changed entry is a value point of a prefix of the padding, or the digest of `m`
-    have hchanged : ∀ t, z.2 t ≠ c t → t = .inl m ∨
+    -- a changed entry is a value point of a prefix of the padding, or a digest of `outs m`
+    have hchanged : ∀ t, z.2 t ≠ c t → (∃ m' ∈ P.outs m, t = .inl m') ∨
         ∃ i < (P.pad m).length, ValPt (C := C) P ((P.pad m).take (i + 1)) t := by
       intro t ht
-      by_cases htm : t = .inl m
+      by_cases htm : ∃ m' ∈ P.outs m, t = .inl m'
       · exact Or.inl htm
       · right
         by_contra hno
         push Not at hno
-        exact ht ((hagree' t htm).trans (hagree t fun i hi ↦ by simpa using hno i hi))
+        exact ht ((hagree' t fun m' hm' h ↦ htm ⟨m', hm', h⟩).trans
+          (hagree t fun i hi ↦ by simpa using hno i hi))
     refine ⟨fun β hβ ↦ ?_, fun m' hm' ↦ ?_⟩
     · by_cases hc : c (.inr β) = none
-      · rcases hchanged (.inr β) (by rw [hc]; exact hβ) with h | ⟨i, hi, h⟩
+      · rcases hchanged (.inr β) (by rw [hc]; exact hβ) with ⟨m'', -, h⟩ | ⟨i, hi, h⟩
         · exact absurd h (by simp)
         · simp only [ValPt] at h
           subst h
@@ -2447,10 +2555,10 @@ theorem uInv_combStep (t : (dSpec Msg Dg (SpState Dg E C)).Domain) {cs : CState 
             (mem_prefixesOf.mpr ⟨i, hi, rfl⟩)
       · exact hmono β (hU.1 β hc)
     · by_cases hc : c (.inl m') = none
-      · rcases hchanged (.inl m') (by rw [hc]; exact hm') with h | ⟨i, hi, h⟩
+      · rcases hchanged (.inl m') (by rw [hc]; exact hm') with ⟨m'', hm'', h⟩ | ⟨i, hi, h⟩
         · simp only [Sum.inl.injEq] at h
           subst h
-          exact usedPath_of_mem_prefixesOf P List.mem_cons_self (pad_mem_prefixesOf P m')
+          exact usedPath_of_mem_prefixesOf P List.mem_cons_self (pad_outs_mem_prefixesOf P hm'')
         · simp only [ValPt] at h
           rw [(P.unpad_eq_some_iff _ m').mp h]
           exact usedPath_of_mem_prefixesOf P List.mem_cons_self
@@ -2504,6 +2612,62 @@ theorem visFwd_run_rooted {σ : SimState Dg E C} {x s : SpState Dg E C} {β : Li
   rw [simulateQ_bind, StateT.run_bind]
   simp [map_eq_bind_pure_comp]
 
+omit [Fintype Dg] [Fintype E] [Fintype C] in
+/-- A forward step of the lazy random function records its answer and keeps the recorded
+answers. -/
+theorem lazyFun_fwd_support (x : SpState Dg E C) (A : PermutationEdges (SpState Dg E C)) {p}
+    (hp : p ∈ support ((lazyFun (.forward x)).run A)) :
+    forwardLookup p.2 x = some p.1 ∧
+      ∀ x' y', forwardLookup A x' = some y' → forwardLookup p.2 x' = some y' := by
+  simp only [lazyFun, StateT.run_mk] at hp
+  rcases hx : forwardLookup A x with _ | y
+  · simp only [hx, support_map, Set.mem_image] at hp
+    obtain ⟨y, -, rfl⟩ := hp
+    refine ⟨by simp [forwardLookup], fun x' y' h ↦ ?_⟩
+    by_cases hxx : x = x'
+    · subst hxx; rw [hx] at h; exact absurd h (by simp)
+    · simpa [forwardLookup, hxx] using h
+  · simp only [hx, support_pure, Set.mem_singleton_iff] at hp
+    subst hp
+    exact ⟨hx, fun _ _ h ↦ h⟩
+
+omit [Fintype Dg] [Fintype E] [Fintype C] in
+/-- The sponge over the lazy random function keeps the recorded answers. -/
+theorem absorbAll_lazyFun_support (bs : List (Dg × E)) (s : SpState Dg E C)
+    (A : PermutationEdges (SpState Dg E C)) {w}
+    (hw : w ∈ support ((absorbAll (fun x ↦ lazyFun (.forward x)) s bs).run A)) :
+    ∀ x' y', forwardLookup A x' = some y' → forwardLookup w.2 x' = some y' := by
+  induction bs generalizing s A with
+  | nil =>
+    simp only [absorbAll_nil, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hw
+    subst hw
+    exact fun _ _ h ↦ h
+  | cons B bs ih =>
+    simp only [absorbAll_cons, StateT.run_bind, mem_support_bind_iff] at hw
+    obtain ⟨p, hp, hw⟩ := hw
+    exact fun x' y' h ↦ ih p.1 p.2 hw x' y' ((lazyFun_fwd_support _ _ hp).2 x' y' h)
+
+omit [Fintype Dg] [Fintype E] [Fintype C] in
+/-- **The states of the sponge over the lazy random function are read back from its log**: the
+states it goes through are those the recorded edges give along the blocks. -/
+theorem absorbStates_lazyFun_evalDistEq (bs : List (Dg × E)) (s : SpState Dg E C)
+    (A : PermutationEdges (SpState Dg E C)) :
+    (absorbStates (fun x ↦ lazyFun (.forward x)) s bs).run A =ᵈ
+      (fun w ↦ (pathStates w.2 s bs, w.2)) <$>
+        (absorbAll (fun x ↦ lazyFun (.forward x)) s bs).run A := by
+  induction bs generalizing s A with
+  | nil => simp [absorbStates, pathStates]
+  | cons B bs ih =>
+    simp only [absorbStates, absorbAll_cons, StateT.run_bind, StateT.run_pure, map_bind]
+    refine EvalDistEq.bind_congr_of_support _ fun p hp ↦ ?_
+    obtain ⟨hp1, -⟩ := lazyFun_fwd_support _ _ hp
+    refine (EvalDistEq.bind_left (ih p.1 p.2) _).trans ?_
+    rw [bind_map_left, map_eq_bind_pure_comp]
+    refine EvalDistEq.bind_congr_of_support _ fun w hw ↦ ?_
+    have hlook := absorbAll_lazyFun_support bs p.1 p.2 hw _ _ hp1
+    simp only [Function.comp_apply, pathStates, hlook]
+    exact EvalDistEq.rfl
+
 /-- One step of the folded combined game answering with the full view. -/
 theorem foldReal_run (t : (dSpec Msg Dg (SpState Dg E C)).Domain) (cs : CState Dg E C Msg)
     (c : ACache Msg Dg E C) :
@@ -2526,14 +2690,25 @@ theorem combReal_step_evalDistEq (t : (dSpec Msg Dg (SpState Dg E C)).Domain)
     rw [combHash_run, map_bind]
     simp only [Functor.map_map, hashOut, Prod.map_apply, id_eq]
     have h1 : ∀ w : (SpState Dg E C × PermutationEdges (SpState Dg E C)) × ACache Msg Dg E C,
-        (fun d : Dg × ACache Msg Dg E C ↦ (w.1.1.1.1, w.1.2)) <$>
-          roStep (hs := aSpec Msg Dg E C) (.inl m) w.2 =ᵈ
-        (pure (w.1.1.1.1, w.1.2) : ProbComp (Dg × PermutationEdges (SpState Dg E C))) :=
+        (fun d : List Dg × ACache Msg Dg E C ↦ (realOuts P iv w.1.2 m, w.1.2)) <$>
+          (simulateQ (aSpec Msg Dg E C).romImpl (hOuts (C := C) P m)).run w.2 =ᵈ
+        (pure (realOuts P iv w.1.2 m, w.1.2) :
+          ProbComp (List Dg × PermutationEdges (SpState Dg E C))) :=
       fun w ↦ EvalDistEq.map_const _ _
     refine (EvalDistEq.bind_right _ h1).trans ?_
-    simp only [funImpl, spongeWith, StateT.run_map]
     have hw := EvalDistEq.map (allWalk_evalDistEq P _ [] iv cs.all (P.pad m) c
-      fun i hi hu ↦ freshVal_of_uInv P hU hu) (fun p ↦ (p.1.out, p.2))
+      fun i hi hu ↦ freshVal_of_uInv P hU hu) (fun p ↦ (realOuts P iv p.2 m, p.2))
+    have hs := EvalDistEq.map (absorbStates_lazyFun_evalDistEq (P.pad m) iv cs.all)
+      (fun w ↦ (readOuts P iv w.1 m, w.2))
+    have hs' : (fun w ↦ (readOuts P iv w.1 m, w.2)) <$>
+          (absorbStates (fun x ↦ lazyFun (.forward x)) iv (P.pad m)).run cs.all =ᵈ
+        (fun p ↦ (realOuts P iv p.2 m, p.2)) <$>
+          (absorbAll (fun x ↦ lazyFun (.forward x)) iv (P.pad m)).run cs.all := by
+      refine hs.trans ?_
+      simp only [Functor.map_map, realOuts]
+      exact EvalDistEq.rfl
+    simp only [funImpl, spongeWith, StateT.run_map]
+    refine EvalDistEq.trans ?_ hs'.symm
     simpa [Functor.map_map, map_eq_bind_pure_comp] using hw
   · simp only [combStep]
     rw [combFwd_run, map_bind]
@@ -2583,12 +2758,11 @@ theorem combReal_run_evalDistEq {α : Type} (oa : OracleComp (dSpec Msg Dg (SpSt
 
 end Setting
 
-end Common
+end leanSphincs.Transfer
 end
 
 end
 
--- Common/Indiff/Perm.lean
 section
 
 @[expose] public section
@@ -2614,7 +2788,9 @@ set_option linter.unusedSectionVars false
 open OracleComp OracleSpec MeasureTheory
 open scoped ENNReal
 
-namespace Common
+namespace leanSphincs.Transfer
+
+open Model
 
 section Generic
 
@@ -2948,21 +3124,21 @@ noncomputable def toPerm : QueryImpl (dSpec Msg Dg (SpState Dg E C))
   | .inl n => liftM ((unifSpec + permutationOracleSpec (SpState Dg E C)).query (.inl n))
   | .inr (.inl m) => (spongeWith P iv (fun x ↦
       liftM ((unifSpec + permutationOracleSpec (SpState Dg E C)).query (.inr (.forward x)))) m :
-      OracleComp (unifSpec + permutationOracleSpec (SpState Dg E C)) Dg)
+      OracleComp (unifSpec + permutationOracleSpec (SpState Dg E C)) (List Dg))
   | .inr (.inr q) => liftM ((unifSpec + permutationOracleSpec (SpState Dg E C)).query (.inr q))
 
 /-- Simulating the sponge's permutation queries is the sponge over the implementation. -/
-theorem simulateQ_absorbAll {σ : Type}
+theorem simulateQ_absorbStates {σ : Type}
     (impl : QueryImpl (unifSpec + permutationOracleSpec (SpState Dg E C)) (StateT σ ProbComp))
     (s : SpState Dg E C) (bs : List (Dg × E)) :
-    simulateQ impl (absorbAll (fun x ↦
+    simulateQ impl (absorbStates (fun x ↦
       liftM ((unifSpec + permutationOracleSpec (SpState Dg E C)).query (.inr (.forward x)))) s bs) =
-      absorbAll (fun x ↦ impl (.inr (.forward x))) s bs := by
+      absorbStates (fun x ↦ impl (.inr (.forward x))) s bs := by
   induction bs generalizing s with
-  | nil => simp
+  | nil => simp [absorbStates]
   | cons B bs ih =>
-    simp only [absorbAll_cons, simulateQ_bind, simulateQ_query, OracleQuery.input_query,
-      OracleQuery.cont_query, id_map, ih]
+    simp only [absorbStates, simulateQ_bind, simulateQ_query, OracleQuery.input_query,
+      OracleQuery.cont_query, id_map, simulateQ_pure, ih]
 
 /-- **The real world unfolds into the permutation model.** -/
 theorem realGame_eq_toPerm {α : Type} (D : OracleComp (dSpec Msg Dg (SpState Dg E C)) α) :
@@ -2972,7 +3148,7 @@ theorem realGame_eq_toPerm {α : Type} (D : OracleComp (dSpec Msg Dg (SpState Dg
   funext t
   rcases t with n | m | q
   · simp [toPerm, permExt, realImpl]
-  · simp [toPerm, realImpl, spongeWith, simulateQ_absorbAll, permExt]
+  · simp [toPerm, realImpl, spongeWith, simulateQ_absorbStates, permExt]
   · simp [toPerm, permExt, realImpl]
 
 /-- **The real world over random functions unfolds into the permutation model.** -/
@@ -2984,20 +3160,21 @@ theorem funGame_eq_toPerm {α : Type} (D : OracleComp (dSpec Msg Dg (SpState Dg 
   funext t
   rcases t with n | m | q
   · simp [toPerm, permExt, funImpl]
-  · simp [toPerm, funImpl, spongeWith, simulateQ_absorbAll, permExt]
+  · simp [toPerm, funImpl, spongeWith, simulateQ_absorbStates, permExt]
   · simp [toPerm, permExt, funImpl]
 
 /-- The sponge makes one permutation query per block. -/
-theorem isWeightBound_absorbAll (s : SpState Dg E C) (bs : List (Dg × E)) :
-    QueryCostAtMost (absorbAll (fun x ↦
+theorem isWeightBound_absorbStates (s : SpState Dg E C) (bs : List (Dg × E)) :
+    QueryCostAtMost (absorbStates (fun x ↦
       (liftM ((unifSpec + permutationOracleSpec (SpState Dg E C)).query (.inr (.forward x))) :
         OracleComp (unifSpec + permutationOracleSpec (SpState Dg E C)) _)) s bs)
       permWeight bs.length := by
   induction bs generalizing s with
   | nil => trivial
   | cons B bs ih =>
-    rw [absorbAll_cons, List.length_cons, add_comm]
-    exact QueryCostAtMost.bind (isWeightBound_query permWeight _) fun y ↦ ih y
+    rw [absorbStates, List.length_cons, add_comm]
+    exact QueryCostAtMost.bind (isWeightBound_query permWeight _) fun y ↦
+      (QueryCostAtMost.bind (ih y) fun _ ↦ isWeightBound_pure _ permWeight 0)
 
 /-- **The unfolded distinguisher makes at most `q` permutation queries.** -/
 theorem isWeightBound_toPerm {α : Type} (D : OracleComp (dSpec Msg Dg (SpState Dg E C)) α)
@@ -3014,7 +3191,7 @@ theorem isWeightBound_toPerm {α : Type} (D : OracleComp (dSpec Msg Dg (SpState 
       · exact isWeightBound_query permWeight (.inl n)
       · simp only [toPerm, spongeWith, queryCost]
         rw [QueryCostAtMost, isQueryBound_map_iff]
-        exact isWeightBound_absorbAll iv (P.pad m)
+        exact isWeightBound_absorbStates iv (P.pad m)
       · exact isWeightBound_query permWeight (.inr q')
     have := h1.bind fun u ↦ ih u (q - queryCost P t) (hk u)
     rwa [Nat.add_sub_cancel' ht] at this
@@ -3071,12 +3248,11 @@ theorem realGame_funGame_le {α : Type} (D : OracleComp (dSpec Msg Dg (SpState D
 
 end Setting
 
-end Common
+end leanSphincs.Transfer
 end
 
 end
 
--- Common/Indiff/Bound.lean
 section
 
 @[expose] public section
@@ -3103,7 +3279,9 @@ set_option linter.unusedSectionVars false
 open OracleComp OracleSpec MeasureTheory
 open scoped ENNReal
 
-namespace Common
+namespace leanSphincs.Transfer
+
+open Model
 
 section Setting
 
@@ -3540,12 +3718,11 @@ theorem prEvent_visRun_le {α : Type} (D : OracleComp (dSpec Msg Dg (SpState Dg 
 
 end Setting
 
-end Common
+end leanSphincs.Transfer
 end
 
 end
 
--- Common/Indiff/Main.lean
 section
 
 @[expose] public section
@@ -3561,10 +3738,13 @@ hash queries, `|pad m|` per message `m`: `queryCost`). For every event `p` of it
   `  ≤ q · q / |S| + (q (2q + 1) + q (q + 1)) / |C|`
 
 where `π` is a uniformly random permutation of the state type `S = (Dg × E) × C`, `H` a random
-oracle, `S` the simulator of `Common.Indiff.Games`, and `|C|` the number of capacities
+oracle, `S` the simulator of `Proof/Transfer/Indiff/Games.lean`, and `|C|` the number of capacities
 (`indiffBound`). This is the indifferentiability of the sponge construction of Bertoni, Daemen,
-Peeters and Van Assche (EUROCRYPT 2008) with inverse queries, for a single-squeeze output that is
-a projection of the rate.
+Peeters and Van Assche (EUROCRYPT 2008) with inverse queries, for an output that is a projection
+of the rate of every state that a message of `P.outs m` ends in: one state for a hash, every
+squeezed block for an extendable output (the hash query at `m` costs `|pad m|` permutation calls,
+and the ideal world answers it with the random oracle's digests of the messages of `P.outs m`,
+`roOuts`).
 
 The proof chains the games of the previous modules:
 
@@ -3586,7 +3766,9 @@ set_option linter.unusedSectionVars false
 open OracleComp OracleSpec MeasureTheory
 open scoped ENNReal
 
-namespace Common
+namespace leanSphincs.Transfer
+
+open Model
 
 /-- **The indifferentiability bound** for `q` permutation calls, `nS` states and `nC` capacities:
 `q · q / nS + (q (2q + 1) + q (q + 1)) / nC`. -/
@@ -3612,7 +3794,7 @@ theorem combStep_answer_eq (t : (dSpec Msg Dg (SpState Dg E C)).Domain) (cs : CS
     simp only [support_map, Set.mem_image] at hw
     obtain ⟨u, -, rfl⟩ := hw
     exact ⟨fun _ ↦ rfl, id⟩
-  · obtain ⟨w', c₁, d, -, -, hz⟩ := combHash_support P iv m cs c hw
+  · obtain ⟨w', c₁, ds, -, -, hz⟩ := combHash_support P iv m cs c hw
     rw [hz]
     simp only [hashOut, Bool.or_eq_false_iff, decide_eq_false_iff_not, not_not]
     exact ⟨fun h ↦ h.2, fun h ↦ by simp [h]⟩
@@ -3802,7 +3984,7 @@ theorem indifferentiability {α : Type} (D : OracleComp (dSpec Msg Dg (SpState D
 
 end Setting
 
-end Common
+end leanSphincs.Transfer
 end
 
 end

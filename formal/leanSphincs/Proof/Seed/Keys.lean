@@ -9,7 +9,8 @@ public import leanSphincs.Proof.Scheme.Uniform
 # The answer of the key derivation
 
 Key generation reads `P` and `SK.prf` off one SHAKE256 answer at `T || ADRS || S` (`deriveKeys`): `P`
-its first `n` bytes (`keyParameter`), `SK.prf` the next 32 (`keyPrf`). This file splits an answer
+its first `n` bytes (`keyParameter`), `SK.prf` the next 32 (`keyPrf`); the call reads these `n + 32`
+bytes of the answer, which has the bytes of the longest read. This file splits an answer
 into these two parts and the rest (`keyRest`), and joins them back (`keysAnswer`): the two maps are
 inverse, so a uniform answer is a uniform `P`, an independent uniform `SK.prf` and an independent
 uniform rest (`evalDist_keysAnswer`, with `P` the first `n` bytes of a uniform 256-bit value, as the
@@ -23,17 +24,25 @@ namespace leanSphincs.Security.SeedModel
 
 variable [Params]
 
-theorem shakeOutputBits_eq : shakeOutputBits = 1008 := by
-  rw [shakeOutputBits, secretsPerHash_eq, digestBits_eq]
-
 /-- The bits of a key answer after `P` and `SK.prf`. -/
 def keyRestBits : Nat := shakeOutputBits - digestBits - hashOutputBits
 
 abbrev KeyRest := BitVec keyRestBits
 
-theorem keyRestBits_eq : keyRestBits = 608 := by
-  rw [keyRestBits, shakeOutputBits_eq, digestBits_eq]
-  rfl
+/-- An answer has room for `P` and `SK.prf`: it has at least the `n v` bytes of the chain starts of
+a one-time key. -/
+theorem keyBits_le : digestBits + hashOutputBits ≤ shakeOutputBits := by
+  have hn := hashBytes_eq
+  have hv := numChains_eq
+  have h : hashBytes * numChains ≤ shakeBytes := Nat.mul_le_mul_left _ (le_max_left _ _)
+  rw [hn, hv] at h
+  rw [shakeOutputBits, digestBits, hn, hashOutputBits]
+  omega
+
+theorem shakeOutputBits_split : shakeOutputBits = digestBits + (hashOutputBits + keyRestBits) := by
+  have := keyBits_le
+  unfold keyRestBits
+  omega
 
 /-- The bits of a key answer after `P` and `SK.prf`. -/
 def keyRest (keys : ShakeOutput) : KeyRest := keys.extractLsb' (digestBits + hashOutputBits) keyRestBits
@@ -51,10 +60,7 @@ theorem keysAnswer_toNat (parameter : Digest) (prf : HashOutput) (rest : KeyRest
   have hp := parameter.isLt
   have hf := prf.isLt
   have hr := rest.isLt
-  have hsplit : shakeOutputBits = digestBits + (hashOutputBits + keyRestBits) := by
-    rw [keyRestBits_eq, shakeOutputBits_eq, digestBits_eq]
-    rfl
-  rw [hsplit, pow_add, pow_add]
+  rw [shakeOutputBits_split, pow_add, pow_add]
   have h1 : prf.toNat + 2 ^ hashOutputBits * rest.toNat < 2 ^ hashOutputBits * 2 ^ keyRestBits := by
     have : rest.toNat + 1 ≤ 2 ^ keyRestBits := hr
     calc prf.toNat + 2 ^ hashOutputBits * rest.toNat < 2 ^ hashOutputBits + 2 ^ hashOutputBits * rest.toNat := by
@@ -107,8 +113,7 @@ theorem keysAnswer_bijective :
   rw [Fintype.bijective_iff_injective_and_card]
   refine ⟨keysAnswer_injective, ?_⟩
   rw [Fintype.card_prod, Fintype.card_prod, Fintype.card_bitVec, Fintype.card_bitVec, Fintype.card_bitVec,
-    Fintype.card_bitVec, ← pow_add, ← pow_add, keyRestBits_eq, shakeOutputBits_eq, digestBits_eq,
-    hashOutputBits]
+    Fintype.card_bitVec, ← pow_add, ← pow_add, ← shakeOutputBits_split]
 
 noncomputable local instance keyTripleSampleable :
     SampleableType (Digest × HashOutput × KeyRest) := SampleableType.ofFintype _

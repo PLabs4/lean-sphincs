@@ -189,8 +189,8 @@ theorem keygen_agree (marked : HashInput → Prop) (gs₁ gs₂ : STab)
     (hgs : ∀ input : TwoOracles.ShortIn IsShort, ¬marked input.1 → gs₁ input = gs₂ input)
     (seed : MasterSeed) :
     AgreeUntil marked
-      (@Seeded.keygenFromSeed _ (OracleComp HashSpec) _ _ (@shakeTableQuery _ (tableOf gs₁)) seed)
-      (@Seeded.keygenFromSeed _ (OracleComp HashSpec) _ _ (@shakeTableQuery _ (tableOf gs₂)) seed) := by
+      (@Seeded.keygenFromSeed _ (OracleComp HashSpec) _ _ (@shakeTableCall _ (tableOf gs₁)) seed)
+      (@Seeded.keygenFromSeed _ (OracleComp HashSpec) _ _ (@shakeTableCall _ (tableOf gs₂)) seed) := by
   rw [← @Natural.simulateQ_tableImpl_keygenFromSeed _ (tableOf gs₁),
     ← @Natural.simulateQ_tableImpl_keygenFromSeed _ (tableOf gs₂)]
   exact tableImpl_agree marked gs₁ gs₂ hgs _

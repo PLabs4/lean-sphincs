@@ -14,11 +14,13 @@ public import leanSphincs.Proof.Reduction.ShortInputs
 # The permutation calls of key generation, the signer and the verifier, on every path
 
 Worst-case bounds, whatever the hash answers (`QueryCostAtMost`), on the Keccak-f permutations of
-the scheme's algorithms: a hash of `n` bytes costs `⌊n / 136⌋ + 1`, Keccak-256 or SHAKE256
-(`Cost.callCost`, the weight `hashPermutationCost` of the transfer). Key generation and the signer
-call both (the secrets come from SHAKE256 derivations of `n + 64` bytes, `⌈v / s⌉` per one-time key
-and `⌈2^a / s⌉` per FORS tree, `s = secretsPerHash`); the verifier calls Keccak-256 alone. They are the hypotheses `hK`, `hs`, `hV` of the transfer at
-the adversary's own count (`Common.SufCma.forgeryGame_cost`).
+the scheme's algorithms: a Keccak-256 hash of `n` bytes costs `⌊n / 136⌋ + 1` (`Cost.callCost`), a
+SHAKE256 call of `n` bytes that many and one more per block of 136 bytes read after the first
+(`Cost.shakeCallCost`; the weight `hashPermutationCost` of the transfer). Key generation and the
+signer call both (the secrets come from SHAKE256 derivations of `n + 64` bytes, one per one-time
+key, read to `n v` bytes, one per FORS tree, read to `n 2^a` bytes, and one for the surrogates of a
+pruned top layer); the verifier calls Keccak-256 alone. They are the hypotheses `hK`, `hs`, `hV` of
+the transfer at the adversary's own count (`Transfer.forgeryGame_cost`).
 
 These are worst cases over all paths, where the answers need not be those of a function:
 
@@ -32,7 +34,7 @@ The verifier's bound is that of any input (not only an accepted signature, `Cost
 chain walk is charged its whole length.
 -/
 
-open OracleComp OracleSpec ENNReal Common Common.SufCma Finset
+open OracleComp OracleSpec ENNReal leanSphincs.Model leanSphincs.Transfer Finset
 
 namespace leanSphincs.Rpm.Cost
 
@@ -65,10 +67,10 @@ instance : KeccakWeight HashSpec where
 /-- The two hashes, each call weighed by its permutation calls (`hashPermutationCost`, of either
 hash). -/
 instance : KeccakWeight TwoHash where
-  weight := hashPermutationCost
+  weight := hashPermutationCost ShakeRead.bytes
   oracleHash_cost x := by
     simp only [Concrete.oracleHash, HasQuery.query]
-    exact isWeightBound_query hashPermutationCost (.inl x)
+    exact isWeightBound_query (hashPermutationCost ShakeRead.bytes) (.inl x)
 
 variable {ι : Type} {spec : OracleSpec.{0, 0} ι} [HasQuery HashSpec (OracleComp spec)]
   [KeccakWeight spec]
@@ -131,8 +133,9 @@ theorem sum_range_le_of_double (f : ℕ → ℕ) (hf : ∀ l, 2 * f l ≤ f (l +
 
 /-! ## The costs, in permutation calls -/
 
-/-- A seed derivation `P || ADRS || S`, `n + 64` bytes. -/
-def deriveCost : ℕ := callCost (hashBytes + 64)
+/-- A SHAKE256 derivation `P || ADRS || S`, `n + 64` bytes, read to `read`: the permutations of the
+input and one more per block of 136 bytes read after the first. -/
+def shakeCost (read : ShakeRead) : ℕ := shakeCallCost (hashBytes + 64) read
 /-- A chain step or a FORS leaf, `2 n + 32` bytes. -/
 def chainStepCost : ℕ := callCost (hashBytes + 32 + hashBytes)
 /-- A node of a tree or of a FORS tree, `3 n + 32` bytes. -/
@@ -150,8 +153,8 @@ def randomizerCost : ℕ := callCost (hashBytes + 81)
 
 /-- The `v` chains of a one-time key walked to their ends. -/
 def chainsCost : ℕ := numChains * ((chainLength - 1) * chainStepCost)
-/-- The chain starts of a one-time key: `⌈v / s⌉` SHAKE256 derivations. -/
-def secretsCost : ℕ := groupCount numChains * deriveCost
+/-- The chain starts of a one-time key: one SHAKE256 derivation, read to `n v` bytes. -/
+def secretsCost : ℕ := shakeCost .chains
 /-- A one-time public key: its chain starts and its chains. -/
 def otsKeyCost : ℕ := secretsCost + chainsCost
 
@@ -160,39 +163,39 @@ def treeNodeCost : ℕ → ℕ
   | 0 => otsKeyCost + leafCost
   | l + 1 => 2 * treeNodeCost l + treeNodeHashCost
 
-/-- The root of a layer's tree: its kept part's root, then `steps` surrogates and nodes. -/
-def spineCost (lay : Layer) (steps : ℕ) : ℕ :=
-  treeNodeCost (keptHeight lay) + steps * (deriveCost + treeNodeHashCost)
+/-- The surrogates of a layer: one SHAKE256 derivation when the layer is pruned, none when it is
+whole. -/
+def surrogatesCost (lay : Layer) : ℕ :=
+  if keptHeight lay < layerHeight lay then shakeCost .surrogates else 0
 
-def treeRootCost (lay : Layer) : ℕ := spineCost lay (layerHeight lay - keptHeight lay)
+/-- The root of a layer's tree: its surrogates, its kept part's root, then a node per level of the
+spine. -/
+def treeRootCost (lay : Layer) : ℕ :=
+  surrogatesCost lay + treeNodeCost (keptHeight lay) +
+    (layerHeight lay - keptHeight lay) * treeNodeHashCost
 
 /-- **Key generation**: the key derivation (`P` and `SK.prf`) and the root of the top layer. -/
-def keygenCost : ℕ := deriveCost + treeRootCost topLayer
+def keygenCost : ℕ := shakeCost .keys + treeRootCost topLayer
 
 /-! ## Key generation -/
 
-/-- A SHAKE256 derivation of secrets, `P || ADRS || S`, `n + 64` bytes. -/
-theorem CostAtMost.deriveSecrets (parameter : PublicParameter) (domain : KeygenDomain)
-    (seed : MasterSeed) :
-    CostAtMost (leanSphincs.deriveSecrets parameter domain seed : OracleComp TwoHash ShakeOutput)
-      deriveCost := by
+/-- A SHAKE256 derivation of secrets, `P || ADRS || S`, `n + 64` bytes, read to `read`. -/
+theorem CostAtMost.deriveSecrets (read : ShakeRead) (parameter : PublicParameter)
+    (domain : KeygenDomain) (seed : MasterSeed) :
+    CostAtMost (leanSphincs.deriveSecrets read parameter domain seed :
+      OracleComp TwoHash ShakeOutput) (shakeCost read) := by
   unfold leanSphincs.deriveSecrets
-  have : QueryCostAtMost (HasQuery.query (spec := ShakeSpec) (keygenHashInput parameter domain seed) :
-      OracleComp TwoHash ShakeOutput) hashPermutationCost
-      ((keygenHashInput parameter domain seed).length / 136 + 1) := by
+  have : QueryCostAtMost (HasQuery.query (spec := ShakeCallSpec)
+      (keygenHashInput parameter domain seed, read) : OracleComp TwoHash ShakeOutput)
+      (hashPermutationCost ShakeRead.bytes)
+      ((keygenHashInput parameter domain seed).length / 136 + 1 + (read.bytes - 1) / 136) := by
     simp only [HasQuery.query]
-    exact isWeightBound_query hashPermutationCost (.inr _)
+    exact isWeightBound_query (hashPermutationCost ShakeRead.bytes) (.inr _)
   rw [Security.keygenHashInput_length'] at this
+  have e : shakeCost read = (hashBytes + 64) / 136 + 1 + (read.bytes - 1) / 136 := by
+    simp [shakeCost, shakeCallCost, callCost, ShakeRead.blocks]
+  rw [e]
   exact this
-
-/-- A Keccak-256 seed derivation (a surrogate), `n + 64` bytes. -/
-theorem CostAtMost.deriveKey (parameter : PublicParameter) (domain : KeygenDomain)
-    (seed : MasterSeed) :
-    CostAtMost (leanSphincs.deriveKey parameter domain seed : OracleComp spec Digest) deriveCost := by
-  unfold leanSphincs.deriveKey
-  have := CostAtMost.oracleHash (spec := spec) (keygenHashInput parameter domain seed)
-  rw [Security.keygenHashInput_length'] at this
-  exact this.bind (fun _ ↦ CostAtMost.pure _ 0) (Nat.add_zero _).le
 
 theorem CostAtMost.chainWalk (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
     (leaf : LeafIndex) (chainIdx : ChainIndex) (start : ℕ) :
@@ -214,8 +217,7 @@ theorem CostAtMost.otsSecrets (parameter : PublicParameter) (lay : Layer) (tree 
     CostAtMost (Seeded.otsSecrets parameter lay tree leaf seed :
       OracleComp TwoHash (ChainIndex → Digest)) secretsCost := by
   unfold Seeded.otsSecrets
-  exact (CostAtMost.sequenceFin_const _ _ fun _ ↦ CostAtMost.deriveSecrets _ _ _).bind
-    (fun _ ↦ CostAtMost.pure _ 0) (by simp [secretsCost])
+  exact (CostAtMost.deriveSecrets _ _ _ _).bind (fun _ ↦ CostAtMost.pure _ 0) (by simp [secretsCost])
 
 theorem CostAtMost.oneTimePublicKey (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
     (leaf : LeafIndex) (seed : MasterSeed) :
@@ -253,39 +255,38 @@ theorem CostAtMost.treeNode (parameter : PublicParameter) (lay : Layer) (tree : 
         (CostAtMost.treeNode parameter lay tree seed level _).bind (fun _ ↦
           CostAtMost.nodeHash _ _ _ _) le_rfl) (by simp [treeNodeCost]; omega)
 
-theorem CostAtMost.surrogate (parameter : PublicParameter) (seed : MasterSeed) (level : ℕ) :
-    CostAtMost (Seeded.surrogate parameter seed level : OracleComp TwoHash Digest) deriveCost := by
-  unfold Seeded.surrogate
+theorem CostAtMost.surrogates (parameter : PublicParameter) (seed : MasterSeed) (lay : Layer) :
+    CostAtMost (Seeded.surrogates parameter seed lay : OracleComp TwoHash (ℕ → Digest))
+      (surrogatesCost lay) := by
+  unfold Seeded.surrogates surrogatesCost
   split
-  · exact CostAtMost.deriveKey _ _ _
+  · exact (CostAtMost.deriveSecrets _ _ _ _).bind (fun _ ↦ CostAtMost.pure _ 0) le_rfl
   · exact CostAtMost.pure _ _
 
 theorem CostAtMost.spineNode (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
-    (seed : MasterSeed) : ∀ steps, CostAtMost
-      (Seeded.spineNode parameter lay tree seed steps : OracleComp TwoHash Digest)
-      (spineCost lay steps)
-  | 0 => by
-      rw [Seeded.spineNode]
-      exact (CostAtMost.treeNode _ _ _ _ _ _).mono (by simp [spineCost])
+    (sibling : ℕ → Digest) (keptRoot : Digest) : ∀ steps, CostAtMost
+      (Seeded.spineNode parameter lay tree sibling keptRoot steps : OracleComp spec Digest)
+      (steps * treeNodeHashCost)
+  | 0 => CostAtMost.pure _ _
   | steps + 1 => by
       rw [Seeded.spineNode]
-      refine (CostAtMost.spineNode parameter lay tree seed steps).bind
-        (b := deriveCost + treeNodeHashCost) (fun _ ↦
-          (CostAtMost.surrogate _ _ _).bind (b := treeNodeHashCost) (fun _ ↦ ?_) le_rfl)
-        (by simp only [spineCost, Nat.succ_mul]; omega)
-      exact CostAtMost.nodeHash _ _ _ _
+      exact (CostAtMost.spineNode parameter lay tree sibling keptRoot steps).bind
+        (fun _ ↦ CostAtMost.nodeHash _ _ _ _) (by rw [Nat.succ_mul])
 
 theorem CostAtMost.treeRoot (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
     (seed : MasterSeed) :
     CostAtMost (Seeded.treeRoot parameter lay tree seed : OracleComp TwoHash Digest)
-      (treeRootCost lay) :=
-  CostAtMost.spineNode _ _ _ _ _
+      (treeRootCost lay) := by
+  unfold Seeded.treeRoot
+  exact (CostAtMost.surrogates _ _ _).bind (fun _ ↦
+    (CostAtMost.treeNode _ _ _ _ _ _).bind (fun _ ↦ CostAtMost.spineNode _ _ _ _ _ _) le_rfl)
+    (by simp only [treeRootCost]; omega)
 
 theorem CostAtMost.keygenFromSeed (seed : MasterSeed) :
     CostAtMost (Seeded.keygenFromSeed seed : OracleComp TwoHash (PublicKey × Seeded.SecretKey))
       keygenCost := by
   unfold Seeded.keygenFromSeed deriveKeys
-  exact (CostAtMost.deriveSecrets keyTag .keys seed).bind (fun _ ↦
+  exact (CostAtMost.deriveSecrets .keys keyTag .keys seed).bind (fun _ ↦
     (CostAtMost.treeRoot _ _ _ _).bind (fun _ ↦ CostAtMost.pure _ 0) le_rfl)
     (by simp only [keygenCost]; omega)
 
@@ -317,8 +318,8 @@ theorem treeNodeCost_double (l : ℕ) : 2 * treeNodeCost l ≤ treeNodeCost (l +
 
 /-! ## The signer -/
 
-/-- The secrets of a FORS tree: `⌈2^a / s⌉` SHAKE256 derivations. -/
-def forsSecretsCost : ℕ := groupCount (2 ^ forsHeight) * deriveCost
+/-- The secrets of a FORS tree: one SHAKE256 derivation, read to `n 2^a` bytes. -/
+def forsSecretsCost : ℕ := shakeCost .leaves
 
 /-- A FORS node at level `l` over the tree's secrets: `2^l` leaves, `2^l - 1` nodes. -/
 def forsNodeCost : ℕ → ℕ
@@ -341,9 +342,9 @@ def keyMessageCost (lay : Layer) : ℕ :=
 /-- A WOTS+C signature: all `encodingAttemptLimit` counters, then the chain starts and the chains. -/
 def otsSignCost : ℕ := encodingAttemptLimit * encodeCost + otsKeyCost
 
-/-- A path: the kept part's nodes below level `keptHeight` (at most a node at that level), and a
-surrogate at every level. -/
-def treePathCost (lay : Layer) : ℕ := treeNodeCost (keptHeight lay) + layerHeight lay * deriveCost
+/-- A path: the surrogates of the layer, and the kept part's nodes below level `keptHeight` (at most
+a node at that level). -/
+def treePathCost (lay : Layer) : ℕ := surrogatesCost lay + treeNodeCost (keptHeight lay)
 
 /-- A layer of the signature. -/
 def signLayerCost (lay : Layer) : ℕ := keyMessageCost lay + otsSignCost + treePathCost lay
@@ -367,8 +368,8 @@ theorem CostAtMost.forsSecrets (parameter : PublicParameter) (index : Index) (κ
     CostAtMost (Seeded.forsSecrets parameter index κ seed : OracleComp TwoHash (FLeaf → Digest))
       forsSecretsCost := by
   unfold Seeded.forsSecrets
-  exact (CostAtMost.sequenceFin_const _ _ fun _ ↦ CostAtMost.deriveSecrets _ _ _).bind
-    (fun _ ↦ CostAtMost.pure _ 0) (by simp [forsSecretsCost])
+  exact (CostAtMost.deriveSecrets _ _ _ _).bind (fun _ ↦ CostAtMost.pure _ 0)
+    (by simp [forsSecretsCost])
 
 theorem CostAtMost.forsNode (parameter : PublicParameter) (index : Index) (κ : FTree)
     (secrets : FLeaf → Digest) : ∀ level node,
@@ -458,15 +459,17 @@ theorem CostAtMost.treePath (parameter : PublicParameter) (lay : Layer) (tree : 
     CostAtMost (Seeded.treePath parameter lay tree seed leaf :
       OracleComp TwoHash (Fin (layerHeight lay) → Digest)) (treePathCost lay) := by
   unfold Seeded.treePath
+  refine (CostAtMost.surrogates _ _ _).bind (fun sibling ↦ ?_) le_rfl
   refine (CostAtMost.sequenceFin _ (fun level : Fin (layerHeight lay) ↦
-    if level.val < keptHeight lay then treeNodeCost level.val else deriveCost)
-      fun level ↦ ?_).mono
-    (sum_fin_ite_lt_le treeNodeCost treeNodeCost_double _ _ _)
-  by_cases h : level.val < keptHeight lay
-  · simp only [h, ↓reduceIte]
-    exact CostAtMost.treeNode _ _ _ _ _ _
-  · simp only [h, ↓reduceIte]
-    exact CostAtMost.surrogate _ _ _
+    if level.val < keptHeight lay then treeNodeCost level.val else 0)
+      fun level ↦ ?_).mono ?_
+  · by_cases h : level.val < keptHeight lay
+    · simp only [h, ↓reduceIte]
+      exact CostAtMost.treeNode _ _ _ _ _ _
+    · simp only [h, ↓reduceIte]
+      exact CostAtMost.pure _ _
+  · have := sum_fin_ite_lt_le treeNodeCost treeNodeCost_double (layerHeight lay) (keptHeight lay) 0
+    simpa using this
 
 theorem CostAtMost.signLayer (secretKey : Seeded.SecretKey) (index : Index) (lay : Layer) :
     CostAtMost (Seeded.signLayer secretKey index lay :
@@ -678,24 +681,24 @@ theorem CostAtMost.verify (publicKey : PublicKey) (message : Message) (signature
 calls. -/
 theorem simulateQ_keccakOnly_cost {α : Type} {X : OracleComp HashSpec α} {C : ℕ}
     (h : CostAtMost (spec := HashSpec) X C) :
-    QueryCostAtMost (simulateQ keccakOnly X) hashPermutationCost C :=
-  isWeightBound_simulateQ _ _ _ (fun x ↦ isWeightBound_query hashPermutationCost (.inl x)) h
+    QueryCostAtMost (simulateQ keccakOnly X) (hashPermutationCost ShakeRead.bytes) C :=
+  isWeightBound_simulateQ _ _ _
+    (fun x ↦ isWeightBound_query (hashPermutationCost ShakeRead.bytes) (.inl x)) h
 
 /-- **Key generation over `π`**: at most `keygenCost` permutation calls on every path. -/
-theorem rpm_keygen_cost (hshake : shakeOutputBits = 8 * 126) (seed : MasterSeed) :
-    QueryCostAtMost ((rpmScheme hshake).generateKeys seed) permutationCallCost keygenCost :=
-  simulateQ_twoHashOverPermutation_cost _ _ (CostAtMost.keygenFromSeed seed)
+theorem rpm_keygen_cost (seed : MasterSeed) :
+    QueryCostAtMost (rpmScheme.generateKeys seed) permutationCallCost keygenCost :=
+  simulateQ_twoHashOverPermutation_cost _ _ _ (CostAtMost.keygenFromSeed seed)
 
 /-- **The signer over `π`**: at most `signCost` permutation calls per request, on every path. -/
-theorem rpm_sign_cost (hshake : shakeOutputBits = 8 * 126) (sk : Seeded.SecretKey)
-    (message : Message) :
-    QueryCostAtMost ((rpmScheme hshake).sign sk message) permutationCallCost signCost :=
-  simulateQ_twoHashOverPermutation_cost _ _ (CostAtMost.sign sk message)
+theorem rpm_sign_cost (sk : Seeded.SecretKey) (message : Message) :
+    QueryCostAtMost (rpmScheme.sign sk message) permutationCallCost signCost :=
+  simulateQ_twoHashOverPermutation_cost _ _ _ (CostAtMost.sign sk message)
 
 /-- **The verifier over `π`**: at most `verifierCost` permutation calls on every path. -/
-theorem rpm_verify_cost (hshake : shakeOutputBits = 8 * 126) (pk : PublicKey) (forgery : Forgery) :
-    QueryCostAtMost ((rpmScheme hshake).verify pk forgery) permutationCallCost verifierCost :=
-  simulateQ_twoHashOverPermutation_cost _ _
+theorem rpm_verify_cost (pk : PublicKey) (forgery : Forgery) :
+    QueryCostAtMost (rpmScheme.verify pk forgery) permutationCallCost verifierCost :=
+  simulateQ_twoHashOverPermutation_cost _ _ _
     (simulateQ_keccakOnly_cost (CostAtMost.verify pk forgery.message forgery.signature))
 
 end leanSphincs.Rpm.Cost

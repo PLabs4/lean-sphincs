@@ -157,17 +157,16 @@ theorem publicData_T (table : HiddenGraph.Table) :
   publicData_agree keyOutput highs remaining _ fixed (mix_agree_fixed fixed table)
 
 omit [ShakeTable] in
-/-- Away from the chosen seed's derivations, the consistent preparation is the hidden-row oracle. -/
+/-- The consistent preparation is the hidden-row oracle. -/
 theorem sampleFn_answer (table : HiddenGraph.Table)
     (htable : tableExtending (knownOf fixed) table = table)
-    (seed : MasterSeed) (outside : Eager.Table) (input : HashInput)
-    (hnot : ¬SeedGuess.SeedHit input seed) :
-    sampleFn (materialT keyOutput fixed highs remaining table) seed
+    (outside : Eager.Table) (input : HashInput) :
+    sampleFn (materialT keyOutput fixed highs remaining table)
         (answersT fixed highs remaining table) outside input =
       HiddenRows.answer (sampleModel keyOutput highs) table
         (outsideFn (splitMaterial keyOutput highs remaining fixed)
           (splitAnswers highs remaining fixed) outside) input := by
-  rw [Reduce.sampleFn_agree _ _ _ _ _ hnot, graphFn_eq_answer,
+  rw [Reduce.sampleFn_agree, graphFn_eq_answer,
     graphCoordinates_T keyOutput fixed highs remaining table htable]
   unfold sampleModel
   rw [rowModel_answer]
@@ -611,7 +610,7 @@ theorem tweakable_not_seedHit (parameter : PublicParameter) (domain : HashDomain
 theorem fullTable_eq (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
     (remaining : RemainingOutputs) (table : HiddenGraph.Table)
     (results : OtsKey → Option (Counter × Encoding)) (f : QueryImpl HashSpec Id) (seed : MasterSeed)
-    (hagreement : SeedModel.PreparedAgreement f seed (materialT keyOutput fixed highs remaining table))
+    (hagreement : SeedModel.TableAgreement seed (materialT keyOutput fixed highs remaining table))
     (hselection : ∀ key : OtsKey, ReferenceChoice.selection f (truncateHash keyOutput) key.1 key.2.1
       key.2.2 (keyMessages (sampleData keyOutput fixed highs remaining) key) = results key) :
     fullTable f (truncateHash keyOutput) seed
@@ -631,8 +630,8 @@ theorem fullTable_eq (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs
           ftsSecrets f (truncateHash keyOutput) seed :=
         GraphCorrectness.materialFts_eq f seed _ hagreement
       have h3 : materialSurrogates (materialT keyOutput fixed highs remaining table) =
-          surrogates f (truncateHash keyOutput) seed :=
-        GraphCorrectness.materialSurrogates_eq f seed _ hagreement
+          surrogates (truncateHash keyOutput) seed :=
+        GraphCorrectness.materialSurrogates_eq seed _ hagreement
       rw [← h1, ← h2, ← h3]
   | none =>
       dsimp only
@@ -900,7 +899,7 @@ theorem bad_of_accepted (hb : 0 < keptHeight topLayer) (keyOutput : HashOutput) 
     (hcons : GraphCorrectness.Consistent f (truncateHash keyOutput) seed
       (labelsOf (materialT keyOutput fixed highs remaining table)
         (answersT fixed highs remaining table)))
-    (hbound : GraphCorrectness.BoundaryCorrect f (truncateHash keyOutput) seed
+    (hbound : GraphCorrectness.BoundaryCorrect (truncateHash keyOutput) seed
       (labelsOf (materialT keyOutput fixed highs remaining table)
         (answersT fixed highs remaining table)))
     (hdata : GraphView.DataCorrect f (truncateHash keyOutput) seed
@@ -1067,18 +1066,18 @@ theorem encoding_preferCache (keyOutput : HashOutput) (highs : CoordinateHighs)
       exact Option.getD_some
 
 omit [ShakeTable] in
-/-- The sample function agrees with the final lazy cache on short, non-seed inputs. -/
+/-- The sample function agrees with the final lazy cache on short inputs. -/
 theorem sampleFn_final (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
     (remaining : RemainingOutputs) (table : HiddenGraph.Table)
     (htable : tableExtending (knownOf fixed) table = table)
-    (cacheF : QueryCache HashSpec) (seed : MasterSeed)
+    (cacheF : QueryCache HashSpec)
     (hstruct : ∀ input answer, structCache (splitMaterial keyOutput highs remaining fixed)
       (splitAnswers highs remaining fixed) input = some answer → cacheF input = some answer)
-    (input : HashInput) (hshort : Short.IsShort input) (hnot : ¬SeedGuess.SeedHit input seed) :
-    sampleFn (materialT keyOutput fixed highs remaining table) seed
+    (input : HashInput) (hshort : Short.IsShort input) :
+    sampleFn (materialT keyOutput fixed highs remaining table)
         (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF) input =
       finalFn (sampleModel keyOutput highs) table cacheF input := by
-  rw [sampleFn_answer keyOutput fixed highs remaining table htable seed _ input hnot]
+  rw [sampleFn_answer keyOutput fixed highs remaining table htable _ input]
   unfold outsideFn
   exact answer_extend_final _ table _ cacheF hstruct input hshort
 
@@ -1115,35 +1114,34 @@ theorem win_implies_bad (hb : 0 < keptHeight topLayer) (adversary : Adversary) (
     OnlyC.withReveals (OnlyC.cap (OnlyC.costGameX _ _ adversary) q)
   have hshortE := costRun_entries_short _ table _ hOnly _ hrun
   have hcost := costRun_withReveals_cap_cost _ table _ q _ hrun
-  obtain ⟨seed, hseed⟩ := exists_seed_avoiding
+  -- a seed: the table of the material agrees with it at every seed, and no entry of the
+  -- Keccak-256 oracle depends on it (it is chosen off the run's inputs, as before)
+  obtain ⟨seed, -⟩ := exists_seed_avoiding
     (entries.filterMap fun entry => match entry with | .inl input => some input | .inr _ => none)
     (lt_of_le_of_lt ((ordinary_length_le_cost entries).trans hcost) hq)
-  have hseed' : ∀ input, Sum.inl input ∈ entries → ¬SeedGuess.SeedHit input seed :=
-    fun input hinput => hseed input (List.mem_filterMap.mpr ⟨_, hinput, rfl⟩)
   have hstructPrep := (preparation_support _ _ _ prepared hprepared
-    (preferCache prepared.2 (sampleFn (materialT keyOutput fixed highs remaining table) seed
+    (preferCache prepared.2 (sampleFn (materialT keyOutput fixed highs remaining table)
       (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF)))
     (preferCache_agrees _ _))
   have hstruct : ∀ input answer, structCache (splitMaterial keyOutput highs remaining fixed)
       (splitAnswers highs remaining fixed) input = some answer → cacheF input = some answer :=
     fun input answer h => hgrow input answer (hstructPrep.1 h)
-  have hagreeAll := sampleFn_final keyOutput fixed highs remaining table htable cacheF seed hstruct
+  have hagreeAll := sampleFn_final keyOutput fixed highs remaining table htable cacheF hstruct
   have hagree : ∀ input, Sum.inl input ∈ entries →
-      sampleFn (materialT keyOutput fixed highs remaining table) seed
+      sampleFn (materialT keyOutput fixed highs remaining table)
         (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF) input =
       finalFn (sampleModel keyOutput highs) table cacheF input :=
-    fun input hinput => hagreeAll input (hshortE input hinput) (hseed' input hinput)
-  set f' := sampleFn (materialT keyOutput fixed highs remaining table) seed
+    fun input hinput => hagreeAll input (hshortE input hinput)
+  set f' := sampleFn (materialT keyOutput fixed highs remaining table)
     (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF) with hf'
   have hrun' := costRun_support_congr _ f' table _ _ hrun (fun input hinput => (hagree input hinput).symm)
-  have hagreement := sample_agreement (materialT keyOutput fixed highs remaining table) seed
-    (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF)
-    (SeedModel.materialTable_agreement _ seed)
+  have hagreement := SeedModel.materialTable_agreement
+    (materialT keyOutput fixed highs remaining table) seed
   have hcons := sample_consistent (materialT keyOutput fixed highs remaining table) seed
     (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF)
     (SeedModel.materialTable_agreement _ seed)
   have hbound := sample_boundary (materialT keyOutput fixed highs remaining table) seed
-    (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF)
+    (answersT fixed highs remaining table)
     (SeedModel.materialTable_agreement _ seed)
   have hdata : GraphView.DataCorrect f' (truncateHash keyOutput) seed
       (sampleData keyOutput fixed highs remaining) := by
@@ -1166,7 +1164,7 @@ theorem win_implies_bad (hb : 0 < keptHeight topLayer) (adversary : Adversary) (
       preferCache prepared.2 f' (Wots.encodingInput (truncateHash keyOutput) key.1 key.2.1 key.2.2
         (keyMessages (sampleData keyOutput fixed highs remaining) key) counter) :=
     fun key counter => encoding_preferCache keyOutput highs table cacheF prepared.2 f' seed
-      (fun input hshort hnot => hagreeAll input hshort hnot) hgrow _ _ _ _
+      (fun input hshort _ => hagreeAll input hshort) hgrow _ _ _ _
       (shortMessage_keyMessage _ _ _ _) counter
   have hselection := selection_of_agree (truncateHash keyOutput)
     (keyMessages (sampleData keyOutput fixed highs remaining)) prepared.1 f' (preferCache prepared.2 f')

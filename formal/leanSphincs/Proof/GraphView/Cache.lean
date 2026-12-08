@@ -9,9 +9,9 @@ public import leanSphincs.Proof.Seed.Model
 @[expose] public section
 
 /-! The structural reference table of a canonical graph: active positions exempt their canonical
-input, and omitted positions carry their surrogate targets. Programmed seed material leaves every
-structural address free, and every final entry of a lazy random-oracle cache either existed
-initially or was queried in the run. -/
+input, and omitted positions carry their surrogate targets. The empty cache has every structural
+address free (nothing of the Keccak-256 oracle is prepared from the seed), and every final entry of a
+lazy random-oracle cache either existed initially or was queried in the run. -/
 
 open OracleComp OracleSpec ENNReal
 
@@ -133,10 +133,9 @@ theorem hash_cache_origin {α : Type} (oa : OracleComp HashSpec α)
         · exact Or.inr (List.mem_cons_self ..)
       · exact Or.inr (List.mem_cons_of_mem _ htrace)
 
-/-- All programmed seed material is disjoint from structural graph addresses. -/
-theorem material_freshStructural (seed : MasterSeed) (material : SeedModel.Material) :
-    FreshStructural parameter (SeedModel.programCache ∅ seed material) := by
-  intro position payload
-  exact SeedModel.programCache_verifier ∅ seed material parameter position.domain payload
+/-- The empty cache holds no structural graph address: the seed enters SHAKE256 only, so nothing of
+the Keccak-256 cache is prepared from it. -/
+theorem empty_freshStructural : FreshStructural parameter (∅ : QueryCache HashSpec) :=
+  fun _ _ => rfl
 
 end leanSphincs.Security.Graph

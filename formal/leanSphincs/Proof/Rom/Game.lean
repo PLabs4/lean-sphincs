@@ -1,25 +1,30 @@
 module
 
-public import leanSphincs.Scheme.Definitions
+public import leanSphincs.Scheme.Forgery
 public import VCVio.OracleComp.QueryTracking.WriterCost
 
 @[expose] public section
 
 /-!
-# The security statement (random-oracle model)
+# The SUF-CMA game in the random-oracle model
 
-The SUF-CMA game: forgeries, signing transcripts, adversaries, and the counted experiment with the
-deterministic signer `Seeded.sign` (`Scheme/Definitions.lean`). The randomizer of a signature is derived from
+The game the proofs work in; the headline theorems are stated in the random-permutation model
+(`Model/SufCma.lean`, `Statements/Security.lean`), to which `Proof/Rpm/` carries this game's bounds.
+Adversaries and the counted experiment with the deterministic signer `Seeded.sign`
+(`Scheme/Definitions.lean`); forgeries and signing transcripts are those of `Scheme/Forgery.lean`. The randomizer of a signature is derived from
 the secret key and the message, so a repeated request returns the same signature.
 
 **Two random oracles.** Keccak-256 (`HashSpec`, 32-byte answers) and SHAKE256 (`ShakeSpec`,
-126-byte answers) are two independent random oracles on byte strings (`HashesSpec`). Key generation
+answers of the longest read of a call, `shakeBytes`: 9,216 bytes for the key) are two independent
+random oracles on byte strings (`HashesSpec`). A SHAKE256 call of the scheme is read to a length
+(`ShakeCallSpec`): it gets the first bytes of the oracle's answer, those it reads (`shakeCallOfOracle`,
+`shakePrefix`), and counts as one hash call. Key generation
 and signing use SHAKE256 to derive their secrets and Keccak-256 for everything else; verification uses
 Keccak-256 alone; the adversary may query both on any input. `experiment` runs the game with lazily
 sampled random oracles and counts every call of either oracle, the honest parties' included.
 
 **Target.** `SecurityBits P bits`: every adversary whose runs make at most `q ≥ 1` hash calls forges
-with probability at most `q / 2^bits`. `Statements/Security.lean` states it at 143 bits (`hardwareWallet`, `bots`).
+with probability at most `q / 2^bits`. `Proof/Rom/Security.lean` proves it at 143 bits (`standardUsers_rom`, `automatedUsers_rom`).
 -/
 
 open OracleComp OracleSpec ENNReal
@@ -27,34 +32,6 @@ open OracleComp OracleSpec ENNReal
 namespace leanSphincs
 
 variable [Params]
-
-/-- A forgery: a message and a signature. -/
-structure Forgery where
-  message : Message
-  signature : Signature
-deriving DecidableEq
-
-/-- The signing oracle: a message, answered by a signature or `none` (the signer failed). -/
-abbrev SigningSpec := Message →ₒ Option Signature
-
-namespace SigningTranscript
-
-/-- The adversary asked for at most `signatureLimit` signatures. -/
-def Valid (log : QueryLog SigningSpec) : Prop := log.length ≤ signatureLimit
-
-instance (log : QueryLog SigningSpec) : Decidable (Valid log) :=
-  inferInstanceAs (Decidable (log.length ≤ signatureLimit))
-
-/-- The transcript holds the forgery: its message, answered with its signature (strong
-unforgeability: a new signature of a signed message is a forgery). -/
-def Contains (log : QueryLog SigningSpec) (forgery : Forgery) : Prop :=
-  ∃ entry ∈ log, entry.1 = forgery.message ∧ entry.2 = some forgery.signature
-
-instance (log : QueryLog SigningSpec) (forgery : Forgery) : Decidable (Contains log forgery) :=
-  inferInstanceAs
-    (Decidable (∃ entry ∈ log, entry.1 = forgery.message ∧ entry.2 = some forgery.signature))
-
-end SigningTranscript
 
 /-- Private uniform sampling and the two hash oracles, Keccak-256 and SHAKE256. Only hash calls
 count toward the query budget. -/
@@ -68,8 +45,8 @@ structure Adversary where
   main : PublicKey → OracleComp (HashWorld + SigningSpec) Forgery
 
 /-- The two random oracles, lazily sampled caches of uniform answers (32 bytes for Keccak-256, the
-bytes read from a call for SHAKE256), with a cost of one per hash query to either (repeated queries
-included); uniform randomness is free. -/
+bytes of the longest read of a call for SHAKE256), with a cost of one per hash query to either
+(repeated queries included); uniform randomness is free. -/
 noncomputable def countedOracle :=
   (unifFwdImpl HashesSpec +
     (randomOracle : QueryImpl HashesSpec (StateT (QueryCache HashesSpec) ProbComp))).withAddCost

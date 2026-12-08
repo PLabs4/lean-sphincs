@@ -20,7 +20,9 @@ set_option linter.unusedSectionVars false
 open OracleComp OracleSpec
 open scoped ENNReal
 
-namespace Common
+namespace leanSphincs.Transfer
+
+open Model
 
 variable {ι : Type} [DecidableEq ι] {hs : OracleSpec.{0, 0} ι}
   [∀ t : hs.Domain, SampleableType (hs.Range t)]
@@ -80,7 +82,7 @@ theorem run_rerun {α : Type} (X : OracleComp (unifSpec + hs) α) (hX : NoCoins 
     exact ih w.1 (hk w.1) w.2 hz
 
 /-- **A prefix weighs at most the computation.** -/
-theorem QueryCostAtMost.of_bind {ι' : Type} {spec : OracleSpec.{0, 0} ι'} {α β : Type}
+theorem _root_.leanSphincs.Model.QueryCostAtMost.of_bind {ι' : Type} {spec : OracleSpec.{0, 0} ι'} {α β : Type}
     {X : OracleComp spec α} {f : α → OracleComp spec β} {w : ι' → ℕ} {Q : ℕ}
     (h : QueryCostAtMost (X >>= f) w Q) : QueryCostAtMost X w Q := by
   induction X using OracleComp.inductionOn generalizing Q with
@@ -91,7 +93,7 @@ theorem QueryCostAtMost.of_bind {ι' : Type} {spec : OracleSpec.{0, 0} ι'} {α 
     exact ⟨h.1, fun u ↦ ih u (h.2 u)⟩
 
 /-- **A continuation weighs at most the computation**, on every output of the prefix. -/
-theorem QueryCostAtMost.of_bind_mem_support {ι' : Type} {spec : OracleSpec.{0, 0} ι'} {α β : Type}
+theorem _root_.leanSphincs.Model.QueryCostAtMost.of_bind_mem_support {ι' : Type} {spec : OracleSpec.{0, 0} ι'} {α β : Type}
     {X : OracleComp spec α} {f : α → OracleComp spec β} {w : ι' → ℕ} {Q : ℕ}
     (h : QueryCostAtMost (X >>= f) w Q) {x : α} (hx : x ∈ support X) : QueryCostAtMost (f x) w Q := by
   induction X using OracleComp.inductionOn generalizing Q with
@@ -144,4 +146,4 @@ theorem simulateQ_liftM_of_coins (impl : QueryImpl (unifSpec + hs₁) (OracleCom
 
 end Coins
 
-end Common
+end leanSphincs.Transfer

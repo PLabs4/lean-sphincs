@@ -198,11 +198,6 @@ theorem fixedRom_collComp_congr {g g' : QueryImpl HashSpec Id} {parameter : Publ
 /-- The material's secrets: its value of every secret. -/
 noncomputable def materialSecrets (material : Material) : Secrets := material.2
 
-theorem tweak_not_seedHit (seed : MasterSeed) (parameter : PublicParameter) (domain : HashDomain)
-    (payload : HashInput) : ¬SeedGuess.SeedHit (tweakableHashInput parameter domain payload) seed := by
-  rintro ⟨parameter', domain', heq⟩
-  exact keygenInput_ne_hashInput _ _ _ _ _ _ heq
-
 noncomputable local instance transferLabelsSampleable : SampleableType CanonicalGraphLabels :=
   graphLabelsSampleable
 
@@ -216,25 +211,23 @@ theorem honest_root (material : Material) (answers : CanonicalGraphLabels) (tabl
   have hagree := materialTable_agreement material seed
   have hdata := GraphView.publicData_correct _ _ _ _
     (sample_consistent material seed answers table hagree)
-    (sample_boundary material seed answers table hagree)
+    (sample_boundary material seed answers hagree)
   rw [hdata.root, eval_treeRoot]
-  have htrunc : ∀ position, truncateHash (secretsOf (sampleFn material seed answers table)
+  have htrunc : ∀ position, truncateHash (secretsOf
       ShakeTable.fn (SeedModel.parameter material) seed position) =
       truncateHash (materialSecrets material position) := by
     rintro (⟨lay, tree, leaf, chain⟩ | ⟨index, κ, leaf⟩ | level)
     · rw [secretsOf, truncateHash_widen]
       exact hagree.1 lay tree leaf chain
     · rw [secretsOf, truncateHash_widen]
-      exact hagree.2 index κ leaf
-    · have h := (sample_agreement material seed answers table hagree).1 level
-      simp only [derivationInput, derivationDomain] at h
-      simp only [secretsOf, materialSecrets, h, derivedOutput]
+      exact hagree.2.1 index κ leaf
+    · rw [secretsOf, truncateHash_widen]
+      exact hagree.2.2 level
   rw [rootVal_congr_truncate _ _ htrunc]
-  refine rootVal_congr (fun domain payload => ?_) _
-  exact sampleFn_agree material seed answers table _ (tweak_not_seedHit _ _ _ _)
+  exact rootVal_congr (fun domain payload => sampleFn_agree material answers table _) _
 
 /-- The root collision under the graph view is the root collision under a uniform table. -/
-theorem transfer (material : Material) (seed : MasterSeed) :
+theorem transfer (material : Material) :
     (do
       let answers ← $ᵗ CanonicalGraphLabels
       let table ← ($ᵗ Eager.Table : ProbComp Eager.Table)
@@ -248,39 +241,33 @@ theorem transfer (material : Material) (seed : MasterSeed) :
             (materialSecrets material))) := by
   set comp := collComp (SeedModel.parameter material)
     (materialSecrets material)
-  have hprepared : ((simulateQ romImpl comp).run' (programCache ∅ seed material)) =ᵈ
+  have hprepared : ((simulateQ romImpl comp).run' (∅ : QueryCache HashSpec)) =ᵈ
       (do
         let answers ← $ᵗ CanonicalGraphLabels
         let table ← ($ᵗ Eager.Table : ProbComp Eager.Table)
-        simulateQ (fixedRom (extend (preparedCache material seed answers) table)) comp) := by
+        simulateQ (fixedRom (extend (preparedCache material answers) table)) comp) := by
     refine (evalDist_graph_continuation (SeedModel.parameter material)
       (GraphCorrectness.materialOts material) (GraphCorrectness.materialFts material) _
       (PrunedGraph.active)
       (PrunedGraph.initialLabels
         (GraphCorrectness.materialSurrogates material))
-      _ (material_freshStructural (SeedModel.parameter material) seed material)).trans ?_
+      _ (empty_freshStructural (SeedModel.parameter material))).trans ?_
     refine EvalDistEq.bind_right _ (fun answers => ?_)
     exact evalDist_romImpl_eq_table _ (onlyW_collComp _ _) _
-  have hplain : ((simulateQ romImpl comp).run' (programCache ∅ seed material)) =ᵈ
+  have hplain : ((simulateQ romImpl comp).run' (∅ : QueryCache HashSpec)) =ᵈ
       (do
         let table ← ($ᵗ Eager.Table : ProbComp Eager.Table)
-        simulateQ (fixedRom (extend (programCache ∅ seed material) table)) comp) :=
+        simulateQ (fixedRom (extend ∅ table)) comp) :=
     evalDist_romImpl_eq_table _ (onlyW_collComp _ _) _
   calc _ =ᵈ (do
           let answers ← $ᵗ CanonicalGraphLabels
           let table ← ($ᵗ Eager.Table : ProbComp Eager.Table)
-          simulateQ (fixedRom (extend (preparedCache material seed answers) table)) comp :
+          simulateQ (fixedRom (extend (preparedCache material answers) table)) comp :
             ProbComp Bool) := by
         refine EvalDistEq.bind_right _ fun answers => EvalDistEq.bind_right _ fun table => ?_
-        rw [fixedRom_collComp_congr (g' := extend (preparedCache material seed answers) table)
-          (fun domain payload => (sampleFn_agree material seed answers table _
-            (tweak_not_seedHit _ _ _ _)).symm)]
+        rw [fixedRom_collComp_congr (g' := extend (preparedCache material answers) table)
+          (fun domain payload => (sampleFn_agree material answers table _).symm)]
     _ =ᵈ _ := hprepared.symm.trans hplain
-    _ =ᵈ _ := by
-        refine EvalDistEq.bind_right _ fun table => ?_
-        rw [fixedRom_collComp_congr (g' := answersOf table) (fun domain payload => ?_)]
-        simp only [answersOf, extend]
-        rw [programCache_verifier]
 
 /-! ### The bound -/
 
@@ -350,7 +337,7 @@ theorem probEvent_root_material (material : Material) :
         rootVal (answersOf x.1) (SeedModel.parameter material) (secretsOfOutputs x.2) =
           rootVal (answersOf x.1) (SeedModel.parameter material)
             (materialSecrets material)] := by
-  have h' := (transfer material 0).prEvent_eq (· = true)
+  have h' := (transfer material).prEvent_eq (· = true)
   simp only [OracleComp.prEvent_bind_eq_tsum, probEvent_collComp] at h'
   rw [OracleComp.prEvent_bind_eq_tsum, OracleComp.prEvent_bind_eq_tsum]
   calc _ = ∑' answers, Pr{let x ← ($ᵗ CanonicalGraphLabels : ProbComp _)}[x = answers] *

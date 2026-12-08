@@ -1,30 +1,28 @@
 module
 
-public import leanSphincs.Proof.Scheme.Correctness
+public import leanSphincs.Proof.Rpm.Correctness
 
 @[expose] public section
 
 /-!
 # leanSphincs: correctness
 
-For every parameter set, every hash function (any answer function `f` of the hash oracle) and every
-seed: a signature that the signer returns for a message verifies under the public key of the same
-seed. The signer may return no signature (`none`) when one of its searches reaches its limit of
-`2^32` attempts; that event is not bounded here.
+For every parameter set, the scheme over the random permutation is correct
+(`Model/Correctness.lean`): for every seed and every message, with key generation, the signer and
+the verifier run against one lazily sampled random permutation, a signature that the signer returns
+for the message verifies under the public key of the same seed, with probability one. The signer may
+return no signature (`none`) when one of its searches reaches its limit of `2^32` attempts; nothing
+is then claimed, and that event is not bounded here.
 -/
 
 namespace leanSphincs
 
-open OracleComp Concrete Seeded
+open Model
 
 /-- **Correctness**: a signature that the signer returns verifies. -/
-theorem correctness [Params] [ShakeTable] (f : QueryImpl HashSpec Id) (seed : MasterSeed)
-    (publicKey : PublicKey) (secretKey : Seeded.SecretKey) (message : Message) (signature : Signature)
-    (hkey : evalWithAnswerFn f (Seeded.keygenFromSeed seed) = (publicKey, secretKey))
-    (hsign : evalWithAnswerFn f (Seeded.sign secretKey message
-      : OracleComp HashSpec (Option Signature)) = some signature) :
-    evalWithAnswerFn f (Concrete.verify publicKey message signature
-      : OracleComp HashSpec Bool) = true :=
-  Completeness.correct f seed publicKey secretKey message signature hkey hsign
+theorem correctness [Params] :
+    Correct Rpm.rpmScheme
+      (fun message response ↦ response.map fun signature ↦ (⟨message, signature⟩ : Forgery)) :=
+  Rpm.rpmScheme_correct
 
 end leanSphincs

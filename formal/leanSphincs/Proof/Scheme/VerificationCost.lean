@@ -38,6 +38,13 @@ open Concrete
 and the padding takes at least one byte. -/
 def callCost (n : Nat) : Nat := n / 136 + 1
 
+/-- Keccak-f permutations of a SHAKE256 call on an `n`-byte input read to `read`: those of the input,
+whose last one gives the first block of 136 bytes of the output, and one more per further block read
+(`ShakeRead.blocks`). For the key's inputs of `n + 64 = 82` bytes: 1 for the key derivation, 5 for
+the chain starts of a WOTS+C key, 68 for the secrets of a FORS tree, 2 for the surrogates of the
+standard key. -/
+def shakeCallCost (n : Nat) (read : ShakeRead) : Nat := callCost n + (read.blocks - 1)
+
 /-- Actual hash inputs on the execution selected by an arbitrary answer function. -/
 def hashTrace {α : Type} (f : QueryImpl HashSpec Id) (oa : OracleComp HashSpec α) :
     List HashInput := ((simulateQ f.withLogging oa).run).2.map Sigma.fst

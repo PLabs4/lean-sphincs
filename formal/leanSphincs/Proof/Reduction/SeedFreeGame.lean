@@ -5,7 +5,9 @@ public import leanSphincs.Proof.Reduction.UntilSeed
 @[expose] public section
 
 /-! The seed-free, budget-capped graph-view game: the canonical graph cache and answer function of
-a sample without any seed-addressed entry, the seed-free run and experiment averaged over
+a sample (no entry of the Keccak-256 oracle is addressed by the seed, which enters SHAKE256 only:
+they are the prepared cache and the answer function of the sample, `sampleFn_agree`), the seed-free
+run and experiment averaged over
 independent material, graph labels and remaining answers, and its win event. `Reduction/SeedElimination` bounds
 the SUF-CMA advantage of the deterministic signer by this game plus the cost of naming the seed. -/
 
@@ -22,31 +24,11 @@ set_option backward.isDefEq.respectTransparency false
 set_option maxRecDepth 10000
 attribute [local instance] Classical.propDecidable
 
-omit [ShakeTable] in
-theorem programGraphCache_congr_base (parameter : PublicParameter)
-    (otsSecret : Layer → TreeIndex → LeafIndex → ChainIndex → Digest)
-    (ftsSecret : ForsSecrets) (positions : List Position)
-    (labels : CanonicalGraphLabels) (base base' : QueryCache HashSpec) (input : HashInput)
-    (h : base input = base' input) :
-    programGraphCache parameter otsSecret ftsSecret positions labels base input =
-      programGraphCache parameter otsSecret ftsSecret positions labels base' input := by
-  induction positions generalizing base base' with
-  | nil => exact h
-  | cons first rest ih =>
-      apply ih
-      by_cases heq : input = canonicalGraphInput parameter otsSecret ftsSecret first labels
-      · subst heq
-        show (base.cacheQuery _ _) _ = (base'.cacheQuery _ _) _
-        simp [QueryCache.cacheQuery_self]
-      · show (base.cacheQuery _ _) input = (base'.cacheQuery _ _) input
-        rw [QueryCache.cacheQuery_of_ne _ _ heq, QueryCache.cacheQuery_of_ne _ _ heq]
-        exact h
-
 noncomputable local instance reduceLabelsSampleable : SampleableType CanonicalGraphLabels :=
   graphLabelsSampleable
 
 
-/-- The canonical graph cache without any seed-addressed entry. -/
+/-- The canonical graph cache. -/
 noncomputable def graphCache (material : Material) (answers : CanonicalGraphLabels) :
     QueryCache HashSpec :=
   programGraphCache (parameter material) (GraphCorrectness.materialOts material)
@@ -63,20 +45,17 @@ noncomputable def graphCoordinates (material : Material) (answers : CanonicalGra
     (labelsOf material answers)
 
 omit [ShakeTable] in
-theorem sampleFn_agree (material : Material) (seed : MasterSeed)
-    (answers : CanonicalGraphLabels)
-    (table : Eager.Table) (input : HashInput) (hnot : ¬SeedGuess.SeedHit input seed) :
-    sampleFn material seed answers table input = graphFn material answers table input := by
-  simp only [sampleFn, graphFn, extend, preparedCache, graphCache]
-  rw [programGraphCache_congr_base _ _ _ _ _ _ ∅ input
-    (programCache_agreeOutside ∅ seed material input hnot)]
+/-- The answer function of a sample is the seed-free one. -/
+theorem sampleFn_agree (material : Material) (answers : CanonicalGraphLabels)
+    (table : Eager.Table) (input : HashInput) :
+    sampleFn material answers table input = graphFn material answers table input := rfl
 
 theorem sampleCoordinates_eq (material : Material) (seed : MasterSeed)
     (answers : CanonicalGraphLabels) (table : Eager.Table) (htable : TableAgreement seed material) :
     sampleCoordinates material seed answers table = graphCoordinates material answers := by
   rw [sampleCoordinates, graphCoordinates,
-    ← GraphCorrectness.materialOts_eq _ seed material (sample_agreement material seed answers table htable),
-    ← GraphCorrectness.materialFts_eq _ seed material (sample_agreement material seed answers table htable)]
+    ← GraphCorrectness.materialOts_eq _ seed material htable,
+    ← GraphCorrectness.materialFts_eq _ seed material htable]
 
 omit [ShakeTable] in
 /-- Every realized capped trace respects the budget. -/

@@ -1,6 +1,6 @@
 module
 
-public import leanSphincs.Model.Game
+public import leanSphincs.Proof.Rom.Game
 
 @[expose] public section
 
@@ -8,7 +8,7 @@ public import leanSphincs.Model.Game
 # Proof of seed: the statement
 
 A uniform seed `s` gives the public key `pk = Gen(s)`. The adversary gets `pk`, the two random
-oracles of the scheme (Keccak-256 and SHAKE256, `HashWorld`, `Model/Game.lean`) and a signing oracle
+oracles of the scheme (Keccak-256 and SHAKE256, `HashWorld`, `Proof/Rom/Game.lean`) and a signing oracle
 for `s`, and outputs a seed `x`. It wins when `Gen(x) = pk`. Every hash call of the game counts, to
 either oracle: the adversary's, those of key generation and signing, and those of the final `Gen(x)`.
 

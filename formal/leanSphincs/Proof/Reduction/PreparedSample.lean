@@ -10,8 +10,8 @@ public import leanSphincs.Proof.LazyRun.GraphRows
 /-! One sample of the short-query experiment: independent seed material and `SK.prf`, canonical graph
 labels and a uniform table on all remaining short inputs give a prepared cache and a fixed answer
 function.
-That answer function agrees with the material and is consistent with the graph labels and their
-surrogate boundary. -/
+That answer function is consistent with the graph labels, and the labels with their surrogate
+boundary, when the table of SHAKE256 answers agrees with the material. -/
 
 open OracleComp OracleSpec ENNReal
 
@@ -94,12 +94,13 @@ noncomputable def labelsOf (material : Material) (answers : CanonicalGraphLabels
   completedLabels (graphOrder (PrunedGraph.active))
     (PrunedGraph.initialLabels (GraphCorrectness.materialSurrogates material)) answers
 
-/-- The prepared cache: the surrogates of the material, then every active canonical graph response. -/
-noncomputable def preparedCache (material : Material) (seed : MasterSeed)
+/-- The prepared cache: every active canonical graph response. Nothing of it depends on the seed,
+which enters SHAKE256 only. -/
+noncomputable def preparedCache (material : Material)
     (answers : CanonicalGraphLabels) : QueryCache HashSpec :=
   programGraphCache (parameter material) (GraphCorrectness.materialOts material)
     (GraphCorrectness.materialFts material) (graphOrder (PrunedGraph.active))
-    (labelsOf material answers) (programCache ∅ seed material)
+    (labelsOf material answers) ∅
 
 /-! ### Every sample is a consistent fixed answer function -/
 
@@ -109,62 +110,45 @@ theorem extend_cached {cache : QueryCache HashSpec} {table : Eager.Table} {input
   simp [extend, h]
 
 omit [ShakeTable] in
-theorem preparedCache_other (material : Material) (seed : MasterSeed)
+theorem preparedCache_other (material : Material)
     (answers : CanonicalGraphLabels)
     (input : HashInput) (hmiss : ∀ position, input ≠ canonicalGraphInput (parameter material)
       (GraphCorrectness.materialOts material) (GraphCorrectness.materialFts material) position
       (labelsOf material answers)) :
-    preparedCache material seed answers input = programCache ∅ seed material input :=
+    preparedCache material answers input = none :=
   HiddenGraph.programGraphCache_preserves_other _ _ _ _ _ _ _ (fun position _ => hmiss position)
 
 omit [ShakeTable] in
-theorem preparedCache_derivation (material : Material) (seed : MasterSeed)
-    (answers : CanonicalGraphLabels) (derivation : Derivation) :
-    preparedCache material seed answers (derivationInput seed material derivation) =
-      some (derivedOutput material.2 derivation) := by
-  rw [preparedCache_other material seed answers (derivationInput seed material derivation)
-    (fun other => keygenInput_ne_hashInput _ _ _ _ _ _), programCache_derivation]
-
-omit [ShakeTable] in
-theorem preparedCache_label (material : Material) (seed : MasterSeed)
+theorem preparedCache_label (material : Material)
     (answers : CanonicalGraphLabels)
     (position : Position) (hactive : PrunedGraph.active position) :
-    preparedCache material seed answers (canonicalGraphInput (parameter material)
+    preparedCache material answers (canonicalGraphInput (parameter material)
       (GraphCorrectness.materialOts material) (GraphCorrectness.materialFts material) position
       (labelsOf material answers)) = some (labelsOf material answers position) :=
   HiddenGraph.programGraphCache_label _ _ _ _ _ _ _ ((mem_graphOrder _ _).2 hactive)
 
 /-- The answer function of one sample. -/
-noncomputable def sampleFn (material : Material) (seed : MasterSeed) (answers : CanonicalGraphLabels)
+noncomputable def sampleFn (material : Material) (answers : CanonicalGraphLabels)
     (table : Eager.Table) : QueryImpl HashSpec Id :=
-  fun input => extend (preparedCache material seed answers) table input
-
-/-- The answer function of a sample agrees with its material, when the table of SHAKE256 answers
-does. -/
-theorem sample_agreement (material : Material) (seed : MasterSeed) (answers : CanonicalGraphLabels)
-    (table : Eager.Table) (htable : TableAgreement seed material) :
-    PreparedAgreement (sampleFn material seed answers table) seed material :=
-  ⟨fun derivation => extend_cached (preparedCache_derivation material seed answers derivation),
-    htable⟩
+  fun input => extend (preparedCache material answers) table input
 
 theorem sample_consistent (material : Material) (seed : MasterSeed) (answers : CanonicalGraphLabels)
     (table : Eager.Table) (htable : TableAgreement seed material) :
-    GraphCorrectness.Consistent (sampleFn material seed answers table) (parameter material)
+    GraphCorrectness.Consistent (sampleFn material answers table) (parameter material)
       seed
       (labelsOf material answers) := by
   intro position hactive
-  rw [← GraphCorrectness.materialOts_eq _ seed material (sample_agreement material seed answers table htable),
-    ← GraphCorrectness.materialFts_eq _ seed material (sample_agreement material seed answers table htable)]
-  exact (extend_cached (preparedCache_label material seed answers position hactive)).symm
+  rw [← GraphCorrectness.materialOts_eq _ seed material htable,
+    ← GraphCorrectness.materialFts_eq _ seed material htable]
+  exact (extend_cached (preparedCache_label material answers position hactive)).symm
 
 theorem sample_boundary (material : Material) (seed : MasterSeed) (answers : CanonicalGraphLabels)
-    (table : Eager.Table) (htable : TableAgreement seed material) :
-    GraphCorrectness.BoundaryCorrect (sampleFn material seed answers table) (parameter material)
+    (htable : TableAgreement seed material) :
+    GraphCorrectness.BoundaryCorrect (parameter material)
       seed
       (labelsOf material answers) := by
   intro position value hboundary
-  rw [← GraphCorrectness.materialSurrogates_eq _ seed material
-    (sample_agreement material seed answers table htable)] at hboundary
+  rw [← GraphCorrectness.materialSurrogates_eq seed material htable] at hboundary
   have hinactive := PrunedGraph.boundary_inactive _ position value hboundary
   have hnot : position ∉ graphOrder (PrunedGraph.active) :=
     fun hmem => hinactive ((mem_graphOrder _ _).1 hmem)
@@ -175,8 +159,8 @@ theorem sample_boundary (material : Material) (seed : MasterSeed) (answers : Can
 noncomputable def sampleCoordinates (material : Material) (seed : MasterSeed)
     (answers : CanonicalGraphLabels) (table : Eager.Table) : HiddenGraph.Table :=
   HiddenGraph.coordinates
-    (GraphCorrectness.otsSecrets (sampleFn material seed answers table) (parameter material) seed)
-    (GraphCorrectness.ftsSecrets (sampleFn material seed answers table) (parameter material) seed)
+    (GraphCorrectness.otsSecrets (sampleFn material answers table) (parameter material) seed)
+    (GraphCorrectness.ftsSecrets (sampleFn material answers table) (parameter material) seed)
     (labelsOf material answers)
 
 omit [ShakeTable] in

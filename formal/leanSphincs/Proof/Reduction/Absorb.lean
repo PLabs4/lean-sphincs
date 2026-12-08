@@ -167,7 +167,7 @@ theorem run_absorbW_keygen (gs : STab) (seed : MasterSeed) (st : QueryCache Shak
     (simulateQ (absorbW IsShort gs) (liftM (Seeded.keygenFromSeed seed :
         OracleComp HashesSpec (PublicKey × Seeded.SecretKey)) : OracleComp HashWorld _)).run st =
       (fun a => (a, st)) <$> (liftM (@Seeded.keygenFromSeed _ (OracleComp HashSpec) _ _
-        (@shakeTableQuery _ (tableOf gs)) seed) : OracleComp OracleWorld _) := by
+        (@shakeTableCall _ (tableOf gs)) seed) : OracleComp OracleWorld _) := by
   let := tableOf gs
   rw [simulateQ_absorbW_liftHashes, run_absorbH gs _ (by
     rw [simulateQ_tableImpl_keygenFromSeed]
@@ -179,7 +179,7 @@ theorem run_absorbW_sign (gs : STab) (sk : Seeded.SecretKey) (message : Message)
     (simulateQ (absorbW IsShort gs) (liftM (Seeded.sign sk message :
         OracleComp HashesSpec (Option Signature)) : OracleComp HashWorld _)).run st =
       (fun a => (a, st)) <$> (liftM (@Seeded.sign _ (OracleComp HashSpec) _ _
-        (@shakeTableQuery _ (tableOf gs)) sk message) : OracleComp OracleWorld _) := by
+        (@shakeTableCall _ (tableOf gs)) sk message) : OracleComp OracleWorld _) := by
   let := tableOf gs
   rw [simulateQ_absorbW_liftHashes, run_absorbH gs _ (by
     rw [simulateQ_tableImpl_sign]

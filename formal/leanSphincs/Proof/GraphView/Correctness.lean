@@ -36,9 +36,11 @@ def ftsSecrets (f : QueryImpl HashSpec Id) (parameter : PublicParameter) (seed :
     ForsSecrets :=
   fun index κ leaf => Completeness.forsSecretValue f parameter index κ seed leaf
 
-def surrogates (f : QueryImpl HashSpec Id) (parameter : PublicParameter) (seed : MasterSeed) :
+/-- The surrogates of the levels of the top layer: the parts of the SHAKE256 answer at the
+surrogates' input. -/
+def surrogates (parameter : PublicParameter) (seed : MasterSeed) :
     Fin maxLayerHeight → Digest := fun level =>
-  evalWithAnswerFn f (Seeded.surrogate parameter seed level.val : OracleComp HashSpec Digest)
+  Completeness.surrogateValue parameter seed level.val
 
 def Consistent (f : QueryImpl HashSpec Id) (parameter : PublicParameter) (seed : MasterSeed)
     (labels : CanonicalGraphLabels) : Prop :=
@@ -46,9 +48,9 @@ def Consistent (f : QueryImpl HashSpec Id) (parameter : PublicParameter) (seed :
     f (canonicalGraphInput parameter (otsSecrets f parameter seed) (ftsSecrets f parameter seed)
       position labels)
 
-def BoundaryCorrect (f : QueryImpl HashSpec Id) (parameter : PublicParameter) (seed : MasterSeed)
+def BoundaryCorrect (parameter : PublicParameter) (seed : MasterSeed)
     (labels : CanonicalGraphLabels) : Prop :=
-  ∀ position value, boundary (surrogates f parameter seed) position = some value →
+  ∀ position value, boundary (surrogates parameter seed) position = some value →
     truncateHash (labels position) = value
 
 -- The instance is passed explicitly so that `unusedSectionVars` sees `hconsistent` use it.
@@ -284,13 +286,12 @@ theorem spinePosition_active (level : Nat) (hlower : keptHeight topLayer ≤ lev
         simp [spineIndex, heq]
       next => trivial
 
-omit [ShakeTable] in
-omit [ShakeTable] hconsistent in
-theorem boundary_tree_value (hboundary : BoundaryCorrect f parameter seed labels)
+omit hconsistent in
+theorem boundary_tree_value (hboundary : BoundaryCorrect parameter seed labels)
     (level : Fin maxLayerHeight) (hlower : keptHeight topLayer ≤ level.val) :
     truncateHash (labels (treePosition topLayer rootTree level.val (by have := level.isLt; exact Nat.le_of_lt this)
       ⟨boundaryIndex level.val, boundaryIndex_lt level.val⟩)) =
-        evalWithAnswerFn f (Seeded.surrogate parameter seed level.val : OracleComp HashSpec Digest) := by
+        Completeness.surrogateValue parameter seed level.val := by
   apply hboundary
   obtain ⟨level, hlevel⟩ := level
   cases level with
@@ -342,11 +343,14 @@ theorem tree_input_ordered (lay : Layer) (tree : TreeIndex) (level : Nat)
       simp only [orderedPayload, ↓reduceIte, hcurrent, hsibling]
 
 include hconsistent in
-theorem spine_value (hboundary : BoundaryCorrect f parameter seed labels) (steps : Nat)
+theorem spine_value (hboundary : BoundaryCorrect parameter seed labels) (steps : Nat)
     (hupper : keptHeight topLayer + steps ≤ maxLayerHeight) :
     truncateHash (labels (treePosition topLayer rootTree (keptHeight topLayer + steps) hupper
       ⟨spineIndex (keptHeight topLayer + steps), spineIndex_lt _⟩)) =
-      evalWithAnswerFn f (Seeded.spineNode parameter topLayer rootTree seed steps : OracleComp HashSpec Digest) := by
+      evalWithAnswerFn f (Seeded.spineNode parameter topLayer rootTree
+        (Completeness.surrogateValue parameter seed)
+        (Completeness.node f parameter topLayer rootTree seed (keptHeight topLayer) 0) steps :
+        OracleComp HashSpec Digest) := by
   have htree : TreeActive topLayer rootTree := by
     exact ⟨⟨0, Nat.two_pow_pos _⟩, Nat.zero_div _, Completeness.treeIndexAt_top _⟩
   induction steps with
@@ -365,7 +369,7 @@ theorem spine_value (hboundary : BoundaryCorrect f parameter seed labels) (steps
       have hprev : keptHeight topLayer + steps ≤ maxLayerHeight := by omega
       have hact := spinePosition_active (keptHeight topLayer + (steps + 1)) (by omega) hupper
       have hlevel : keptHeight topLayer + steps < maxLayerHeight := by omega
-      have hbnd := boundary_tree_value f parameter seed labels hboundary
+      have hbnd := boundary_tree_value parameter seed labels hboundary
         ⟨keptHeight topLayer + steps, hlevel⟩ (by change keptHeight topLayer ≤ keptHeight topLayer + steps; omega)
       rw [hconsistent _ hact]
       have hparent := spineIndex_step (keptHeight topLayer + steps) (by omega)
@@ -385,8 +389,7 @@ theorem spine_value (hboundary : BoundaryCorrect f parameter seed labels) (steps
       have hs : truncateHash (labels (treePosition topLayer rootTree (keptHeight topLayer + steps) hprev
           ⟨Nat.xor (spineIndex (keptHeight topLayer + steps)) 1,
             Nat.xor_lt_two_pow (spineIndex_lt _) one_lt_leaf_capacity⟩)) =
-          evalWithAnswerFn f (Seeded.surrogate parameter seed (keptHeight topLayer + steps) :
-            OracleComp HashSpec Digest) := hbnd
+          Completeness.surrogateValue parameter seed (keptHeight topLayer + steps) := hbnd
       have hidx : spineIndex (keptHeight topLayer + steps) = 0 := by
         simp only [spineIndex, Nat.zero_div]
       have hb : (spineIndex (keptHeight topLayer + steps)).testBit 0 = false := by
@@ -484,7 +487,7 @@ theorem kept_of_key (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex)
   ((keyActive_iff lay tree leaf).1 hactive).2.1
 
 include hconsistent in
-theorem tree_path_value (hboundary : BoundaryCorrect f parameter seed labels)
+theorem tree_path_value (hboundary : BoundaryCorrect parameter seed labels)
     (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex) (hactive : KeyActive lay tree leaf)
     (level : Nat) (hlevel : level ≤ layerHeight lay) :
     truncateHash (labels (treePosition lay tree level (hlevel.trans (layerHeight_le lay))
@@ -522,12 +525,13 @@ theorem tree_path_value (hboundary : BoundaryCorrect f parameter seed labels)
     symm
     rw [merkleValue, merkleFold_treeFold]
     simpa only [hsum] using eval_treeFold_spine f parameter topLayer rootTree seed leaf hkept _
+      (Completeness.surrogateValue parameter seed)
       (fun k hk => canonicalPath_below f parameter seed topLayer rootTree leaf k hk)
       (level - keptHeight topLayer) (fun k hk => canonicalTreePath_surrogate f parameter topLayer rootTree
         seed leaf (keptHeight topLayer + k) (by omega) (by omega))
 
 include hconsistent in
-theorem tree_path_sibling (hboundary : BoundaryCorrect f parameter seed labels)
+theorem tree_path_sibling (hboundary : BoundaryCorrect parameter seed labels)
     (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex) (hactive : KeyActive lay tree leaf)
     (level : Nat) (hlevel : level < layerHeight lay) :
     truncateHash (labels (treePosition lay tree level (Nat.le_of_lt (hlevel.trans_le (layerHeight_le lay)))
@@ -558,12 +562,12 @@ theorem tree_path_sibling (hboundary : BoundaryCorrect f parameter seed labels)
       apply Fin.ext
       exact congrArg (fun index => Nat.xor index 1) hindex
     rw [hposition, canonicalTreePath_surrogate f parameter topLayer rootTree seed leaf level hb hlevel]
-    exact boundary_tree_value f parameter seed labels hboundary
+    exact boundary_tree_value parameter seed labels hboundary
       ⟨level, hlevel.trans_le (layerHeight_le _)⟩ hb
 
 include hconsistent in
 /-- The exempt input at each retained path node is exactly the canonical verifier-fold input. -/
-theorem tree_path_input (hboundary : BoundaryCorrect f parameter seed labels)
+theorem tree_path_input (hboundary : BoundaryCorrect parameter seed labels)
     (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex) (hactive : KeyActive lay tree leaf)
     (level : Nat) (hlevel : level < layerHeight lay) :
     canonicalGraphInput parameter (otsSecrets f parameter seed) (ftsSecrets f parameter seed)
@@ -615,7 +619,7 @@ theorem tree_path_active (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex)
 
 include hconsistent in
 /-- The label at the root of a retained tree is the tree's root. -/
-theorem tree_root_value (hboundary : BoundaryCorrect f parameter seed labels)
+theorem tree_root_value (hboundary : BoundaryCorrect parameter seed labels)
     (lay : Layer) (tree : TreeIndex) (htree : TreeActive lay tree) :
     truncateHash (labels (treePosition lay tree (layerHeight lay) (layerHeight_le lay)
       ⟨0, Nat.two_pow_pos _⟩)) =
@@ -632,12 +636,13 @@ theorem tree_root_value (hboundary : BoundaryCorrect f parameter seed labels)
     have hs := spine_value f parameter seed labels hconsistent hboundary
       (layerHeight topLayer - keptHeight topLayer) (by rw [hsum]; exact layerHeight_le _)
     simp only [hsum, hindex] at hs
-    simpa only [Seeded.treeRoot] using hs
+    rw [Completeness.eval_treeRoot_spine]
+    exact hs
   · have hlay : lay.val ≠ 0 := fun e => htop (Fin.ext e)
     have hkh := keptHeight_of_ne_top lay hlay
     have hv := tree_value_below f parameter seed labels hconsistent lay tree htree (layerHeight lay)
       (layerHeight_le lay) (le_of_eq hkh.symm) ⟨0, Nat.two_pow_pos _⟩ (by simp) (by simp)
-    rw [hv, Seeded.treeRoot, hkh, Nat.sub_self, Seeded.spineNode, hkh]
+    rw [hv, Completeness.eval_treeRoot_spine, hkh, Nat.sub_self, Seeded.spineNode]
     rfl
 
 /-! ### FORS
@@ -875,24 +880,22 @@ def materialSurrogates (material : SeedModel.Material) : Fin maxLayerHeight → 
   fun level => truncateHash (material.2 (.inr (.inr level)))
 
 omit parameter labels hconsistent in
-theorem materialOts_eq (material : SeedModel.Material) (hagrees : SeedModel.PreparedAgreement f seed material) :
+theorem materialOts_eq (material : SeedModel.Material) (hagrees : SeedModel.TableAgreement seed material) :
     materialOts material = otsSecrets f (SeedModel.parameter material) seed := by
   funext lay tree leaf chain
   exact (SeedModel.eval_ots_prepared f seed material hagrees lay tree leaf chain).symm
 
 omit parameter labels hconsistent in
-theorem materialFts_eq (material : SeedModel.Material) (hagrees : SeedModel.PreparedAgreement f seed material) :
+theorem materialFts_eq (material : SeedModel.Material) (hagrees : SeedModel.TableAgreement seed material) :
     materialFts material = ftsSecrets f (SeedModel.parameter material) seed := by
   funext index κ leaf
   exact (SeedModel.eval_fors_prepared f seed material hagrees index κ leaf).symm
 
 omit parameter labels hconsistent in
 theorem materialSurrogates_eq (material : SeedModel.Material)
-    (hagrees : SeedModel.PreparedAgreement f seed material) :
-    materialSurrogates material = surrogates f (SeedModel.parameter material) seed := by
+    (hagrees : SeedModel.TableAgreement seed material) :
+    materialSurrogates material = surrogates (SeedModel.parameter material) seed := by
   funext level
-  unfold surrogates
-  rw [Seeded.surrogate, dite_eq_left level.isLt]
-  exact (SeedModel.eval_surrogate_prepared f seed material hagrees level).symm
+  exact (SeedModel.surrogate_prepared seed material hagrees level).symm
 
 end leanSphincs.Security.GraphCorrectness

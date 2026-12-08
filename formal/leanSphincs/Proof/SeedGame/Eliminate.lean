@@ -95,29 +95,29 @@ SHAKE256 answers agrees with the material at the seed. -/
 theorem sample_seedCostGame (adversary : One.Adversary) (material : Material) (seed : MasterSeed)
     (prf : HashOutput) (answers : CanonicalGraphLabels) (table : Eager.Table) (rnd : RTable)
     (htable : TableAgreement seed material) (hkeys : KeysAgreement seed material prf) :
-    (simulateQ (fixedRom (extend (preparedCache material seed answers)
+    (simulateQ (fixedRom (extend (preparedCache material answers)
           (plant prf (SeedModel.parameter material) table rnd)))
         (countHashQueries (One.gameAfterSeed adversary seed))) =ᵈ
       ((simulateQ (GraphView.fixedCostSource
-          (sampleFn material seed answers (plant prf (SeedModel.parameter material) table rnd))
+          (sampleFn material answers (plant prf (SeedModel.parameter material) table rnd))
           (sampleCoordinates material seed answers
             (plant prf (SeedModel.parameter material) table rnd)))
         (seedCostGame (SeedModel.parameter material)
           (GraphView.publicData (labelsOf material answers)) rnd
           adversary)).run) := by
   set table' := plant prf (SeedModel.parameter material) table rnd
-  rw [show (extend (preparedCache material seed answers) table') =
-      sampleFn material seed answers table' from rfl]
+  rw [show (extend (preparedCache material answers) table') =
+      sampleFn material answers table' from rfl]
   refine (evalDist_fixedRom_eq_fixedHashWorld _ _).trans ?_
   rw [fixedHashWorld_countHashQueries,
-    seedCostGame_correct (sampleFn material seed answers table') (SeedModel.parameter material)
+    seedCostGame_correct (sampleFn material answers table') (SeedModel.parameter material)
       seed (GraphView.publicData (labelsOf material answers))
       (sampleCoordinates material seed answers table')
       (GraphView.publicData_correct _ _ _ _ (sample_consistent material seed answers table' htable)
-        (sample_boundary material seed answers table' htable))
+        (sample_boundary material seed answers htable))
       (GraphView.coordinates_correct _ _ _ _ (sample_consistent material seed answers table' htable))
       hkeys.1 prf hkeys.2
-      rnd (fun message => sampleFn_randomizer material seed prf answers table rnd message)]
+      rnd (fun message => sampleFn_randomizer material prf answers table rnd message)]
 
 end Table
 
@@ -157,7 +157,7 @@ the absorbed adversary and the final key generation. -/
 noncomputable def sampleSeedGame (adversary : Adversary) (gs : STab) (material : Material)
     (seed : MasterSeed) (answers : CanonicalGraphLabels) (table : Eager.Table) :
     ProbComp (Bool × Nat) :=
-  simulateQ (fixedRom (extend (preparedCache material seed answers) table))
+  simulateQ (fixedRom (extend (preparedCache material answers) table))
     (countHashQueries (@One.gameAfterSeed _ (tableOf gs) (One.internalize (absorbSeed gs adversary)) seed))
 
 /-- One sample: the capped win of the seed game at the exchanged table is at most the seed-free
@@ -182,7 +182,7 @@ theorem per_sample (adversary : Adversary) (gs : STab) (q : Nat) (material : Mat
     material keys.1 keys.2 answers table rnd htable hkeys).trans (evalDist_fixedCostSource _ _ _)
   rw [sampleSeedGame, hrun.prEvent_eq, prEvent_map]
   refine le_trans (le_of_eq ?_) (le_trans (probEvent_costRun_le_cap
-    (sampleFn material keys.1 answers table')
+    (sampleFn material answers table')
     (sampleCoordinates material keys.1 answers table')
     (seedGameAt adversary (sampleTable gs material keys.1 keys.2 rest) (SeedModel.parameter material)
      
@@ -190,7 +190,7 @@ theorem per_sample (adversary : Adversary) (gs : STab) (q : Nat) (material : Mat
     q (fun value => value = true)) ?_)
   · rfl
   · rw [sampleCoordinates_eq _ _ _ _ htable]
-    exact probEvent_costRun_le₂ (sampleFn material keys.1 answers table')
+    exact probEvent_costRun_le₂ (sampleFn material answers table')
       (graphFn material answers table)
       (graphCoordinates material answers) (Marked keys)
       (sampleFn_plant_agree material keys answers table rnd)
@@ -250,8 +250,7 @@ theorem evalDist_seedRunAtSeed_keys (adversary : Adversary) (seed : MasterSeed) 
   unfold seedRunAtSeed
   refine (@One.evalDist_gameAfterSeed_fixedW _ (tableOf (setKeys seed gs (keysAnswer (truncateHash m1) prf rest)))
     (absorbSeed (setKeys seed gs (keysAnswer (truncateHash m1) prf rest)) adversary) seed m1
-    (fun outs => swapIn seed (truncateHash m1) gs outs)
-    (fun outs => programCache_swapIn seed (truncateHash m1) gs (m1, outs))).trans ?_
+    (fun outs => swapIn seed (truncateHash m1) gs outs)).trans ?_
   simp only [swapBodySeed, sampleSeedGame, EvalDistEq.refl]
 
 /-- **The exchange**, for the seed game. -/

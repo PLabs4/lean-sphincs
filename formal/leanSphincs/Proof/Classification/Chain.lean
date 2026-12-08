@@ -5,7 +5,7 @@ public import leanSphincs.Proof.Classification.Tree
 @[expose] public section
 
 /-! Chain divergence and prefix-inversion contacts on the actual verifier query trace.
-Adapted from leanVM b7a107256. No hash-injectivity assumption is used. -/
+No hash-injectivity assumption is used. -/
 
 open OracleComp OracleSpec
 

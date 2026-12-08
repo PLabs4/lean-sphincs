@@ -8,7 +8,7 @@ public import leanSphincs.Proof.Scheme.Bytes
 set_option backward.isDefEq.respectTransparency false
 
 /-!
-Deterministic Merkle extraction, adapted from leanVM b7a107256's first-divergence argument.
+Deterministic Merkle extraction, by a first-divergence argument.
 Two paths reaching the same root either agree, cross into the other path's sibling, or make a
 different queried input hit a canonical node value. Crossing is essential for a pruned key:
 the sibling may be a surrogate rather than the root of a constructed subtree.
@@ -311,9 +311,9 @@ theorem canonicalTreePath_surrogate (f : QueryImpl HashSpec Id) (parameter : Pub
     (lay : Layer) (tree : TreeIndex) (seed : MasterSeed) (leaf : LeafIndex) (level : Nat)
     (hlow : keptHeight lay ≤ level) (hhigh : level < layerHeight lay) :
     canonicalTreePath f parameter lay tree seed leaf level =
-      evalWithAnswerFn f (Seeded.surrogate parameter seed level : OracleComp HashSpec Digest) := by
+      Completeness.surrogateValue parameter seed level := by
   rw [canonicalTreePath, dite_eq_left hhigh, Completeness.eval_treePath,
-    ite_eq_right (Nat.not_lt.mpr hlow)]
+    ite_eq_right (Nat.not_lt.mpr hlow), Completeness.surrogateTable_apply f parameter seed lay hlow hhigh]
 
 theorem canonicalTreePath_root (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
     (lay : Layer) (tree : TreeIndex) (seed : MasterSeed) (leaf : LeafIndex)
@@ -328,14 +328,14 @@ theorem canonicalTreePath_root (f : QueryImpl HashSpec Id) (parameter : PublicPa
   exact dite_eq_left hlevel
 
 /-- A concrete query below a surrogate's level produces that surrogate. Unlike `MerkleMatch`,
-the target has no honest node-domain preimage: the key generated it by seed derivation. -/
+the target has no honest node-domain preimage: the key generated it by seed derivation (a part of a
+SHAKE256 answer). -/
 def SurrogatePreimage (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
     (lay : Layer) (tree : TreeIndex) (seed : MasterSeed) (leaf : LeafIndex)
     (path : Nat → Digest) (value : Digest) (level : Nat) : Prop :=
   keptHeight lay ≤ level ∧ 0 < level ∧
   truncateHash (f (merkleInput f parameter (fun height index => .node lay tree height index)
-    leaf.val path value (level - 1))) =
-      evalWithAnswerFn f (Seeded.surrogate parameter seed level : OracleComp HashSpec Digest)
+    leaf.val path value (level - 1))) = Completeness.surrogateValue parameter seed level
 
 /-- Within the retained subtree the only alternatives are the exact canonical opening or a
 different queried input producing a canonical node value. -/

@@ -8,29 +8,17 @@ public import leanSphincs.Proof.Scheme.RandomOracle
 
 @[expose] public section
 
-/-! Finite fresh-table preparation and the candidate's parameter-dependent derivation table.
-The generic finite-table proof is adapted from leanVM b7a107256. Preparation explicitly performs
-oracle queries; later theorems relate it to independent full-output material and its programmed
-cache. Preparation is not silently counted as part of an adversary's existing query budget. -/
+/-! Sampling tools of the seed model: independent uniform draws are a uniform pair, the image of a
+uniform draw under a map with equal fibres is uniform, a query of the random oracle may be sampled
+early (`evalDist_presample_computation`), and the count of the hash calls of a run
+(`countHashQueries`). The seed enters SHAKE256 only, so no entry of the Keccak-256 cache is prepared
+from it. -/
 
 open OracleComp OracleSpec
 
 namespace leanSphincs.Security.SeedCoupling
 
 variable [Params]
-
-def finHeadTailEquiv (α : Type) (count : Nat) :
-    (α × (Fin count → α)) ≃ (Fin (count + 1) → α) where
-  toFun pair := Fin.cases pair.1 pair.2
-  invFun values := (values 0, fun index => values index.succ)
-  left_inv pair := by
-    apply Prod.ext
-    · simp
-    · funext index
-      simp
-  right_inv values := by
-    funext index
-    cases index using Fin.cases <;> simp
 
 theorem evalDist_independent_uniform_pair
     {α β : Type} [Fintype α] [Fintype β]
@@ -44,156 +32,6 @@ theorem evalDist_independent_uniform_pair
     SampleableType.prEvent_uniformSample_prod]
   simp only [prEvent_norm]
 
-variable {D R : Type} [DecidableEq D]
-
-def cacheFin : {n : Nat} → QueryCache (D →ₒ R) → (Fin n → D) → (Fin n → R) →
-    QueryCache (D →ₒ R)
-  | 0, cache, _, _ => cache
-  | _ + 1, cache, inputs, outputs =>
-      cacheFin (cache.cacheQuery (inputs 0) (outputs 0))
-        (fun i => inputs i.succ) (fun i => outputs i.succ)
-
-theorem cacheFin_apply_of_not_mem {n : Nat} (cache : QueryCache (D →ₒ R))
-    (inputs : Fin n → D) (outputs : Fin n → R) (input : D)
-    (hinput : ∀ i, input ≠ inputs i) : cacheFin cache inputs outputs input = cache input := by
-  induction n generalizing cache with
-  | zero => rfl
-  | succ n ih =>
-      rw [cacheFin, ih _ _ _ (fun i => hinput i.succ)]
-      exact QueryCache.cacheQuery_of_ne cache (outputs 0) (hinput 0)
-
-theorem cacheFin_apply {n : Nat} (cache : QueryCache (D →ₒ R))
-    (inputs : Fin n → D) (hinj : Function.Injective inputs) (outputs : Fin n → R) (i : Fin n) :
-    cacheFin cache inputs outputs (inputs i) = some (outputs i) := by
-  induction n generalizing cache with
-  | zero => exact i.elim0
-  | succ n ih =>
-      cases i using Fin.cases with
-      | zero =>
-          rw [cacheFin, cacheFin_apply_of_not_mem]
-          · exact QueryCache.cacheQuery_self _ _ _
-          · intro j h
-            have := hinj h
-            exact Fin.succ_ne_zero j this.symm
-      | succ i =>
-          exact ih _ _ (fun _ _ h => Fin.succ_injective _ (hinj h)) _ i
-
-variable [SampleableType R]
-
-/-- Distinct fresh inputs give independent full outputs and the cache that records them. -/
-theorem run_sequenceFin_fresh {n : Nat} (inputs : Fin n → D)
-    (hinj : Function.Injective inputs) (cache : QueryCache (D →ₒ R))
-    (hfresh : ∀ i, cache (inputs i) = none) :
-    (simulateQ randomOracle (Concrete.sequenceFin fun i =>
-      (liftM ((D →ₒ R).query (inputs i)) : OracleComp (D →ₒ R) R))).run cache =
-      (do
-        let outputs ← Concrete.sequenceFin fun _ : Fin n => ($ᵗ R : ProbComp R)
-        pure (outputs, cacheFin cache inputs outputs)) := by
-  induction n generalizing cache with
-  | zero => simp only [Concrete.sequenceFin, simulateQ_pure, StateT.run_pure, pure_bind, cacheFin]
-  | succ n ih =>
-      simp only [Concrete.sequenceFin, simulateQ_bind, simulateQ_spec_query, StateT.run_bind]
-      rw [QueryImpl.withCaching_run_none _ (hfresh 0)]
-      simp only [bind_map_left, simulateQ_pure, StateT.run_pure, bind_pure_comp, map_bind]
-      change (($ᵗ R) >>= _) = (($ᵗ R) >>= _)
-      apply bind_congr
-      intro head
-      have htail : ∀ i : Fin n, (cache.cacheQuery (inputs 0) head) (inputs i.succ) = none := by
-        intro i
-        rw [QueryCache.cacheQuery_of_ne]
-        · exact hfresh i.succ
-        · intro h
-          exact Fin.succ_ne_zero i (hinj h)
-      rw [ih (fun i => inputs i.succ) (fun _ _ h => Fin.succ_injective _ (hinj h)) _ htail]
-      simp only [bind_pure_comp, Functor.map_map, cacheFin]
-      rfl
-
-theorem evalDist_sequenceFin_uniform [Fintype R] (n : Nat) :
-    (Concrete.sequenceFin fun _ : Fin n => ($ᵗ R : ProbComp R)) =ᵈ ($ᵗ (Fin n → R)) := by
-  classical
-  induction n with
-  | zero =>
-      refine OracleComp.evalDistEq_of_forall_prEvent_eq_output fun values => ?_
-      have heq : values = Fin.elim0 := funext fun i => i.elim0
-      simp [Concrete.sequenceFin, heq, Subsingleton.elim (default : Fin 0 → R) Fin.elim0, Finset.filter_eq']
-  | succ n ih =>
-      refine EvalDistEq.trans (my := finHeadTailEquiv R n <$> (do
-          let head ← $ᵗ R
-          let tail ← $ᵗ (Fin n → R)
-          pure (head, tail))) ?_ ?_
-      · simp only [Concrete.sequenceFin, map_bind, finHeadTailEquiv,
-          Equiv.coe_fn_mk, bind_pure_comp]
-        refine EvalDistEq.bind_right _ fun head => ?_
-        simpa only [Functor.map_map] using ih.map (fun tail => (Fin.cases head tail : Fin (n + 1) → R))
-      refine (evalDist_independent_uniform_pair.map _).trans ?_
-      exact SampleableType.map_uniformSample_evalDistEq_of_bijective
-        (α := R × (Fin n → R)) (β := Fin (n + 1) → R) (finHeadTailEquiv R n).bijective
-
-end leanSphincs.Security.SeedCoupling
-
-namespace leanSphincs.Security.SeedCoupling
-
-variable [Params]
-
-set_option backward.isDefEq.respectTransparency false
-
-variable (J R : Type) [Fintype J]
-
-noncomputable def finTableEquiv : (Fin (Fintype.card J) → R) ≃ (J → R) where
-  toFun values j := values (Fintype.equivFin J j)
-  invFun values i := values ((Fintype.equivFin J).symm i)
-  left_inv values := by funext i; simp
-  right_inv values := by funext j; simp
-
-variable {J R} {D : Type} [DecidableEq D]
-
-noncomputable def cacheTable (cache : QueryCache (D →ₒ R)) (inputs : J → D) (outputs : J → R) :
-    QueryCache (D →ₒ R) :=
-  cacheFin cache (fun i => inputs ((Fintype.equivFin J).symm i))
-    ((finTableEquiv J R).symm outputs)
-
-theorem cacheTable_apply (cache : QueryCache (D →ₒ R)) (inputs : J → D)
-    (hinj : Function.Injective inputs) (outputs : J → R) (j : J) :
-    cacheTable cache inputs outputs (inputs j) = some (outputs j) := by
-  have h := cacheFin_apply cache (fun i => inputs ((Fintype.equivFin J).symm i))
-    (hinj.comp (Fintype.equivFin J).symm.injective) ((finTableEquiv J R).symm outputs)
-    (Fintype.equivFin J j)
-  rw [(Fintype.equivFin J).symm_apply_apply] at h
-  simpa only [cacheTable, finTableEquiv, Equiv.coe_fn_symm_mk, Equiv.symm_apply_apply] using h
-
-theorem cacheTable_apply_of_not_mem (cache : QueryCache (D →ₒ R)) (inputs : J → D)
-    (outputs : J → R) (input : D) (hinput : ∀ j, input ≠ inputs j) :
-    cacheTable cache inputs outputs input = cache input :=
-  cacheFin_apply_of_not_mem _ _ _ _ (fun _ => hinput _)
-
-noncomputable def queryTable (inputs : J → D) : OracleComp (D →ₒ R) (J → R) :=
-  finTableEquiv J R <$> Concrete.sequenceFin fun i =>
-    (liftM ((D →ₒ R).query (inputs ((Fintype.equivFin J).symm i))) : OracleComp (D →ₒ R) R)
-
-variable [SampleableType R] [Fintype R] [SampleableType (J → R)]
-
-theorem evalDist_queryTable_fresh (inputs : J → D) (hinj : Function.Injective inputs)
-    (cache : QueryCache (D →ₒ R)) (hfresh : ∀ j, cache (inputs j) = none) :
-    ((simulateQ randomOracle (queryTable inputs)).run cache) =ᵈ ((fun outputs => (outputs, cacheTable cache inputs outputs)) <$> ($ᵗ (J → R))) := by
-  classical
-  rw [queryTable, simulateQ_map, StateT.run_map,
-    run_sequenceFin_fresh (fun i => inputs ((Fintype.equivFin J).symm i))
-      (fun _ _ h => (Fintype.equivFin J).symm.injective (hinj h)) cache (fun _ => hfresh _)]
-  simp only [bind_pure_comp, Functor.map_map]
-  refine ((evalDist_sequenceFin_uniform _).map _).trans ?_
-  have htable := SampleableType.map_uniformSample_evalDistEq_of_bijective
-    (α := Fin (Fintype.card J) → R) (β := J → R) (finTableEquiv J R).bijective
-  refine EvalDistEq.trans ?_ (htable.map _)
-  rw [Functor.map_map]
-  convert EvalDistEq.refl (_ <$> ($ᵗ (Fin (Fintype.card J) → R))) using 2
-  funext outputs
-  simp only [cacheTable, Equiv.symm_apply_apply]
-
-end leanSphincs.Security.SeedCoupling
-
-namespace leanSphincs.Security.SeedCoupling
-
-variable [Params]
 open SeedModel Completeness
 
 set_option backward.isDefEq.respectTransparency false
@@ -223,130 +61,6 @@ theorem evalDist_map_uniform_of_fiber {A B : Type} [Fintype A] [Nonempty A] [Fin
     ENNReal.mul_inv (Or.inr (ENNReal.natCast_ne_top _)) (Or.inl (ENNReal.natCast_ne_top _)),
     mul_comm, mul_assoc,
     ENNReal.inv_mul_cancel (Nat.cast_ne_zero.mpr hk0) (ENNReal.natCast_ne_top _), mul_one]
-
-/-- Uniform tables of derivation answers. -/
-@[reducible] noncomputable def derivedOutputsSampleableType : SampleableType DerivedOutputs :=
-  SampleableType.ofFintype DerivedOutputs
-
-noncomputable local instance : SampleableType DerivedOutputs := derivedOutputsSampleableType
-
-/-! ### Uniform material gives uniform surrogates
-
-The answer of a Keccak-256 derivation is the material at its surrogate, and distinct derivations read
-distinct positions. Each table of answers therefore comes from the same number of materials: the
-values at the chain starts and at the FORS secrets are free. -/
-
-/-- What a table of answers requires of the value at one secret position: at a surrogate, it is the
-answer; nothing at a chain start or a FORS secret. -/
-def Compatible (table : DerivedOutputs) : SecretPosition → HashOutput → Prop
-  | .inr (.inr level), value => value = table level
-  | _, _ => True
-
-/-- The material that gives a table of answers is described position by position. -/
-theorem derivedOutput_eq_iff (outputs : SecretOutputs) (table : DerivedOutputs) :
-    derivedOutput outputs = table ↔ ∀ position, Compatible table position (outputs position) := by
-  constructor
-  · rintro rfl position
-    rcases position with p | p | level
-    · trivial
-    · trivial
-    · rfl
-  · intro h
-    funext level
-    exact h (.inr (.inr level))
-
-/-- The number of values a table of answers allows at one secret position, with `count` hash
-outputs: one at a surrogate, every value at a chain start or a FORS secret. (The count is kept as a
-variable: the cardinality of a type of 256-bit values must never be evaluated.) -/
-def fiberSize (count : ℕ) : SecretPosition → ℕ
-  | .inr (.inr _) => 1
-  | _ => count
-
-noncomputable instance compatibleDecidable (table : DerivedOutputs) (position : SecretPosition)
-    (value : HashOutput) : Decidable (Compatible table position value) :=
-  Classical.propDecidable _
-
-theorem card_compatible (table : DerivedOutputs) (position : SecretPosition) :
-    (Finset.univ.filter fun value : HashOutput => Compatible table position value).card =
-      fiberSize (Finset.univ : Finset HashOutput).card position := by
-  rcases position with p | p | level
-  · simp only [fiberSize, Compatible, Finset.filter_true]
-  · simp only [fiberSize, Compatible, Finset.filter_true]
-  · simp only [fiberSize]
-    rw [Finset.card_eq_one]
-    refine ⟨table level, ?_⟩
-    ext value
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
-    exact Iff.rfl
-
-/-- Every table of answers comes from the same number of materials. -/
-theorem card_fiber_derivedOutput (table : DerivedOutputs)
-    [DecidablePred fun outputs : SecretOutputs => derivedOutput outputs = table] :
-    (Finset.univ.filter fun outputs : SecretOutputs => derivedOutput outputs = table).card =
-      ∏ position, fiberSize (Finset.univ : Finset HashOutput).card position := by
-  have h : (Finset.univ.filter fun outputs : SecretOutputs => derivedOutput outputs = table) =
-      Fintype.piFinset (fun position => Finset.univ.filter fun value => Compatible table position value) := by
-    ext outputs
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fintype.mem_piFinset,
-      derivedOutput_eq_iff]
-  rw [h, Fintype.card_piFinset]
-  exact Finset.prod_congr rfl fun position _ => card_compatible table position
-
-/-- **The surrogates are independent and uniform.** The answers of the Keccak-256 derivations, read
-off uniform material, are a uniform table: one uniform 256-bit answer per surrogate. -/
-theorem evalDist_derivedOutput_uniform :
-    (derivedOutput <$> ($ᵗ SecretOutputs : ProbComp SecretOutputs)) =ᵈ
-      ($ᵗ DerivedOutputs : ProbComp DerivedOutputs) :=
-  evalDist_map_uniform_of_fiber derivedOutput _ (fun table => card_fiber_derivedOutput table)
-
-/-- After the parameter response, the derivations' addresses are fixed independently of their own
-answers: one address per derivation. The complete 256-bit responses are stored. -/
-def derivationInputs (seed : MasterSeed) (parameterOutput : HashOutput)
-    (derivation : Derivation) : HashInput :=
-  keygenHashInput (truncateHash parameterOutput) (derivationDomain derivation) seed
-
-theorem derivationInputs_injective (seed : MasterSeed) (parameterOutput : HashOutput) :
-    Function.Injective (derivationInputs seed parameterOutput) := by
-  intro left right h
-  exact derivationDomain_injective (keygenInput_injective h).2.1
-
-/-- The sequential finite-cache construction implements exactly the candidate programming map. -/
-theorem cacheTable_eq_programCache (base : QueryCache HashSpec) (seed : MasterSeed)
-    (parameterOutput : HashOutput) (outputs : SecretOutputs) :
-    cacheTable base (derivationInputs seed parameterOutput) (derivedOutput outputs) =
-      programCache base seed (parameterOutput, outputs) := by
-  classical
-  refine QueryCache.ext fun input => ?_
-  by_cases hs : ∃ derivation, input = derivationInputs seed parameterOutput derivation
-  · obtain ⟨derivation, rfl⟩ := hs
-    rw [cacheTable_apply _ _ (derivationInputs_injective seed parameterOutput)]
-    exact (programCache_derivation base seed (parameterOutput, outputs) derivation).symm
-  · rw [cacheTable_apply_of_not_mem _ _ _ _ (by simpa only [not_exists] using hs),
-      programCache_miss base seed (parameterOutput, outputs) input
-        (fun derivation heq => hs ⟨derivation, heq⟩)]
-
-/-- Explicitly query every derivation at the public parameter of `parameterOutput`. -/
-noncomputable def prepareTable (seed : MasterSeed) (parameterOutput : HashOutput) :
-    OracleComp HashSpec DerivedOutputs :=
-  queryTable (derivationInputs seed parameterOutput)
-
-attribute [local irreducible] cacheTable cacheFin programCache
-
-/-- Exact joint distribution of the queried table and the cache: the answers of the derivations of
-independently sampled secrets, and their programmed cache. No assertion about an arbitrary
-preexisting honest cache is needed: preparation starts empty. -/
-theorem evalDist_prepareTable (seed : MasterSeed) (parameterOutput : HashOutput) :
-    ((simulateQ randomOracle (prepareTable seed parameterOutput)).run ∅) =ᵈ
-      ((fun outputs : SecretOutputs =>
-          (derivedOutput outputs, programCache ∅ seed (parameterOutput, outputs))) <$>
-        ($ᵗ SecretOutputs : ProbComp SecretOutputs)) := by
-  have htable := evalDist_queryTable_fresh (R := HashOutput)
-    (derivationInputs seed parameterOutput) (derivationInputs_injective seed parameterOutput) ∅
-    (fun _ => rfl)
-  refine (htable.trans (evalDist_derivedOutput_uniform.symm.map _)).trans ?_
-  rw [Functor.map_map]
-  simp only [cacheTable_eq_programCache]
-  rfl
 
 theorem run'_query_bind {α : Type} (input : OracleWorld.Domain)
     (next : OracleWorld.Range input → OracleComp OracleWorld α)
@@ -464,20 +178,6 @@ theorem evalDist_presample_computation {α β : Type} (computation : OracleComp 
         | inr input => exact evalDist_presample_query computation cache input
       · exact EvalDistEq.bind_right _ (fun result => ih result.1 result.2)
 
-/-- Every complete continuation has the same output distribution after table preparation, at any
-value of the public parameter. The seed is fixed in this statement, so the continuation may perform
-actual seeded keygen, signing, and verification. Its oracle state still contains the seed-addressed
-entries. -/
-theorem evalDist_prepared_continuation {α : Type} (computation : OracleComp OracleWorld α)
-    (seed : MasterSeed) (parameterOutput : HashOutput) :
-    ((simulateQ romImpl computation).run' ∅) =ᵈ (($ᵗ SecretOutputs : ProbComp SecretOutputs) >>=
-      fun outputs => (simulateQ romImpl computation).run' (programCache ∅ seed (parameterOutput, outputs))) := by
-  refine (evalDist_presample_computation computation
-    (liftM (prepareTable seed parameterOutput) : OracleComp OracleWorld DerivedOutputs) ∅).trans ?_
-  rw [simulate_lift_hash]
-  refine ((evalDist_prepareTable seed parameterOutput).bind_left _).trans ?_
-  rw [bind_map_left]
-
 /-- Pure instrumentation counts all hash calls, including cached calls, and no private draws. -/
 noncomputable def countHashQueries {α : Type} (computation : OracleComp OracleWorld α) :
     OracleComp OracleWorld (α × Nat) :=
@@ -533,14 +233,5 @@ theorem evalDist_seeded_counted {α : Type} (next : MasterSeed → OracleComp Or
   rw [← simulateQ_countHashQueries, countHashQueries_sampling_bind]
   simpa only [simulateQ_countHashQueries] using
     evalDist_seeded (fun seed => countHashQueries (next seed))
-
-/-- The counted run after table preparation, at any value of the public parameter. -/
-theorem evalDist_prepared_counted {α : Type} (computation : OracleComp OracleWorld α)
-    (seed : MasterSeed) (parameterOutput : HashOutput) :
-    ((simulateQ countedOracle computation).run.run' ∅) =ᵈ
-      (($ᵗ SecretOutputs : ProbComp SecretOutputs) >>= fun outputs =>
-        (simulateQ countedOracle computation).run.run' (programCache ∅ seed (parameterOutput, outputs))) := by
-  simpa only [simulateQ_countHashQueries] using
-    evalDist_prepared_continuation (countHashQueries computation) seed parameterOutput
 
 end leanSphincs.Security.SeedCoupling

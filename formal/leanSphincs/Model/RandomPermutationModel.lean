@@ -8,14 +8,15 @@ public import VCVio.EvalDist.ProbabilityBounds
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
 public import VCVio.OracleComp.QueryTracking.WriterCost
 public import VCVio.EvalDist.Monad.UniformTable
-public import leanSphincs.Model.Keccak
 
 /-!
-# The random-permutation model
+# The random permutation model
 
-The model (namespace `Common`) over the state of
-Keccak-f[1600] (`KeccakState`, `Keccak.lean`): `π` and `π⁻¹` lazily sampled, a query cost bounded
-on every path, the model's oracles and a game's run, and a computation's queries recorded.
+Keccak-f[1600] is modelled as a uniformly random permutation `π` of its state (`KeccakState`) that
+every party queries, and that the adversary also inverts (`π⁻¹`): the two oracles lazily sampled
+(`lazyRandomPermutation`), the oracles of the model and the run of a computation in it
+(`RandomPermutationOracles`, `runWithRandomPermutation`), and the cost of a computation in calls of
+`π` and `π⁻¹`, bounded on every path (`QueryCostAtMost`, `permutationCallCost`).
 -/
 
 @[expose] public section
@@ -23,9 +24,14 @@ on every path, the model's oracles and a game's run, and a computation's queries
 open OracleComp OracleSpec MeasureTheory
 open scoped ENNReal
 
-/-! ## The random permutation: `π` and `π⁻¹`, lazily sampled -/
+namespace leanSphincs.Model
 
-namespace Common
+/-! ## The state of the permutation -/
+
+/-- A Keccak state: `25` lanes of `64` bits, lane `x + 5y` at index `x + 5y`. -/
+abbrev KeccakState := Vector UInt64 25
+
+/-! ## The random permutation: `π` and `π⁻¹`, lazily sampled -/
 
 /-- A query to a permutation `π` of `S`: forward `π x` or inverse `π⁻¹ y`. -/
 inductive PermutationQuery (S : Type) where
@@ -33,6 +39,7 @@ inductive PermutationQuery (S : Type) where
   | inverse (y : S)
   deriving DecidableEq
 
+/-- The two oracles of a permutation of `S`: a query, answered in `S`. -/
 abbrev permutationOracleSpec (S : Type) : OracleSpec (PermutationQuery S) := PermutationQuery S →ₒ S
 
 /-- The state of a lazily sampled permutation: the edges `(x, π x)` fixed so far, newest first. -/
@@ -40,10 +47,12 @@ abbrev PermutationEdges (S : Type) := List (S × S)
 
 variable {S : Type} [DecidableEq S]
 
+/-- `π x`, when the edges fix it. -/
 def forwardLookup : PermutationEdges S → S → Option S
   | [], _ => none
   | (a, b) :: E, x => if a = x then some b else forwardLookup E x
 
+/-- `π⁻¹ y`, when the edges fix it. -/
 def inverseLookup : PermutationEdges S → S → Option S
   | [], _ => none
   | (a, b) :: E, y => if b = y then some a else inverseLookup E y
@@ -88,33 +97,32 @@ def QueryCostAtMost {ι : Type} {spec : OracleSpec.{0, 0} ι} {α : Type} (oa : 
 
 /-! ## The oracles of the model and a game's run -/
 
-section
-
-open LeanVM.Semantics LeanVM.Protocol LeanVM.Protocol.KeccakHash
-
 /-- **The oracles of the random-permutation model**: coins, `π` and `π⁻¹` on Keccak states, and
-nothing else. Every party hashes with Keccak-256 and SHAKE256 over `π` (`keccak256With queryPermutation`,
-`shake256With queryPermutation`). -/
+nothing else. Every party hashes with Keccak-256 and SHAKE256 over `π` (`Scheme/Keccak.lean`,
+`Scheme/Shake.lean`: `keccak256With queryPermutation`, `shake256With queryPermutation`). -/
 abbrev RandomPermutationOracles := unifSpec + permutationOracleSpec KeccakState
 
+/-- The cost of a query of the model in permutation calls: one for `π` or `π⁻¹`, none for a coin. -/
 def permutationCallCost : RandomPermutationOracles.Domain → ℕ
   | .inl _ => 0
   | .inr _ => 1
 
 /-- A call `π x` of the permutation. Keccak-256 and SHAKE256 over `π` make one per block of the padded
-message (`⌊n / 136⌋ + 1` for `n` bytes). -/
+message (`⌊n / 136⌋ + 1` for `n` bytes), and SHAKE256 one more per block of 136 bytes of output read
+after the first. -/
 def queryPermutation (x : KeccakState) : OracleComp RandomPermutationOracles KeccakState :=
   liftM (RandomPermutationOracles.query (.inr (.forward x)))
 
+/-- The oracles of the model answered: the coins as they are, `π` and `π⁻¹` lazily sampled. -/
 noncomputable def lazyRandomPermutationOracles :
     QueryImpl RandomPermutationOracles (StateT (PermutationEdges KeccakState) ProbComp)
   | .inl n => liftM (unifSpec.query n : ProbComp (Fin (n + 1)))
   | .inr q => lazyRandomPermutation q
 
+/-- **A computation run in the model**: its queries answered by the lazily sampled random
+permutation, from no edge fixed. -/
 noncomputable def runWithRandomPermutation {α : Type}
     (game : OracleComp RandomPermutationOracles α) : ProbComp α :=
   (simulateQ lazyRandomPermutationOracles game).run' []
 
-end
-
-end Common
+end leanSphincs.Model

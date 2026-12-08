@@ -46,14 +46,14 @@ attribute [local irreducible] firstEncoding ReferenceChoice.search encodingAttem
   Seeded.forsKey Seeded.forsOpen Seeded.treePath Seeded.otsSignFrom Seeded.signLayer
   chainWalk sequenceFin encode Seeded.treeRoot Seeded.forsNode
 
-/-- The cost of the FORS key: the root of every tree, then `T_k`. A root costs its `⌈2^a / s⌉`
-derivations (`forsDeriveCost`), its `2^a` leaf hashes and its `2^a - 1` nodes. -/
-def forsKeyCost : Nat := forsTrees * (forsDeriveCost + (2 ^ (forsHeight + 1) - 1)) + 1
+/-- The cost of the FORS key: the root of every tree, then `T_k`. A root costs the one
+derivation of its secrets, its `2^a` leaf hashes and its `2^a - 1` nodes. -/
+def forsKeyCost : Nat := forsTrees * (1 + (2 ^ (forsHeight + 1) - 1)) + 1
 
-/-- The cost of opening one tree: the derivations of its secrets (`forsDeriveCost`), then the path
+/-- The cost of opening one tree: the one derivation of its secrets, then the path
 nodes, a node at height `z` costing `2^(z+1) - 1` (a leaf hash at height 0). -/
 def treeOpenCost : Nat :=
-  forsDeriveCost + ∑ level : Fin forsHeight, (2 ^ (level.val + 1) - 1)
+  1 + ∑ level : Fin forsHeight, (2 ^ (level.val + 1) - 1)
 
 theorem hashCalls_forsKey_exact (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
     (index : Index) (seed : MasterSeed) :
@@ -78,10 +78,9 @@ theorem hashCalls_forsOpen_exact (f : QueryImpl HashSpec Id) (parameter : Public
   simp only [Seeded.forsOpen, hashCalls_sequenceFin, hashCalls_treeOpen_exact, Finset.sum_const,
     Finset.card_univ, Fintype.card_fin, smul_eq_mul]
 
-/-- The hash calls of the published values of a WOTS+C signature: the `⌈v / s⌉` seed derivations of
-the chain starts (`s = secretsPerHash`) and the `T` chain steps of a codeword: `9 + 232 = 241` for
-the key. -/
-def publishedCost : Nat := groupCount numChains + targetSum
+/-- The hash calls of the published values of a WOTS+C signature: the one seed derivation of
+the chain starts and the `T` chain steps of a codeword: `1 + 340 = 341` for the key. -/
+def publishedCost : Nat := 1 + targetSum
 
 /-- The published values of a WOTS+C signature cost `publishedCost` calls. -/
 theorem hashCalls_published_values (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
@@ -98,7 +97,7 @@ theorem hashCalls_published_values (f : QueryImpl HashSpec Id) (parameter : Publ
     hashCalls_chainWalk f parameter lay tree leaf chain 0 (word chain).val value
       (by have := (word chain).isLt; omega)
   simp only [hwalk]
-  change groupCount numChains + TargetSum.sum word = publishedCost
+  change 1 + TargetSum.sum word = publishedCost
   rw [show TargetSum.sum word = targetSum from hword]
   rfl
 
@@ -145,22 +144,24 @@ theorem hashCalls_otsSignFrom_search (f : QueryImpl HashSpec Id) (parameter : Pu
             Option.isSome_some, ↓reduceIte, Nat.add_zero]
 
 
-/-- The cost of the authentication path of a layer: kept nodes below `keptHeight`, one derivation
-per surrogate above. -/
+/-- The cost of the authentication path of a layer: the one derivation of its surrogates, when it
+has some, and the kept nodes below `keptHeight`. -/
 def treePathCost (lay : Layer) : Nat :=
-  ∑ level : Fin (layerHeight lay), if level.val < keptHeight lay then leafCost * 2 ^ level.val - 1 else 1
+  surrogatesCost lay +
+    ∑ level : Fin (layerHeight lay), if level.val < keptHeight lay then leafCost * 2 ^ level.val - 1 else 0
 
 theorem hashCalls_treePath_exact (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
     (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex) (seed : MasterSeed) :
     hashCalls f (Seeded.treePath parameter lay tree seed leaf :
       OracleComp HashSpec (Fin (layerHeight lay) → Digest)) = treePathCost lay := by
-  simp only [Seeded.treePath, hashCalls_sequenceFin, treePathCost]
+  simp only [Seeded.treePath, hashCalls_bind, hashCalls_surrogates, hashCalls_sequenceFin,
+    treePathCost]
+  congr 1
   apply Finset.sum_congr rfl
   intro level _
   split
   · exact hashCalls_treeNode f parameter lay tree seed _ _
-  · have hlevel : level.val < maxLayerHeight := level.isLt.trans_le (layerHeight_le lay)
-    simp only [Seeded.surrogate, dite_eq_left hlevel, hashCalls_deriveKey]
+  · rfl
 
 /-- The cost of a key's message: the root of a whole tree of height `lowerHeight` below it, or the
 FORS key of its instance at the bottom layer. -/
@@ -176,8 +177,9 @@ theorem hashCalls_keyMessage (f : QueryImpl HashSpec Id) (parameter : PublicPara
   by_cases hbelow : lay.val + 1 < numLayers
   · have hne : (⟨lay.val + 1, hbelow⟩ : Layer).val ≠ 0 := Nat.succ_ne_zero _
     rw [dite_eq_left hbelow, ite_eq_left hbelow, hashCalls_bind, hashCalls_treeRoot,
-      keptHeight_of_ne_top _ hne, layerHeight_of_ne_top _ hne, Nat.sub_self]
-    simp only [hashCalls_pure, Nat.mul_zero, Nat.add_zero]
+      surrogatesCost_of_ne_top _ hne, keptHeight_of_ne_top _ hne, layerHeight_of_ne_top _ hne,
+      Nat.sub_self]
+    simp only [hashCalls_pure, Nat.zero_add, Nat.add_zero]
   · rw [dite_eq_right hbelow, ite_eq_right hbelow, hashCalls_bind, hashCalls_forsKey_exact, hashCalls_pure, Nat.add_zero]
 
 /-- The cost of one layer: its key's message, the counter search, and on success the chain values

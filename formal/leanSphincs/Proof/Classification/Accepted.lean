@@ -421,7 +421,7 @@ attribute [local instance] Classical.propDecidable
 noncomputable def graphTable (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
     (seed : MasterSeed) (labels : CanonicalGraphLabels) : TargetAssignment.Table :=
   referenceTable parameter (otsSecrets f parameter seed) (ftsSecrets f parameter seed)
-    (PrunedGraph.active) (PrunedGraph.boundary (surrogates f parameter seed)) labels
+    (PrunedGraph.active) (PrunedGraph.boundary (surrogates parameter seed)) labels
 
 section Hits
 
@@ -534,7 +534,7 @@ theorem forsException_hit (index : Index) (leaves : FTree → FLeaf) (opening : 
       exact hroots.2
 
 include hconsistent in
-theorem treeHit_hit (hboundary : BoundaryCorrect f parameter seed labels) (pk : PublicKey)
+theorem treeHit_hit (hboundary : BoundaryCorrect parameter seed labels) (pk : PublicKey)
     (hparameter : pk.parameter = parameter) (message : Message) (signature : Signature) (j : Nat)
     (h : SignatureWitness.TreeHit f pk seed message signature j) :
     ∃ input ∈ SignatureWitness.trace f pk message signature,
@@ -590,7 +590,7 @@ theorem treeHit_hit (hboundary : BoundaryCorrect f parameter seed labels) (pk : 
     refine ⟨_, hmem (level - 1) (by omega), ?_⟩
     have hlevel' : level < maxLayerHeight := hlevel.trans_le (layerHeight_le _)
     have hentry := PrunedGraph.referenceTable_surrogate pk.parameter (otsSecrets f pk.parameter seed)
-      (ftsSecrets f pk.parameter seed) (surrogates f pk.parameter seed) labels topLayer rootTree
+      (ftsSecrets f pk.parameter seed) (surrogates pk.parameter seed) labels topLayer rootTree
       ⟨level, hlevel'⟩ hpositive rfl rfl hlower
     have hinput : merkleInput f pk.parameter (fun height index => .node topLayer rootTree height index)
         leaf.val path value (level - 1) =

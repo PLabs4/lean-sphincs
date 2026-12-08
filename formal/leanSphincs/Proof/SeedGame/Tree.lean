@@ -13,8 +13,8 @@ Key generation builds the root of the top layer from the seed's derivations (`Se
 Under a fixed answer function `g` and a table of SHAKE256 answers, this file writes that root as a
 plain function of `g` and of one 256-bit value per secret, whose first `n` bytes are the secret
 (`rootVal`, `Secrets`, the material's shape `SeedModel.SecretOutputs`): a chain start is its part of
-the SHAKE256 answer of its group of chains, a surrogate the first `n` bytes of its Keccak-256
-answer. It proves:
+the SHAKE256 answer of its one-time key, a surrogate its part of the SHAKE256 answer of the
+surrogates. It proves:
 
 * `eval_keygenFromSeed`: key generation from a seed reads `P` from the SHAKE256 answer at `T || ADRS || S`, then the root
   of the secrets of the answers at `P || ADRS || S` under `P` (`secretsOf`);
@@ -48,16 +48,17 @@ theorem truncateHash_widen (value : Digest) : truncateHash (widen value) = value
   have hle : 2 ^ digestBits ≤ 2 ^ hashOutputBits := Nat.pow_le_pow_right (by norm_num) h
   rw [Nat.mod_eq_of_lt (lt_of_lt_of_le hlt hle), Nat.mod_eq_of_lt hlt]
 
-/-- The secrets of a seed under `P`: the chain starts and the FORS secrets read from the table of
-SHAKE256 answers `shake`, the surrogates from `g`. -/
-def secretsOf (g : QueryImpl HashSpec Id) (shake : HashInput → ShakeOutput) (parameter : PublicParameter)
+/-- The secrets of a seed under `P`: the chain starts, the FORS secrets and the surrogates read
+from the table of SHAKE256 answers `shake`. -/
+def secretsOf (shake : HashInput → ShakeOutput) (parameter : PublicParameter)
     (seed : MasterSeed) : Secrets := fun position : Security.SeedModel.SecretPosition =>
   match position with
   | .inl (lay, tree, leaf, chain) =>
-      widen (secretOf chain.val (shake (keygenHashInput parameter (.ots lay tree leaf (chainGroup chain)) seed)))
+      widen (secretOf chain.val (shake (keygenHashInput parameter (.ots lay tree leaf) seed)))
   | .inr (.inl (index, κ, leaf)) =>
-      widen (secretOf leaf.val (shake (keygenHashInput parameter (.fors index κ (leafGroup leaf)) seed)))
-  | .inr (.inr level) => g (keygenHashInput parameter (.surrogate level) seed)
+      widen (secretOf leaf.val (shake (keygenHashInput parameter (.fors index κ) seed)))
+  | .inr (.inr level) =>
+      widen (secretOf (surrogateSlot level.val) (shake (keygenHashInput parameter .surrogates seed)))
 
 /-- One tweakable hash under `g`. -/
 def th (g : QueryImpl HashSpec Id) (parameter : PublicParameter) (domain : HashDomain)
@@ -90,7 +91,7 @@ def nodeVal (g : QueryImpl HashSpec Id) (parameter : PublicParameter) (lay : Lay
         (nodePayload (nodeVal g parameter lay tree secrets level (2 * nodeIdx))
           (nodeVal g parameter lay tree secrets level (2 * nodeIdx + 1)))
 
-/-- A surrogate of the secrets (`Seeded.surrogate`). -/
+/-- A surrogate of the secrets (`Seeded.surrogates`). -/
 def surVal (secrets : Secrets) (level : Nat) : Digest :=
   if hlevel : level < maxLayerHeight then truncateHash (secrets (.inr (.inr ⟨level, hlevel⟩))) else 0
 
@@ -133,11 +134,11 @@ theorem eval_leaf (g : QueryImpl HashSpec Id) (parameter : PublicParameter) (lay
     evalWithAnswerFn g (do
         let endpoints ← oneTimePublicKey parameter lay tree leaf seed
         leafHash parameter lay tree leaf endpoints : OracleComp HashSpec Digest) =
-      leafVal g parameter lay tree leaf (secretsOf g ShakeTable.fn parameter seed) := by
+      leafVal g parameter lay tree leaf (secretsOf ShakeTable.fn parameter seed) := by
   rw [evalWithAnswerFn_bind, eval_oneTimePublicKey]
   have hends : otsEndpoint g parameter lay tree leaf seed = fun chainIdx =>
       chainVal g parameter lay tree leaf chainIdx 0 (chainLength - 1)
-        (truncateHash (secretsOf g ShakeTable.fn parameter seed (.inl (lay, tree, leaf, chainIdx)))) := by
+        (truncateHash (secretsOf ShakeTable.fn parameter seed (.inl (lay, tree, leaf, chainIdx)))) := by
     funext chainIdx
     rw [otsEndpoint, walk_eq, otsSecret_eq, secretsOf, truncateHash_widen]
   simp only [leafHash, eval_tweakableHash, leafVal, th, hends]
@@ -145,7 +146,7 @@ theorem eval_leaf (g : QueryImpl HashSpec Id) (parameter : PublicParameter) (lay
 theorem eval_treeNode (g : QueryImpl HashSpec Id) (parameter : PublicParameter) (lay : Layer)
     (tree : TreeIndex) (seed : MasterSeed) (level nodeIdx : Nat) :
     evalWithAnswerFn g (treeNode parameter lay tree seed level nodeIdx : OracleComp HashSpec Digest) =
-      nodeVal g parameter lay tree (secretsOf g ShakeTable.fn parameter seed) level nodeIdx := by
+      nodeVal g parameter lay tree (secretsOf ShakeTable.fn parameter seed) level nodeIdx := by
   induction level generalizing nodeIdx with
   | zero =>
       rw [treeNode, nodeVal]
@@ -154,32 +155,37 @@ theorem eval_treeNode (g : QueryImpl HashSpec Id) (parameter : PublicParameter) 
       rw [treeNode, nodeVal]
       simp only [evalWithAnswerFn_bind, ih, eval_tweakableHash, th]
 
-theorem eval_surrogate (g : QueryImpl HashSpec Id) (parameter : PublicParameter) (seed : MasterSeed)
-    (level : Nat) :
-    evalWithAnswerFn g (surrogate parameter seed level : OracleComp HashSpec Digest) =
-      surVal (secretsOf g ShakeTable.fn parameter seed) level := by
-  unfold surrogate surVal
-  split
-  · simp [secretsOf]
-  · simp
+/-- A surrogate of the secrets of the seed is the surrogate that the seed derives. -/
+theorem surVal_secretsOf (parameter : PublicParameter) (seed : MasterSeed) {level : Nat}
+    (hlevel : level < maxLayerHeight) :
+    surVal (secretsOf ShakeTable.fn parameter seed) level = surrogateValue parameter seed level := by
+  unfold surVal
+  rw [dite_eq_left hlevel]
+  simp only [secretsOf, truncateHash_widen, surrogateValue]
 
 theorem eval_spineNode (g : QueryImpl HashSpec Id) (parameter : PublicParameter) (lay : Layer)
-    (tree : TreeIndex) (seed : MasterSeed) (steps : Nat) :
-    evalWithAnswerFn g (spineNode parameter lay tree seed steps : OracleComp HashSpec Digest) =
-      spineVal g parameter lay tree (secretsOf g ShakeTable.fn parameter seed) steps := by
+    (tree : TreeIndex) (seed : MasterSeed) (steps : Nat)
+    (hsteps : keptHeight lay + steps ≤ maxLayerHeight) :
+    evalWithAnswerFn g (spineNode parameter lay tree (surrogateValue parameter seed)
+        (node g parameter lay tree seed (keptHeight lay) 0) steps : OracleComp HashSpec Digest) =
+      spineVal g parameter lay tree (secretsOf ShakeTable.fn parameter seed) steps := by
   induction steps with
   | zero =>
-      rw [spineNode, spineVal]
+      rw [spineNode, spineVal, evalWithAnswerFn_pure]
       exact eval_treeNode g parameter lay tree seed _ _
   | succ steps ih =>
       rw [spineNode, spineVal]
-      simp only [evalWithAnswerFn_bind, ih, eval_surrogate]
+      simp only [evalWithAnswerFn_bind, ih (by omega), surVal_secretsOf parameter seed
+        (show keptHeight lay + steps < maxLayerHeight by omega)]
       simp [th]
 
 theorem eval_treeRoot (g : QueryImpl HashSpec Id) (parameter : PublicParameter) (seed : MasterSeed) :
     evalWithAnswerFn g (treeRoot parameter topLayer rootTree seed : OracleComp HashSpec Digest) =
-      rootVal g parameter (secretsOf g ShakeTable.fn parameter seed) :=
-  eval_spineNode g parameter topLayer rootTree seed _
+      rootVal g parameter (secretsOf ShakeTable.fn parameter seed) := by
+  have hb := keptHeight_le topLayer
+  have hl := layerHeight_le topLayer
+  rw [Completeness.eval_treeRoot_spine]
+  exact eval_spineNode g parameter topLayer rootTree seed _ (by omega)
 
 /-- Key generation from a seed: `P` from the table's answer at the key derivation `T || ADRS || S`,
 then the root of its secrets under `P`. -/
@@ -187,10 +193,10 @@ theorem eval_keygenFromSeed (g : QueryImpl HashSpec Id) (seed : MasterSeed) :
     (evalWithAnswerFn g (keygenFromSeed seed :
         OracleComp HashSpec (PublicKey × Seeded.SecretKey))).1 =
       ⟨rootVal g (keyParameter (ShakeTable.fn (keygenHashInput keyTag .keys seed)))
-        (secretsOf g ShakeTable.fn (keyParameter (ShakeTable.fn (keygenHashInput keyTag .keys seed))) seed),
+        (secretsOf ShakeTable.fn (keyParameter (ShakeTable.fn (keygenHashInput keyTag .keys seed))) seed),
         keyParameter (ShakeTable.fn (keygenHashInput keyTag .keys seed))⟩ := by
-  simp only [keygenFromSeed, evalWithAnswerFn_bind, eval_deriveKeys, eval_treeRoot,
-    evalWithAnswerFn_pure]
+  simp only [keygenFromSeed, evalWithAnswerFn_bind, eval_deriveKeys, keyParameter_shakePrefix,
+    eval_treeRoot, evalWithAnswerFn_pure]
 
 end Table
 

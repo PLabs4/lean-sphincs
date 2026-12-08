@@ -10,37 +10,21 @@ standard axioms, and the last command checks every declaration of every `leanSph
 `native_decide`.
 -/
 
-/-- info: 'leanSphincs.hardwareWallet' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'leanSphincs.standardUsers' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms leanSphincs.hardwareWallet
+#print axioms leanSphincs.standardUsers
 
-/-- info: 'leanSphincs.bots' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'leanSphincs.automatedUsers' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms leanSphincs.bots
+#print axioms leanSphincs.automatedUsers
 
-/-- info: 'leanSphincs.hardwareWallet_rpm' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'leanSphincs.costsStandardUsers' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms leanSphincs.hardwareWallet_rpm
+#print axioms leanSphincs.costsStandardUsers
 
-/-- info: 'leanSphincs.bots_rpm' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'leanSphincs.costsAutomatedUsers' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms leanSphincs.bots_rpm
-
-/-- info: 'leanSphincs.hardwareWallet_rpmAdv' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms leanSphincs.hardwareWallet_rpmAdv
-
-/-- info: 'leanSphincs.bots_rpmAdv' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms leanSphincs.bots_rpmAdv
-
-/-- info: 'leanSphincs.costsHardwareWallet' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms leanSphincs.costsHardwareWallet
-
-/-- info: 'leanSphincs.costsBots' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms leanSphincs.costsBots
+#print axioms leanSphincs.costsAutomatedUsers
 
 /-- info: 'leanSphincs.correctness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in

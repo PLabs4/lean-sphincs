@@ -381,7 +381,8 @@ theorem fixedWorldCost_keygen_graph (f : QueryImpl HashSpec Id) (parameter : Pub
         Multiplicative.ofAdd keygenHashCost)) := by
   rw [fixedWorldCost_lift_hash, hashCalls_keygenFromSeed]
   simp only [Seeded.keygenFromSeed, evalWithAnswerFn_bind, evalWithAnswerFn_pure,
-    Completeness.eval_deriveKeys, hparameter, hprf, ← hdata.root]
+    Completeness.eval_deriveKeys, keyParameter_shakePrefix, keyPrf_shakePrefix, hparameter, hprf,
+    ← hdata.root]
 
 end leanSphincs.Security.GraphView
 

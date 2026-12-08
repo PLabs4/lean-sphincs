@@ -1,28 +1,26 @@
 module
 
 public import Mathlib.Data.Nat.Notation
+public import leanSphincs.Model.RandomPermutationModel
 
 /-!
 # Keccak
 
-Keccak-f[1600] as leanVM computes it, and Keccak-256 over any permutation of its state, in any
-monad (`keccak256With`), the deployed one over Keccak-f[1600] (`keccak256`). Every party hashes with
-Keccak-256 over the permutation it is given, `π` in the model (`RandomPermutation.lean`). The
-permutation's state is one type throughout, `KeccakState`: `25` lanes of `64` bits, lane `x + 5y`
-at index `x + 5y`.
+Keccak-f[1600], and Keccak-256 over any permutation of its state, in any monad (`keccak256With`),
+the deployed one over Keccak-f[1600] (`keccak256`). Every party hashes with Keccak-256 over the
+permutation it is given, `π` in the model (`Model/RandomPermutationModel.lean`). The permutation's
+state is one type throughout, the model's `KeccakState`: `25` lanes of `64` bits, lane `x + 5y` at
+index `x + 5y`.
 
 The hash is Keccak-256 as Ethereum computes it: rate `136` bytes, the message padded with
 `0x01 ‖ 0^* ‖ 0x80` (FIPS 202's SHA3-256 would put `0x06` first).
-
-Changed from leanVM's `formal/Model/Keccak.lean`: the padding's first byte is a parameter of
-`padBlock` and `absorbWith` (`padFirst` for Keccak-256), so that SHAKE256 (`Model/Shake.lean`,
-first byte `0x1F`) absorbs with the same definitions. `keccak256With` and `keccak256` are the same
-functions as leanVM's.
 -/
 
 @[expose] public section
 
-namespace LeanVM.Parameters
+namespace leanSphincs.Keccak
+
+open Model
 
 def keccakRC : List UInt64 := [
   0x0000000000000001, 0x0000000000008082, 0x800000000000808A, 0x8000000080008000,
@@ -40,18 +38,7 @@ def keccakRho : List ℕ :=
 `⌊i/5⌋ + 5 · ((2 · (i % 5) + 3 · ⌊i/5⌋) % 5)`. -/
 def keccakPi (i : ℕ) : ℕ := i / 5 + 5 * ((2 * (i % 5) + 3 * (i / 5)) % 5)
 
-end LeanVM.Parameters
-
-namespace LeanVM.Semantics
-
-open LeanVM.Parameters
-
 /-! ### Keccak-f[1600] -/
-
-/-- A Keccak state: `25` lanes of `64` bits, lane `x + 5y` at index `x + 5y`. -/
-abbrev KeccakState := Vector UInt64 25
-
-namespace Keccak
 
 def lane (a : KeccakState) (i : ℕ) : UInt64 := a.toArray.getD i 0
 
@@ -82,21 +69,11 @@ def round (a : KeccakState) (rc : UInt64) : KeccakState :=
   -- ι
   a.setIfInBounds 0 (lane a 0 ^^^ rc)
 
-end Keccak
-
-def keccakF1600 (a : KeccakState) : KeccakState := keccakRC.foldl Keccak.round a
-
-end LeanVM.Semantics
-
-namespace LeanVM.Protocol
-
-open LeanVM.Parameters LeanVM.Semantics
+def keccakF1600 (a : KeccakState) : KeccakState := keccakRC.foldl round a
 
 /-- A Keccak-256 digest: its `32` bytes as four little-endian 64-bit words, the first four lanes of
 the last state. -/
 abbrev Digest256 := Vector UInt64 4
-
-namespace KeccakHash
 
 /-! ### Keccak-256 -/
 
@@ -117,7 +94,7 @@ variable {m : Type → Type} [Monad m] (π : KeccakState → m KeccakState)
 
 def absorbBlockWith (state : KeccakState) (block : List UInt8) : m KeccakState :=
   π (Vector.ofFn fun i ↦
-    if i.val < 17 then Keccak.lane state i ^^^ littleEndianLane block i else Keccak.lane state i)
+    if i.val < 17 then lane state i ^^^ littleEndianLane block i else lane state i)
 
 /-- The last block for the padding's first byte `first` (`padFirst` for Keccak-256): the remaining
 `0` to `135` bytes, `first` after them, zeros, and `padLast` XORed into the block's last byte (one
@@ -136,7 +113,7 @@ def absorbWith (first : UInt8) : (wholeBlockCount : ℕ) → KeccakState → Lis
 
 def keccak256With (data : List UInt8) : m Digest256 := do
   let state ← absorbWith π padFirst (data.length / rate) (Vector.replicate 25 0) data
-  pure #v[Keccak.lane state 0, Keccak.lane state 1, Keccak.lane state 2, Keccak.lane state 3]
+  pure #v[lane state 0, lane state 1, lane state 2, lane state 3]
 
 end With
 
@@ -150,6 +127,4 @@ def wordBytes (w : UInt64) : List UInt8 :=
 
 def digestBytes (digest : Digest256) : List UInt8 := digest.toList.flatMap wordBytes
 
-end KeccakHash
-
-end LeanVM.Protocol
+end leanSphincs.Keccak

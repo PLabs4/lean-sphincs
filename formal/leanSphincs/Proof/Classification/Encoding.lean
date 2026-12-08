@@ -5,7 +5,7 @@ public import leanSphincs.Proof.Scheme.Code
 @[expose] public section
 
 /-! Candidate WOTS+C encoding classification and exact small-neighborhood bounds.
-Adapted from leanVM b7a107256; the candidate uses `v` digits of `w` bits, read from the 32-byte
+The candidate uses `v` digits of `w` bits, read from the 32-byte
 output of the encoding hash (36 four-bit digits: the 144 bits of a hash value). -/
 
 namespace leanSphincs.Security.EncodingCode

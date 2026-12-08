@@ -9,7 +9,7 @@ set_option backward.isDefEq.respectTransparency false
 
 /-! The signature's byte layout: the randomizer, then per FORS tree the secret and the `a` auth
 nodes, then per layer from the bottom up the WOTS+C counter (big-endian), chain values and
-authentication path: leanVM's `LeanSphincsSignature::to_bytes`. -/
+authentication path. -/
 
 namespace leanSphincs
 

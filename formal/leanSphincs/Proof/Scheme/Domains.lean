@@ -120,28 +120,16 @@ theorem deriveFields_injective : Function.Injective keygenDomainFields := by
     have htype := congrArg TweakFields.type h
     simp [globalFields, instanceFields, treeFields] at htype
     done
-  · rename_i lay tree leaf pair lay' tree' leaf' pair'
-    obtain ⟨rfl, rfl, hleaf, hpair, -⟩ := treeFields_inj h
-    have := numChains_le
-    have hs := secretsPerHash_pos
-    have hlt : ∀ t, t < groupCount numChains → secretsPerHash * t < 2 ^ 32 := fun t ht => by
-      have := group_first_lt ht
-      omega
-    have := ofNat_inj_of_lt (w := 32) (hlt _ pair.isLt) (hlt _ pair'.isLt) hpair
+  · rename_i lay tree leaf lay' tree' leaf'
+    obtain ⟨rfl, rfl, hleaf, -, -⟩ := treeFields_inj h
     cases leaf_ofNat_injective hleaf
-    cases Fin.ext (Nat.eq_of_mul_eq_mul_left hs this); rfl
-  · rename_i index κ pair index' κ' pair'
-    obtain ⟨rfl, -, hword3⟩ := instanceFields_inj h
-    have hs := secretsPerHash_pos
-    obtain ⟨rfl, hpair⟩ := forsTreeIndex_ofNat_injective (height := 0)
-      (by simp only [Nat.sub_zero]; exact group_first_lt pair.isLt)
-      (by simp only [Nat.sub_zero]; exact group_first_lt pair'.isLt) hword3
-    cases Fin.ext (Nat.eq_of_mul_eq_mul_left hs hpair); rfl
-  · rename_i level level'
-    have hlevel := congrArg TweakFields.word2 h
-    have := totalHeight_le_34; have := maxLayerHeight_le
-    cases Fin.ext (ofNat_inj_of_lt (level.isLt.trans_le (by omega)) (level'.isLt.trans_le (by omega)) hlevel)
     rfl
+  · rename_i index κ index' κ'
+    obtain ⟨rfl, -, hword3⟩ := instanceFields_inj h
+    obtain ⟨rfl, -⟩ := forsTreeIndex_ofNat_injective (height := 0)
+      (Nat.two_pow_pos _) (Nat.two_pow_pos _) hword3
+    rfl
+  · rfl
   · rfl
 
 /-- No two seed-derivation queries have the same input unless their full arguments agree. -/

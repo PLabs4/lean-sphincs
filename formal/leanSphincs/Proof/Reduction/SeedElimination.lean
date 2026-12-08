@@ -375,20 +375,16 @@ noncomputable local instance detLabelsSampleable' : SampleableType CanonicalGrap
   graphLabelsSampleable
 
 omit [ShakeTable] in
-theorem preparedCache_randomizer (material : Material) (seed : MasterSeed)
+theorem preparedCache_randomizer (material : Material)
     (answers : CanonicalGraphLabels) (prf' : HashOutput) (parameter : PublicParameter) (message : Message) :
-    preparedCache material seed answers (randomizerHashInput prf' parameter message) = none := by
-  rw [preparedCache_other material seed answers _ (fun position h =>
-    randomizer_ne_canonical _ _ _ _ _ _ _ _ h)]
-  rw [programCache_other ∅ seed material _ (fun position h => ?_)]
-  · rfl
-  · have := congrArg List.length h
-    simp [randomizerHashInput_length, secretInput, keygenHashInput_length'] at this
+    preparedCache material answers (randomizerHashInput prf' parameter message) = none :=
+  preparedCache_other material answers _ (fun _ h =>
+    randomizer_ne_canonical _ _ _ _ _ _ _ _ h)
 
 omit [ShakeTable] in
-theorem sampleFn_randomizer (material : Material) (seed : MasterSeed) (prf : HashOutput)
+theorem sampleFn_randomizer (material : Material) (prf : HashOutput)
     (answers : CanonicalGraphLabels) (table : Eager.Table) (rnd : RTable) (message : Message) :
-    sampleFn material seed answers (plant prf (SeedModel.parameter material) table rnd)
+    sampleFn material answers (plant prf (SeedModel.parameter material) table rnd)
       (randomizerHashInput prf (SeedModel.parameter material) message) = rnd message := by
   unfold sampleFn extend
   rw [preparedCache_randomizer, Option.getD_none, dite_eq_left (randomizerHashInput_short _ _ _)]
@@ -398,9 +394,9 @@ omit [ShakeTable] in
 theorem sampleFn_plant_agree (material : Material) (keys : MasterSeed × HashOutput)
     (answers : CanonicalGraphLabels) (table : Eager.Table) (rnd : RTable) (input : HashInput)
     (hnot : ¬Marked keys input) :
-    sampleFn material keys.1 answers (plant keys.2 (SeedModel.parameter material) table rnd) input =
+    sampleFn material answers (plant keys.2 (SeedModel.parameter material) table rnd) input =
       graphFn material answers table input := by
-  rw [sampleFn_agree _ _ _ _ _ (fun h => hnot (Or.inl h))]
+  rw [sampleFn_agree]
   unfold graphFn extend
   by_cases hshort : IsShort input
   · rw [dite_eq_left hshort, dite_eq_left hshort, plant_other keys.2 (SeedModel.parameter material) table rnd
@@ -412,29 +408,29 @@ theorem sampleFn_plant_agree (material : Material) (keys : MasterSeed × HashOut
 theorem sample_costGameDet (adversary : Adversary) (material : Material) (seed : MasterSeed)
     (prf : HashOutput) (answers : CanonicalGraphLabels) (table : Eager.Table) (rnd : RTable)
     (htable : TableAgreement seed material) (hkeys : KeysAgreement seed material prf) :
-    (simulateQ (fixedRom (extend (preparedCache material seed answers)
+    (simulateQ (fixedRom (extend (preparedCache material answers)
           (plant prf (SeedModel.parameter material) table rnd)))
         (countHashQueries (gameAfterSeedDet adversary seed))) =ᵈ
       ((simulateQ (GraphView.fixedCostSource
-          (sampleFn material seed answers (plant prf (SeedModel.parameter material) table rnd))
+          (sampleFn material answers (plant prf (SeedModel.parameter material) table rnd))
           (sampleCoordinates material seed answers (plant prf (SeedModel.parameter material) table rnd)))
         (costGameDet (SeedModel.parameter material)
           (GraphView.publicData (labelsOf material answers)) rnd
           adversary)).run) := by
   set table' := plant prf (SeedModel.parameter material) table rnd
-  rw [show (extend (preparedCache material seed answers) table') =
-      sampleFn material seed answers table' from rfl]
+  rw [show (extend (preparedCache material answers) table') =
+      sampleFn material answers table' from rfl]
   refine (evalDist_fixedRom_eq_fixedHashWorld _ _).trans ?_
   rw [fixedHashWorld_countHashQueries,
-    costGameDet_correct (sampleFn material seed answers table') (SeedModel.parameter material)
+    costGameDet_correct (sampleFn material answers table') (SeedModel.parameter material)
       seed
       (GraphView.publicData (labelsOf material answers))
       (sampleCoordinates material seed answers table')
       (GraphView.publicData_correct _ _ _ _ (sample_consistent material seed answers table' htable)
-        (sample_boundary material seed answers table' htable))
+        (sample_boundary material seed answers htable))
       (GraphView.coordinates_correct _ _ _ _ (sample_consistent material seed answers table' htable))
       hkeys.1 prf hkeys.2
-      rnd (fun message => sampleFn_randomizer material seed prf answers table rnd message)]
+      rnd (fun message => sampleFn_randomizer material prf answers table rnd message)]
 
 end leanSphincs.Security.Det
 
@@ -462,7 +458,7 @@ honest parties and by the absorbed adversary. -/
 noncomputable def sampleGame (adversary : Game.Adversary) (gs : STab) (material : Material)
     (seed : MasterSeed) (answers : CanonicalGraphLabels) (table : Eager.Table) :
     ProbComp (Bool × Nat) :=
-  simulateQ (fixedRom (extend (preparedCache material seed answers) table))
+  simulateQ (fixedRom (extend (preparedCache material answers) table))
     (countHashQueries (@gameAfterSeedDet _ (tableOf gs) (internalize (absorb gs adversary)) seed))
 
 /-- The table of a sample after the exchange: the table `gs` with the secrets of the material at the
@@ -498,14 +494,14 @@ theorem per_sampleDet (adversary : Game.Adversary) (gs : STab) (q : Nat) (materi
     material keys.1 keys.2 answers table rnd htable hkeys).trans (evalDist_fixedCostSource _ _ _)
   rw [sampleGame, hrun.prEvent_eq, prEvent_map]
   refine le_trans (le_of_eq ?_) (le_trans (probEvent_costRun_le_cap
-    (sampleFn material keys.1 answers table')
+    (sampleFn material answers table')
     (sampleCoordinates material keys.1 answers table')
     (costGameDet (SeedModel.parameter material) (publicData (labelsOf material answers)) rnd
       (internalize (absorb (sampleTable gs material keys.1 keys.2 rest) adversary)))
     q (fun value => value = true)) ?_)
   · rfl
   · rw [sampleCoordinates_eq _ _ _ _ htable]
-    exact probEvent_costRun_le₂ (sampleFn material keys.1 answers table') (graphFn material answers table)
+    exact probEvent_costRun_le₂ (sampleFn material answers table') (graphFn material answers table)
       (graphCoordinates material answers) (Marked keys)
       (sampleFn_plant_agree material keys answers table rnd)
       (costGameDet_agree (fun input => SeedGuess.SeedHit input keys.1) (Marked keys) (fun _ h => Or.inl h)
@@ -596,8 +592,7 @@ theorem evalDist_seedRunAt_keys (adversary : Game.Adversary) (seed : MasterSeed)
   unfold seedRunAt
   refine (@evalDist_gameAfterSeed_fixedW _ (tableOf (setKeys seed gs (keysAnswer (truncateHash m1) prf rest)))
     (absorb (setKeys seed gs (keysAnswer (truncateHash m1) prf rest)) adversary) seed m1
-    (fun outs => swapIn seed (truncateHash m1) gs outs)
-    (fun outs => programCache_swapIn seed (truncateHash m1) gs (m1, outs))).trans ?_
+    (fun outs => swapIn seed (truncateHash m1) gs outs)).trans ?_
   simp only [swapBody, sampleGame, EvalDistEq.refl]
 
 /-- **The exchange.** The experiment averaged over the table of SHAKE256 answers is the average of

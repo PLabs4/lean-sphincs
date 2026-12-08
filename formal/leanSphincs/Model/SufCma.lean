@@ -1,14 +1,15 @@
 module
 
-public import leanSphincs.Model.RandomPermutation
+public import leanSphincs.Model.SignatureScheme
 
 /-!
-# The SUF-CMA game
+# Strong unforgeability (SUF-CMA)
 
-The SUF-CMA game of a hash-based signature scheme in the random-permutation model (`SufCma`): a
-scheme over `π`, the forgery game, and `securityBits` bits of security (`StronglyUnforgeable`): the
-adversary's own calls of `π` and `π⁻¹` bound its winning probability; the honest parties' hashing
-is not charged to it. The game has one key; the scheme fixes its message type.
+The SUF-CMA game of a signature scheme in the random permutation model (`forgeryGame`), the cost
+of an adversary (its own calls of `π` and `π⁻¹`, `adversaryPermutationCost`, and its signing
+requests, `signingRequestCost`) and `securityBits` bits of security (`StronglyUnforgeable`): the
+adversary's own calls bound its winning probability; the honest parties' hashing is not charged to
+it. The game has one key; the scheme fixes its message type.
 -/
 
 @[expose] public section
@@ -16,31 +17,14 @@ is not charged to it. The game has one key; the scheme fixes its message type.
 open OracleComp OracleSpec MeasureTheory
 open scoped ENNReal
 
-namespace Common
-
-/-! ## The SUF-CMA game of a hash-based signature scheme, in the random-permutation model -/
-
-namespace SufCma
-
-/-- **A signature scheme** over the model's oracles: a seed sampler, key generation from a seed, the
-signer answering a request `SigningRequest` with `SigningResponse`, the verifier of a claimed
-forgery `Forgery`, and the winning condition on the signing transcript and the forgery. Key
-generation, the signer and the verifier hash with Keccak-256 and SHAKE256 over `π`
-(`keccak256With queryPermutation`). -/
-structure Scheme (Seed PublicKey SecretKey SigningRequest SigningResponse Forgery : Type) where
-  sampleSeed : ProbComp Seed
-  generateKeys : Seed → OracleComp RandomPermutationOracles (PublicKey × SecretKey)
-  sign : SecretKey → SigningRequest → OracleComp RandomPermutationOracles SigningResponse
-  verify : PublicKey → Forgery → OracleComp RandomPermutationOracles Bool
-  /-- The transcript and the forgery make a win (when the forgery verifies). -/
-  winningCondition : QueryLog (SigningRequest →ₒ SigningResponse) → Forgery → Bool
+namespace leanSphincs.Model
 
 variable {Seed PublicKey SecretKey SigningRequest SigningResponse Forgery : Type}
 
 /-- **The game**: key generation, then the adversary, which queries coins, `π`, `π⁻¹` and the
 signing oracle (each request and answer logged), then the verification of its forgery. -/
 noncomputable def forgeryGame
-    (scheme : Scheme Seed PublicKey SecretKey SigningRequest SigningResponse Forgery)
+    (scheme : SignatureScheme Seed PublicKey SecretKey SigningRequest SigningResponse Forgery)
     (adversary : PublicKey →
       OracleComp (RandomPermutationOracles + (SigningRequest →ₒ SigningResponse)) Forgery) :
       OracleComp RandomPermutationOracles Bool := do
@@ -56,10 +40,13 @@ noncomputable def forgeryGame
   let verified ← scheme.verify pk forgery
   return scheme.winningCondition log forgery && verified
 
+/-- **The adversary's cost in permutation calls**: one for each of its calls of `π` or `π⁻¹`, none
+for a coin or a signing request. -/
 def adversaryPermutationCost : RandomPermutationOracles.Domain ⊕ SigningRequest → ℕ
   | .inl t => permutationCallCost t
   | .inr _ => 0
 
+/-- **The adversary's cost in signing requests**: one for each. -/
 def signingRequestCost : RandomPermutationOracles.Domain ⊕ SigningRequest → ℕ
   | .inl _ => 0
   | .inr _ => 1
@@ -71,7 +58,7 @@ and at most `maxSignings` signing requests, on every path whatever the answers
 `(q + slack) · 2^-securityBits`. Key generation, the signer's answers (their grinding included)
 and the forgery's verification are the game's, not charged to `q`. -/
 def StronglyUnforgeable
-    (scheme : Scheme Seed PublicKey SecretKey SigningRequest SigningResponse Forgery)
+    (scheme : SignatureScheme Seed PublicKey SecretKey SigningRequest SigningResponse Forgery)
     (maxSignings slack securityBits : ℕ) : Prop :=
   ∀ q : ℕ, ∀ adversary : PublicKey →
       OracleComp (RandomPermutationOracles + (SigningRequest →ₒ SigningResponse)) Forgery,
@@ -80,8 +67,6 @@ def StronglyUnforgeable
       Pr{let b ← runWithRandomPermutation (forgeryGame scheme adversary)}[b = true] ≤
         ((q : ℝ≥0∞) + slack) * (2 : ℝ≥0∞)⁻¹ ^ securityBits
 
-end SufCma
-
-end Common
+end leanSphincs.Model
 
 end

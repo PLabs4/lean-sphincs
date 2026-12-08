@@ -97,26 +97,20 @@ theorem Only.tweakableHash32 (parameter : PublicParameter) (domain : HashDomain)
     have := hashBytes_eq
     omega)
 
-theorem Only.deriveSecrets (parameter : PublicParameter) (domain : KeygenDomain) (seed : MasterSeed) :
-    Only (leanSphincs.deriveSecrets parameter domain seed : OracleComp HashSpec ShakeOutput) := by
-  rw [deriveSecrets_table, tableQuery]
-  refine Only.bind (Only.query ?_) (fun _ => Only.pure' _)
-  have := bound_ge; have := hashBytes_eq
-  simp only [IsShort, keygenHashInput_length]
-  omega
-
-omit [ShakeTable] in
-theorem Only.deriveKey (parameter : PublicParameter) (domain : KeygenDomain) (seed : MasterSeed) :
-    Only (leanSphincs.deriveKey parameter domain seed : OracleComp HashSpec Digest) := by
-  unfold leanSphincs.deriveKey
-  refine Only.bind (Only.query ?_) (fun _ => Only.pure' _)
-  have := bound_ge; have := hashBytes_eq
-  simp only [IsShort, keygenHashInput_length]
-  omega
+theorem Only.deriveSecrets (read : ShakeRead) (parameter : PublicParameter) (domain : KeygenDomain)
+    (seed : MasterSeed) :
+    Only (leanSphincs.deriveSecrets read parameter domain seed : OracleComp HashSpec ShakeOutput) := by
+  rw [deriveSecrets_table, tableQuery, map_eq_bind_pure_comp, bind_assoc]
+  refine Only.bind (Only.query ?_) (fun _ => ?_)
+  · have := bound_ge; have := hashBytes_eq
+    simp only [IsShort, keygenHashInput_length]
+    omega
+  · rw [pure_bind]
+    exact Only.pure' _
 
 theorem Only.deriveKeys (seed : MasterSeed) :
     Only (leanSphincs.deriveKeys seed : OracleComp HashSpec ShakeOutput) :=
-  Only.deriveSecrets keyTag .keys seed
+  Only.deriveSecrets .keys keyTag .keys seed
 
 omit [ShakeTable] in
 theorem Only.sequenceFin {α : Type} {n : Nat} (computation : Fin n → OracleComp HashSpec α)
@@ -336,8 +330,7 @@ theorem Only.otsSecrets (parameter : PublicParameter) (lay : Layer) (tree : Tree
     (leaf : LeafIndex) (seed : MasterSeed) :
     Only (otsSecrets parameter lay tree leaf seed :
       OracleComp HashSpec (ChainIndex → Digest)) :=
-  Short.Only.bind (Short.Only.sequenceFin _ fun _ => Short.Only.deriveSecrets _ _ _)
-    (fun _ => Short.Only.pure' _)
+  Short.Only.bind (Short.Only.deriveSecrets _ _ _ _) (fun _ => Short.Only.pure' _)
 
 theorem Only.oneTimePublicKey (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
     (leaf : LeafIndex) (seed : MasterSeed) :
@@ -377,13 +370,12 @@ theorem Only.treeNode (parameter : PublicParameter) (lay : Layer) (tree : TreeIn
 theorem Only.forsSecret (parameter : PublicParameter) (index : Index) (κ : FTree) (leaf : FLeaf)
     (seed : MasterSeed) :
     Short.Only (forsSecret parameter index κ leaf seed : OracleComp HashSpec Digest) :=
-  Short.Only.bind (Short.Only.deriveSecrets _ _ _) (fun _ => Short.Only.pure' _)
+  Short.Only.bind (Short.Only.deriveSecrets _ _ _ _) (fun _ => Short.Only.pure' _)
 
 theorem Only.forsSecrets (parameter : PublicParameter) (index : Index) (κ : FTree)
     (seed : MasterSeed) :
     Short.Only (forsSecrets parameter index κ seed : OracleComp HashSpec (FLeaf → Digest)) :=
-  Short.Only.bind (Short.Only.sequenceFin _ fun _ => Short.Only.deriveSecrets _ _ _)
-    (fun _ => Short.Only.pure' _)
+  Short.Only.bind (Short.Only.deriveSecrets _ _ _ _) (fun _ => Short.Only.pure' _)
 
 omit [ShakeTable] in
 theorem Only.forsNode (parameter : PublicParameter) (index : Index) (κ : FTree)
@@ -416,38 +408,40 @@ theorem Only.forsOpen (parameter : PublicParameter) (index : Index) (leaves : FT
       Short.Only.bind (Short.Only.sequenceFin _ fun _ => Only.forsNode _ _ _ _ _ _)
         (fun _ => Short.Only.pure' _))
 
-omit [ShakeTable] in
-theorem Only.surrogate (parameter : PublicParameter) (seed : MasterSeed) (level : Nat) :
-    Short.Only (surrogate parameter seed level : OracleComp HashSpec Digest) := by
-  unfold leanSphincs.Seeded.surrogate
+theorem Only.surrogates (parameter : PublicParameter) (seed : MasterSeed) (lay : Layer) :
+    Short.Only (surrogates parameter seed lay : OracleComp HashSpec (Nat → Digest)) := by
+  unfold leanSphincs.Seeded.surrogates
   split
-  · exact Short.Only.deriveKey _ _ _
+  · exact Short.Only.bind (Short.Only.deriveSecrets _ _ _ _) (fun _ => Short.Only.pure' _)
   · exact Short.Only.pure' _
 
+omit [ShakeTable] in
 theorem Only.spineNode (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
-    (seed : MasterSeed) : ∀ steps, Short.Only (spineNode parameter lay tree seed steps :
+    (sibling : Nat → Digest) (keptRoot : Digest) :
+    ∀ steps, Short.Only (spineNode parameter lay tree sibling keptRoot steps :
       OracleComp HashSpec Digest)
   | 0 => by
       rw [leanSphincs.Seeded.spineNode]
-      exact Only.treeNode _ _ _ _ _ _
+      exact Short.Only.pure' _
   | steps + 1 => by
       rw [leanSphincs.Seeded.spineNode]
-      refine Short.Only.bind (Only.spineNode parameter lay tree seed steps) (fun _ =>
-        Short.Only.bind (Only.surrogate _ _ _) (fun _ => ?_))
+      refine Short.Only.bind (Only.spineNode parameter lay tree sibling keptRoot steps) (fun _ => ?_)
       exact Short.Only.tweakableHash32 _ _ _ (by rw [nodePayload_length]; omega)
 
 theorem Only.treeRoot (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
     (seed : MasterSeed) : Short.Only (treeRoot parameter lay tree seed : OracleComp HashSpec Digest) :=
-  Only.spineNode _ _ _ _ _
+  Short.Only.bind (Only.surrogates _ _ _) (fun _ =>
+    Short.Only.bind (Only.treeNode _ _ _ _ _ _) (fun _ => Only.spineNode _ _ _ _ _ _))
 
 theorem Only.treePath (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
     (seed : MasterSeed) (leaf : LeafIndex) :
     Short.Only (treePath parameter lay tree seed leaf :
       OracleComp HashSpec (Fin (layerHeight lay) → Digest)) :=
-  Short.Only.sequenceFin _ fun level => by
-    split
-    · exact Only.treeNode _ _ _ _ _ _
-    · exact Only.surrogate _ _ _
+  Short.Only.bind (Only.surrogates _ _ _) (fun _ =>
+    Short.Only.sequenceFin _ fun level => by
+      split
+      · exact Only.treeNode _ _ _ _ _ _
+      · exact Short.Only.pure' _)
 
 theorem Only.keygenFromSeed (seed : MasterSeed) :
     Short.Only (keygenFromSeed seed : OracleComp HashSpec (PublicKey × SecretKey)) := by

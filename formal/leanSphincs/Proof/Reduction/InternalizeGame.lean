@@ -419,29 +419,26 @@ noncomputable local instance secretOutputsSampleable : SampleableType SeedModel.
 
 open SeedModel Graph Assembly Eager in
 /-- The counted game after a seed as an average of fixed-function counted games, at any value of
-the public parameter, the graph being that of another material with the same programmed entries:
-the material whose chain starts and FORS secrets are those of the table of SHAKE256 answers
-(`Absorb.swapIn`). -/
+the public parameter, the graph being that of any material made from the sampled one: the
+material whose secrets are those of the table of SHAKE256 answers (`Absorb.swapIn`). Nothing of the
+Keccak-256 oracle is prepared from the seed. -/
 theorem evalDist_gameAfterSeed_fixedW (adversary : Adversary) (seed : MasterSeed)
-    (parameterOutput : HashOutput) (W : SecretOutputs → SecretOutputs)
-    (hW : ∀ outs, programCache ∅ seed (parameterOutput, W outs) =
-      programCache ∅ seed (parameterOutput, outs)) :
+    (parameterOutput : HashOutput) (W : SecretOutputs → SecretOutputs) :
     ((simulateQ countedOracle (gameAfterSeedDet (internalize adversary) seed)).run.run' ∅) =ᵈ (do
       let outs ← ($ᵗ SecretOutputs : ProbComp SecretOutputs)
       let answers ← $ᵗ CanonicalGraphLabels
       let table ← $ᵗ Eager.Table
-      simulateQ (fixedRom (extend (preparedCache (parameterOutput, W outs) seed answers) table))
+      simulateQ (fixedRom (extend (preparedCache (parameterOutput, W outs) answers) table))
         (countHashQueries (gameAfterSeedDet (internalize adversary) seed))) := by
-  refine (evalDist_prepared_counted _ seed parameterOutput).trans ?_
+  refine (OracleComp.EvalDistEq.bind_const ($ᵗ SecretOutputs : ProbComp SecretOutputs) _).symm.trans ?_
   refine EvalDistEq.bind_right _ (fun outs => ?_)
-  rw [← simulateQ_countHashQueries, ← hW outs]
+  rw [← simulateQ_countHashQueries]
   refine (evalDist_graph_continuation (parameter (parameterOutput, W outs))
     (GraphCorrectness.materialOts (parameterOutput, W outs))
     (GraphCorrectness.materialFts (parameterOutput, W outs)) _
     (PrunedGraph.active)
     (PrunedGraph.initialLabels (GraphCorrectness.materialSurrogates (parameterOutput, W outs)))
-    _ (material_freshStructural (parameter (parameterOutput, W outs)) seed
-      (parameterOutput, W outs))).trans ?_
+    _ (empty_freshStructural (parameter (parameterOutput, W outs)))).trans ?_
   refine EvalDistEq.bind_right _ (fun answers => ?_)
   exact evalDist_romImpl_eq_table _
     (OnlyW.counted _ _ (OnlyW.gameAfterSeedDet_internalize adversary seed)) _

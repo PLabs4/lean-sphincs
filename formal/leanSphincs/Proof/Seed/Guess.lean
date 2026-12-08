@@ -21,7 +21,7 @@ attribute [local instance] Classical.propDecidable
 set_option maxRecDepth 10000
 
 /-- This complete byte input is a derivation query naming the given master seed: `P || ADRS || S`,
-a derivation of secrets or of a surrogate, or the key derivation `T || ADRS || S`. -/
+a derivation of secrets or of the surrogates, or the key derivation `T || ADRS || S`. -/
 def SeedHit (input : HashInput) (seed : MasterSeed) : Prop :=
   ∃ parameter domain, keygenHashInput parameter domain seed = input
 

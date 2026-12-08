@@ -74,7 +74,7 @@ structure DataCorrect (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
 theorem publicData_correct (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
     (seed : MasterSeed) (labels : CanonicalGraphLabels)
     (hconsistent : Consistent f parameter seed labels)
-    (hboundary : BoundaryCorrect f parameter seed labels) :
+    (hboundary : BoundaryCorrect parameter seed labels) :
     DataCorrect f parameter seed (publicData labels) := by
   constructor
   · exact tree_root_value f parameter seed labels hconsistent hboundary topLayer rootTree

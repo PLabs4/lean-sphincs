@@ -5,7 +5,7 @@ public import leanSphincs.Proof.Base.Probability
 
 @[expose] public section
 
-/-! Uniform bit extraction; adapted from leanVM b7a107256. -/
+/-! Uniform bit extraction. -/
 namespace leanSphincs
 
 variable [Params]
