@@ -22,6 +22,7 @@ theorem rpm_of_bits {bits : ℕ}
     (hQ : QueryCostAtMost (forgeryGame rpmScheme adversary) permutationCallCost Q) :
     Pr{let b ← runWithRandomPermutation (forgeryGame rpmScheme adversary)}[b = true] ≤
       (Q : ℝ≥0∞) / ((2 ^ bits : ℕ) : ℝ≥0∞) + (Q : ℝ≥0∞) ^ 2 / 2 ^ 509 := by
+  rw [rpmScheme_eq_overPermutation] at hQ ⊢
   have key := rpm_bound keccakReading shakeXofReading scheme
     (fun q ↦ ((max q 1 : ℕ) : ℝ≥0∞) / ((2 ^ bits : ℕ) : ℝ≥0∞))
     (fun q main hsupp ↦ romBound_of_bits h (max q 1) (le_max_right _ _) main

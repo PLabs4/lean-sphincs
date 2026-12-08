@@ -55,7 +55,7 @@ theorem fixedCostSource_seedRest (f : QueryImpl HashSpec Id) (parameter : Public
         let ((candidate, _log) : MasterSeed × QueryLog SigningSpec) ←
           (simulateQ (QueryImpl.ofLift OracleWorld
             (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) +
-            signingOracle ⟨seed, parameter, data.root, prf⟩) (adversary.main pk)).run
+            signingOracle (Completeness.honestKey f seed parameter data.root prf)) (adversary.main pk)).run
         One.check pk candidate) := by
   simp only [seedCostRest, One.check, simulateQ_bind, simulateQ_pure,
     QueryImpl.simulateQ_writerTMapBase_run,

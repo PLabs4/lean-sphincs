@@ -5,7 +5,7 @@ To review the result, read three folders. `Proof/` is everything else.
 | Folder | Content |
 |---|---|
 | [`Model/`](Model) | The random permutation model, what a signature scheme is, correctness, strong unforgeability. |
-| [`Scheme/`](Scheme) | leanSphincs: its parameters and algorithms (`Definitions.lean`), Keccak-256 and SHAKE256 over a permutation. |
+| [`Scheme/`](Scheme) | leanSphincs over the permutation, on bytes (`Spec.lean`, 317 lines), with Keccak-f, Keccak-256 and SHAKE256 (`Keccak.lean`, `Shake.lean`). |
 | [`Statements/`](Statements) | The theorems below. |
 
 ## Theorems
@@ -15,6 +15,9 @@ To review the result, read three folders. `Proof/` is everything else.
   (1,480,000,000 for automated users) forges with probability at most `(q + 2^54) / 2^143` (`(q + 2^65) / 2^143`).
 - `costsStandardUsers` and `costsAutomatedUsers` (`Statements/Costs.lean`): the permutation calls of key
   generation, of a signature in the worst case and of a verification. The terms `2^54` and `2^65` cover them.
+- `signingFastStandardUsers` and `signingFastAutomatedUsers` (`Statements/SigningCost.lean`): for every message,
+  the signer returns a signature within 1,051,977 permutation calls (377,673 for automated users), except with
+  probability `2^-144`.
 - `correctness` (`Statements/Correctness.lean`): a signature the signer returns is accepted.
 
 ## Check

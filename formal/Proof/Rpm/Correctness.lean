@@ -304,7 +304,7 @@ theorem rpmScheme_correct : Correct rpmScheme claim := by
   refine prEvent_eq_one_of_forall_mem_support _ _ fun accepted hacc ↦ ?_
   have hgame : Model.roundTrip rpmScheme claim seed message =
       simulateQ fwdImpl (simulateQ twoHashFwd (roundTrip seed message)) := by
-    rw [← simulateQ_twoHashOverPermutation_eq]
+    rw [← simulateQ_twoHashOverPermutation_eq, rpmScheme_eq_overPermutation]
     simp only [Model.roundTrip, roundTrip, simulateQ_bind]
     refine bind_congr fun keys ↦ bind_congr fun response ↦ ?_
     rcases claim message response with _ | forgery <;> rfl

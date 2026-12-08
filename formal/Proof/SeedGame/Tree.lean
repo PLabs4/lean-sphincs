@@ -178,8 +178,8 @@ theorem eval_keygenFromSeed (g : QueryImpl HashSpec Id) (seed : MasterSeed) :
       ⟨rootVal g (keyParameter (ShakeTable.fn (keygenHashInput keyTag .keys seed)))
         (secretsOf ShakeTable.fn (keyParameter (ShakeTable.fn (keygenHashInput keyTag .keys seed))) seed),
         keyParameter (ShakeTable.fn (keygenHashInput keyTag .keys seed))⟩ := by
-  simp only [keygenFromSeed, evalWithAnswerFn_bind, eval_deriveKeys, keyParameter_shakePrefix,
-    eval_treeRoot, evalWithAnswerFn_pure]
+  rw [Completeness.eval_keygenFromSeed_honestKey g seed _ rfl _ rfl]
+  simp only [eval_deriveKeys, keyParameter_shakePrefix, eval_treeRoot]
 
 end Table
 

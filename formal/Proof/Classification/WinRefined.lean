@@ -550,8 +550,9 @@ theorem badA_of_accepted [ShakeTable] (hb : 0 < keptHeight topLayer) (keyOutput 
         · exact absurd (hrevAll κ) (hrc κ hm)
       obtain ⟨randomness, hlandR, hfinish⟩ := hgood.1 entry hentry honest hhonest
       rw [hmessage] at hlandR hfinish
-      have heq := canonical_signed_eq f ⟨seed, truncateHash keyOutput,
-        (sampleData keyOutput fixed highs remaining).root, 0,⟩ forgery.message randomness
+      have heq := canonical_signed_eq f (Completeness.honestKey f seed (truncateHash keyOutput)
+        (sampleData keyOutput fixed highs remaining).root 0) (Completeness.keptCorrect_honestKey f _ _ _ _)
+        forgery.message randomness
         forgery.signature honest hlandR hfinish hrandomness counter hchosen (hrec.canonical hopen)
       apply hnotContains
       exact ⟨entry, hentry, hmessage, by rw [hhonest, heq]⟩

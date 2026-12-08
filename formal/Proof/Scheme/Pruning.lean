@@ -262,4 +262,145 @@ theorem eval_treeFold_pruned_path (parameter : PublicParameter) (lay : Layer) (t
       ite_eq_right (show ¬keptHeight lay + t < keptHeight lay by omega),
       surrogateTable_apply f parameter seed lay (Nat.le_add_right _ _) hlt]
 
+/-! ### The kept tree of the key -/
+
+/-- The first component of `treeNodes` is `treeNode`, as programs. -/
+theorem treeNodes_fst (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
+    (seed : MasterSeed) : ∀ level nodeIdx,
+      Prod.fst <$> (Seeded.treeNodes parameter lay tree seed level nodeIdx :
+        OracleComp HashSpec (Digest × (Nat → Nat → Digest))) =
+      Seeded.treeNode parameter lay tree seed level nodeIdx
+  | 0, nodeIdx => by
+      simp [Seeded.treeNodes, Seeded.treeNode]
+  | level + 1, nodeIdx => by
+      rw [Seeded.treeNode, ← treeNodes_fst parameter lay tree seed level (2 * nodeIdx),
+        ← treeNodes_fst parameter lay tree seed level (2 * nodeIdx + 1)]
+      simp [Seeded.treeNodes]
+
+theorem eval_treeNodes_fst (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
+    (seed : MasterSeed) (level nodeIdx : Nat) :
+    (evalWithAnswerFn f (Seeded.treeNodes parameter lay tree seed level nodeIdx :
+      OracleComp HashSpec (Digest × (Nat → Nat → Digest)))).1 =
+      node f parameter lay tree seed level nodeIdx := by
+  rw [node, ← treeNodes_fst, evalWithAnswerFn_map]
+
+/-- The nodes that `treeNodes` stores are the nodes of the tree. -/
+theorem eval_treeNodes_snd (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
+    (seed : MasterSeed) : ∀ level nodeIdx z i, z ≤ level → i / 2 ^ (level - z) = nodeIdx →
+      (evalWithAnswerFn f (Seeded.treeNodes parameter lay tree seed level nodeIdx :
+        OracleComp HashSpec (Digest × (Nat → Nat → Digest)))).2 z i =
+        node f parameter lay tree seed z i
+  | 0, nodeIdx, z, i, hz, hi => by
+      obtain rfl : z = 0 := by omega
+      simp only [Nat.sub_zero, pow_zero, Nat.div_one] at hi
+      subst hi
+      have h := eval_treeNodes_fst f parameter lay tree seed 0 i
+      rw [← h]
+      simp only [Seeded.treeNodes, evalWithAnswerFn_bind, evalWithAnswerFn_pure]
+  | level + 1, nodeIdx, z, i, hz, hi => by
+      have h := eval_treeNodes_fst f parameter lay tree seed (level + 1) nodeIdx
+      simp only [Seeded.treeNodes, evalWithAnswerFn_bind, evalWithAnswerFn_pure] at h ⊢
+      by_cases hzl : z = level + 1
+      · subst hzl
+        simp only [Nat.sub_self, pow_zero, Nat.div_one] at hi
+        subst hi
+        simpa using h
+      · have hz' : z ≤ level := by omega
+        have hpow : 2 ^ (level + 1 - z) = 2 ^ (level - z) * 2 := by
+          rw [← pow_succ]; congr 1; omega
+        rw [hpow, ← Nat.div_div_eq_div_mul] at hi
+        simp only [hzl, ↓reduceIte]
+        by_cases hleft : i / 2 ^ (level - z) = 2 * nodeIdx
+        · simp only [hleft, ↓reduceIte]
+          exact eval_treeNodes_snd parameter lay tree seed level (2 * nodeIdx) z i hz' hleft
+        · simp only [hleft, ↓reduceIte]
+          exact eval_treeNodes_snd parameter lay tree seed level (2 * nodeIdx + 1) z i hz'
+            (by omega)
+
+omit [Params] [ShakeTable] in
+theorem xor_one_div (x k : Nat) (hk : 0 < k) (hx : x / 2 ^ k = 0) : Nat.xor x 1 / 2 ^ k = 0 := by
+  have hlt : x < 2 ^ k := by
+    rcases Nat.lt_or_ge x (2 ^ k) with h | h
+    · exact h
+    · have := Nat.div_pos h (Nat.two_pow_pos k); omega
+  exact Nat.div_eq_of_lt (Nat.xor_lt_two_pow hlt (Nat.one_lt_two_pow (by omega)))
+
+/-- The path read from the kept nodes of the seed is the path `treePath` computes, at a kept leaf. -/
+theorem keptPath_eq (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
+    (seed : MasterSeed) (leaf : LeafIndex) (hkept : Kept lay leaf) :
+    keptPath (evalWithAnswerFn f (Seeded.treeNodes parameter lay tree seed (keptHeight lay) 0 :
+        OracleComp HashSpec (Digest × (Nat → Nat → Digest)))).2
+      (surrogateTable f parameter seed lay) lay leaf =
+    evalWithAnswerFn f (Seeded.treePath parameter lay tree seed leaf :
+      OracleComp HashSpec (Fin (layerHeight lay) → Digest)) := by
+  funext level
+  rw [eval_treePath, keptPath]
+  split
+  · next hlevel =>
+    refine eval_treeNodes_snd f parameter lay tree seed _ 0 _ _ hlevel.le ?_
+    apply xor_one_div _ _ (by omega)
+    rw [Nat.div_div_eq_div_mul, ← pow_add]
+    have : level.val + (keptHeight lay - level.val) = keptHeight lay := by omega
+    rw [this]
+    exact hkept
+  · rfl
+
+/-- The kept nodes and the surrogates of a key give every kept leaf of the top tree the path that
+`treePath` computes from its seed under `f`. -/
+def KeptCorrect (secretKey : Seeded.SecretKey) : Prop :=
+  ∀ leaf : LeafIndex, Kept topLayer leaf →
+    keptPath secretKey.kept secretKey.surrogates topLayer leaf =
+      evalWithAnswerFn f (Seeded.treePath secretKey.parameter topLayer rootTree secretKey.seed leaf :
+        OracleComp HashSpec (Fin (layerHeight topLayer) → Digest))
+
+/-- The secret key of a seed, a parameter, a root and `SK.prf` that holds the kept nodes and the
+surrogates of the seed under `f`: the key that key generation returns. -/
+abbrev honestKey (seed : MasterSeed) (parameter : PublicParameter) (root : Digest)
+    (prf : HashOutput) : Seeded.SecretKey :=
+  ⟨seed, parameter, root, prf,
+    (evalWithAnswerFn f (Seeded.treeNodes parameter topLayer rootTree seed (keptHeight topLayer) 0 :
+      OracleComp HashSpec (Digest × (Nat → Nat → Digest)))).2,
+    surrogateTable f parameter seed topLayer⟩
+
+theorem keptCorrect_honestKey (seed : MasterSeed) (parameter : PublicParameter) (root : Digest)
+    (prf : HashOutput) : KeptCorrect f (honestKey f seed parameter root prf) :=
+  fun leaf hkept => keptPath_eq f parameter topLayer rootTree seed leaf hkept
+
+/-- Key generation under `f` returns the root of the top tree and the honest key of the seed. -/
+theorem eval_keygenFromSeed_honestKey (seed : MasterSeed) (keys : ShakeOutput)
+    (hkeys : evalWithAnswerFn f (deriveKeys seed : OracleComp HashSpec ShakeOutput) = keys)
+    (root : Digest)
+    (hroot : evalWithAnswerFn f (Seeded.treeRoot (keyParameter keys) topLayer rootTree seed :
+      OracleComp HashSpec Digest) = root) :
+    evalWithAnswerFn f (Seeded.keygenFromSeed seed : OracleComp HashSpec (PublicKey × Seeded.SecretKey)) =
+      (⟨root, keyParameter keys⟩, honestKey f seed (keyParameter keys) root (keyPrf keys)) := by
+  subst hkeys hroot
+  simp only [Seeded.keygenFromSeed, Seeded.treeRoot, evalWithAnswerFn_bind, evalWithAnswerFn_pure,
+    eval_treeNodes_fst]
+  rfl
+
+omit [ShakeTable] in
+theorem treeIndexAt_top (index : Index) : treeIndexAt index topLayer = rootTree := by
+  apply Fin.ext
+  change index.val / 2 ^ (heightBelow topLayer + layerHeight topLayer) = 0
+  rw [layerHeight_top, maxLayerHeight_add]
+  exact Nat.div_eq_of_lt index.isLt
+
+/-- Under a key with correct kept nodes, the path the signer attaches at a kept instance is the one
+`treePath` computes. -/
+theorem eval_layerPath (secretKey : Seeded.SecretKey) (hkept : KeptCorrect f secretKey)
+    (index : Index) (hland : Landed index) (lay : Layer) :
+    evalWithAnswerFn f (Seeded.layerPath secretKey lay (treeIndexAt index lay)
+        (leafIndexAt index lay) : OracleComp HashSpec (Fin (layerHeight lay) → Digest)) =
+      evalWithAnswerFn f (Seeded.treePath secretKey.parameter lay (treeIndexAt index lay)
+        secretKey.seed (leafIndexAt index lay) :
+        OracleComp HashSpec (Fin (layerHeight lay) → Digest)) := by
+  unfold Seeded.layerPath
+  split
+  · next h =>
+    obtain rfl : lay = topLayer := Fin.ext h
+    rw [evalWithAnswerFn_pure, treeIndexAt_top]
+    exact hkept _ (kept_leafIndexAt index hland topLayer)
+  · rfl
+
 end leanSphincs.Completeness

@@ -1,9 +1,9 @@
 module
 
 public import Model.RandomPermutationModel
-public import Scheme.DigestBytes
+public import Proof.Generic.DigestBytes
 
-public import Scheme.TwoHashes
+public import Proof.Transfer.TwoHashes
 @[expose] public section
 
 /-!
@@ -22,6 +22,12 @@ set_option linter.unusedSectionVars false
 namespace leanSphincs.Transfer
 
 open Model
+
+/-- The rate of a Keccak state, its first 136 bytes: a block of the sponge's output. -/
+abbrev RateBytes := Vector UInt8 136
+
+/-- The 104 bytes of a block after the Keccak-256 digest. -/
+abbrev ExtBytes := Vector UInt8 104
 
 /-! ## The sponge over a permutation; the Keccak state, its blocks and the two paddings -/
 

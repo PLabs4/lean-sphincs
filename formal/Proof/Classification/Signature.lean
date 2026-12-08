@@ -47,7 +47,7 @@ theorem canonicalMessage_eq (f : QueryImpl HashSpec Id) (sk : Seeded.SecretKey) 
 theorem canonicalMessage_bottom (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
     (seed : MasterSeed) (leaf : Index) :
     canonicalMessage f parameter seed leaf (layerUp 0) = rootPayload (canonicalFors f parameter seed leaf) := by
-  have h := Completeness.layerMessageValue_bottom f ⟨seed, parameter, 0, 0⟩ leaf
+  have h := Completeness.layerMessageValue_bottom f (Completeness.honestKey f seed parameter 0 0) leaf
   exact h
 
 theorem canonicalMessage_succ (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
@@ -58,7 +58,7 @@ theorem canonicalMessage_succ (f : QueryImpl HashSpec Id) (parameter : PublicPar
   have hbelow : (layerUp (j + 1)).val + 1 < numLayers := by simp only [layerUp]; omega
   have hlay : (⟨(layerUp (j + 1)).val + 1, hbelow⟩ : Layer) = layerUp j := by
     apply Fin.ext; simp only [layerUp]; omega
-  have h := Completeness.layerMessageValue_above f ⟨seed, parameter, 0, 0⟩ leaf (layerUp (j + 1)) hbelow
+  have h := Completeness.layerMessageValue_above f (Completeness.honestKey f seed parameter 0 0) leaf (layerUp (j + 1)) hbelow
   rw [hlay] at h
   exact h
 
@@ -91,7 +91,8 @@ theorem canonical_wots_leaf (f : QueryImpl HashSpec Id) (parameter : PublicParam
   rw [Completeness.node_zero]
   rfl
 
-theorem reference_of_signLayer (f : QueryImpl HashSpec Id) (sk : Seeded.SecretKey) (leaf : Index)
+theorem reference_of_signLayer (f : QueryImpl HashSpec Id) (sk : Seeded.SecretKey)
+    (hkept : Completeness.KeptCorrect f sk) (leaf : Index) (hland : Landed leaf)
     (lay : Layer) (part : LayerSignature lay)
     (hsign : evalWithAnswerFn f (Seeded.signLayer sk leaf lay :
       OracleComp HashSpec (Option (LayerSignature lay))) = some part) :
@@ -100,7 +101,7 @@ theorem reference_of_signLayer (f : QueryImpl HashSpec Id) (sk : Seeded.SecretKe
         (Completeness.otsSecret f sk.parameter lay (keyTree leaf lay) (keyLeaf leaf lay) sk.seed) ∧
       part.path = evalWithAnswerFn f (Seeded.treePath sk.parameter lay (keyTree leaf lay) sk.seed
         (keyLeaf leaf lay) : OracleComp HashSpec (Fin (layerHeight lay) → Digest)) := by
-  obtain ⟨hots, hpath⟩ := Completeness.signLayer_spec f sk leaf lay hsign
+  obtain ⟨hots, hpath⟩ := Completeness.signLayer_spec f sk hkept leaf hland lay hsign
   obtain ⟨word, hencode, hvalues⟩ := Completeness.otsSignFrom_spec f sk.parameter lay
     (treeIndexAt leaf lay) (leafIndexAt leaf lay) sk.seed
     (Completeness.layerMessageValue f sk leaf lay) encodingAttemptLimit 0 hots
@@ -191,7 +192,7 @@ theorem finishSign_randomness (f : QueryImpl HashSpec Id) (sk : Seeded.SecretKey
   next => simp at hsign
 
 theorem canonical_of_finishSign (f : QueryImpl HashSpec Id) (sk : Seeded.SecretKey)
-    (message : Message) (randomness : Randomness) (signature : Signature)
+    (hkept : Completeness.KeptCorrect f sk) (message : Message) (randomness : Randomness) (signature : Signature)
     (hland : Landed (digestIndex (Completeness.digestValue f sk message randomness)))
     (hsign : evalWithAnswerFn f (Seeded.finishSign sk message randomness) = some signature) :
     ∃ word : Layer → Encoding,
@@ -200,7 +201,7 @@ theorem canonical_of_finishSign (f : QueryImpl HashSpec Id) (sk : Seeded.SecretK
       CanonicalOpening f ⟨sk.root, sk.parameter⟩ sk.seed message signature
         (fun lay => (signature.layers lay).counter) word := by
   obtain ⟨hland, hfors, hlayers⟩ := Completeness.finishSign_spec f sk message randomness hland hsign
-  choose word href hvalues hpath using fun lay => reference_of_signLayer f sk _ lay _ (hlayers lay)
+  choose word href hvalues hpath using fun lay => reference_of_signLayer f sk hkept _ hland lay _ (hlayers lay)
   refine ⟨word, href, hland, fun lay => ⟨rfl, hvalues lay, hpath lay⟩, ?_⟩
   intro κ
   have hκ := congrFun hfors κ

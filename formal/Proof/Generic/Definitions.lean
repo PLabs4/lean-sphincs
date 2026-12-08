@@ -3,12 +3,15 @@ module
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import Mathlib.Data.BitVec
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
-public import Proof.Base.Probability
 
 @[expose] public section
 
 /-!
-# leanSphincs: FORS under a hypertree of WOTS+C keys
+# The proofs' form of the scheme
+
+The scheme as the proofs use it: typed keys and signatures over a `Params`, the algorithms written
+against two hash calls in any monad. The reviewed scheme is `Scheme/Spec.lean`, over the permutation
+and on bytes; `Proof/Spec/` bridges the two.
 
 The scheme over its two hashes, Keccak-256 and SHAKE256 read as an extendable-output function.
 `Concrete` is the verifier; `Seeded` is key generation and signing from the seed `S`.
@@ -152,70 +155,6 @@ def shakeOutputBits : Nat := 8 * shakeBytes
 /-- `w`, the positions of a WOTS+C chain: 16. -/
 def chainLength : Nat := 2 ^ winternitzBits
 
-theorem hashBytes_eq : hashBytes = 18 := Params.code.1
-
-theorem winternitzBits_eq : winternitzBits = 4 := Params.code.2.1
-
-theorem numChains_eq : numChains = 36 := Params.code.2.2.1
-
-theorem targetSum_eq : targetSum = 340 := Params.code.2.2.2
-
-theorem digestBits_eq : digestBits = 144 := by
-  rw [digestBits, hashBytes_eq]
-
-theorem digestBits_pos : 0 < digestBits := by
-  rw [digestBits_eq]
-  decide
-
-theorem digestBits_le_output : digestBits ≤ hashOutputBits := by
-  rw [digestBits_eq]
-  decide
-
-theorem output_le_two_digestBits : hashOutputBits ≤ 2 * digestBits := by
-  rw [digestBits_eq]
-  decide
-
-theorem digestAttemptLimit_lt : digestAttemptLimit < 2 ^ digestBits := by
-  rw [digestBits_eq]
-  exact Nat.pow_lt_pow_right (by decide) (by decide)
-
-theorem digestAttemptLimit_le : digestAttemptLimit ≤ 2 ^ digestBits := digestAttemptLimit_lt.le
-
-theorem two_pow_digestBits : 2 ^ digestBits = 2 * 2 ^ (digestBits - 1) := by
-  rw [← pow_succ', Nat.sub_add_cancel digestBits_pos]
-
-theorem chainLength_eq : chainLength = 16 := by
-  rw [chainLength, winternitzBits_eq]
-  decide
-
-theorem numChains_mul_winternitzBits : digestBits ≤ numChains * winternitzBits := by
-  rw [digestBits_eq, numChains_eq, winternitzBits_eq]
-
-theorem numChains_le : numChains ≤ 96 := by
-  rw [numChains_eq]
-  decide
-
-theorem numChains_ge : 32 ≤ numChains := by
-  rw [numChains_eq]
-  decide
-
-theorem numChains_pos : 0 < numChains := by
-  rw [numChains_eq]
-  decide
-
-theorem chainLength_ge : 4 ≤ chainLength := by
-  rw [chainLength_eq]
-  decide
-
-theorem two_le_chainLength : 2 ≤ chainLength := by
-  rw [chainLength_eq]
-  decide
-
-theorem chainLength_le : chainLength ≤ 16 := by
-  rw [chainLength_eq]
-
-theorem forsTrees_le_96 : forsTrees ≤ 96 := Params.forsTrees_le.trans numChains_le
-
 /-- The height of the top layer, the tallest: `h - lowerHeight (d - 1)`. -/
 def maxLayerHeight : Nat := totalHeight - lowerHeight * (numLayers - 1)
 
@@ -294,24 +233,6 @@ def ShakeRead.bytes : ShakeRead → Nat
 per block after the first. -/
 def ShakeRead.blocks (read : ShakeRead) : Nat := (read.bytes - 1) / 136 + 1
 
-theorem ShakeRead.bytes_le (read : ShakeRead) : read.bytes ≤ shakeBytes := by
-  have hn := hashBytes_eq
-  have hv := numChains_eq
-  cases read
-  · simp only [ShakeRead.bytes, shakeBytes, hn, hv]
-    have : 36 ≤ max 36 (2 ^ forsHeight) := le_max_left _ _
-    omega
-  · exact Nat.mul_le_mul_left _ (le_max_left _ _)
-  · exact Nat.mul_le_mul_left _ (le_max_right _ _)
-  · refine Nat.mul_le_mul_left _ (le_trans ?_ (le_max_left _ _))
-    have := Params.topHeight_le
-    have := Params.below_le
-    omega
-
-/-- What a call reads of a SHAKE256 answer: its first `read.bytes` bytes, the others zeroed. -/
-def shakePrefix (read : ShakeRead) (output : ShakeOutput) : ShakeOutput :=
-  BitVec.ofNat shakeOutputBits (output.toNat % 2 ^ (8 * read.bytes))
-
 /-! ### The message digest
 
 The first `DIGEST_BYTES = MD + TB + LB ≤ 32` bytes of the digest call, in FIPS 205's order: `MD` bytes
@@ -339,21 +260,7 @@ def messageDigestBits : Nat := 8 * digestBytes
 /-- The number of digest calls: `⌈DIGEST_BYTES / 32⌉`, one (`digestCalls_eq_one`). -/
 def digestCalls : Nat := (digestBytes + 31) / 32
 
-theorem forsMessageBytes_pos : 0 < forsMessageBytes := by
-  have hk := Params.forsTrees_pos
-  have ha := Params.forsHeight_ge
-  unfold forsMessageBytes
-  have : 1 ≤ forsTrees * forsHeight := Nat.one_le_iff_ne_zero.mpr (by positivity)
-  omega
-
-theorem digestCalls_pos : 0 < digestCalls := by
-  have := forsMessageBytes_pos
-  unfold digestCalls digestBytes
-  omega
-
 abbrev DigestCall := Fin digestCalls
-
-def firstCall : DigestCall := ⟨0, digestCalls_pos⟩
 
 abbrev MessageDigest := BitVec messageDigestBits
 
@@ -533,12 +440,6 @@ def messageDigestInput (parameter : PublicParameter) (root : Digest) (message : 
   bytesBE hashBytes randomness ++ bytesLE hashBytes parameter ++ bytesLE hashBytes root ++
     framedMessage message
 
-theorem two_pow_forsHeight : 2 ^ forsHeight = 2 * 2 ^ (forsHeight - 1) := by
-  have := Params.forsHeight_ge
-  rw [← pow_succ']
-  congr 1
-  omega
-
 /-- The SHAKE256 derivations from the seed: the chain starts of a WOTS+C key, the secrets of a FORS
 tree, the surrogates of a pruned top layer, and the key derivation. -/
 inductive KeygenDomain where
@@ -600,23 +501,12 @@ end TargetSum
 /-- Keccak-256: a byte string to 32 bytes. -/
 abbrev HashSpec := HashInput →ₒ HashOutput
 
-/-- SHAKE256 as an oracle: a byte string to the bytes of the longest read (`shakeBytes`). -/
-abbrev ShakeSpec := HashInput →ₒ ShakeOutput
-
-/-- The two hash functions of the scheme: Keccak-256 and SHAKE256. -/
-abbrev HashesSpec := HashSpec + ShakeSpec
-
 /-- A SHAKE256 call of the scheme: an input and what the call is read to. Its answer is the first
 `read.bytes` bytes of SHAKE256 of the input, the other bytes zero. -/
 abbrev ShakeCallSpec := (HashInput × ShakeRead) →ₒ ShakeOutput
 
 /-- The hash calls of the scheme's algorithms: Keccak-256 and SHAKE256 read to a length. -/
 abbrev SchemeHashSpec := HashSpec + ShakeCallSpec
-
-/-- A SHAKE256 call over the SHAKE256 oracle: the oracle's answer cut to the bytes read. -/
-instance shakeCallOfOracle {m : Type → Type} [Functor m] [HasQuery ShakeSpec m] :
-    HasQuery ShakeCallSpec m where
-  query call := shakePrefix call.2 <$> HasQuery.query (spec := ShakeSpec) (m := m) call.1
 
 namespace Concrete
 
@@ -759,9 +649,6 @@ def forsFold (parameter : PublicParameter) (index : Index) (κ : FTree) (leaf : 
           tweakableHash parameter (.forsNode index κ ⟨levels, hlevel⟩ node) (nodePayload current sibling)
       else
         pure 0
-
-/-- The root's level as a `forsNode` level: `a - 1`. -/
-def rootLevel : FLevel := ⟨forsHeight - 1, by have := Params.forsHeight_ge; omega⟩
 
 /-- The root of a FORS tree that an opening reaches. -/
 def treeRecover (parameter : PublicParameter) (index : Index) (κ : FTree) (leaf : FLeaf)
@@ -954,12 +841,16 @@ namespace Seeded
 
 open Concrete
 
-/-- The secret key: the seed `S` with the public parameter, the root and `SK.prf` derived from it. -/
+/-- The secret key: the seed `S` with the public parameter, the root and `SK.prf` derived from it, the
+nodes of the kept part of the top tree (`kept z i` is node `i` at height `z`) and the surrogate siblings
+above it, by level. -/
 structure SecretKey where
   seed : MasterSeed
   parameter : PublicParameter
   root : Digest
   prf : HashOutput
+  kept : Nat → Nat → Digest
+  surrogates : Nat → Digest
 
 variable {m : Type → Type} [Monad m] [HasQuery HashSpec m] [HasQuery ShakeCallSpec m]
 
@@ -1006,6 +897,23 @@ def treeNode (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
       let right ← treeNode parameter lay tree seed level (2 * nodeIdx + 1)
       tweakableHash parameter (.node lay tree (level + 1) nodeIdx) (nodePayload left right)
 
+/-- A node of the tree with every node under it, `(node, fun z i => node i at height z)`: the hash
+calls of `treeNode`, in the same order. -/
+def treeNodes (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
+    (seed : MasterSeed) : Nat → Nat → m (Digest × (Nat → Nat → Digest))
+  | 0, nodeIdx => do
+      let leaf := leafOfNat nodeIdx
+      let endpoints ← oneTimePublicKey parameter lay tree leaf seed
+      let value ← leafHash parameter lay tree leaf endpoints
+      return (value, fun _ _ => value)
+  | level + 1, nodeIdx => do
+      let left ← treeNodes parameter lay tree seed level (2 * nodeIdx)
+      let right ← treeNodes parameter lay tree seed level (2 * nodeIdx + 1)
+      let value ← tweakableHash parameter (.node lay tree (level + 1) nodeIdx)
+        (nodePayload left.1 right.1)
+      return (value, fun z i => if z = level + 1 then value
+        else if i / 2 ^ (level - z) = 2 * nodeIdx then left.2 z i else right.2 z i)
+
 /-- The surrogate siblings of a layer's tree above its kept part, by level: one SHAKE256 call whose
 bytes `n j .. n j + n - 1` are the surrogate at level `keptHeight + j`. A whole layer makes no call. -/
 def surrogates (parameter : PublicParameter) (seed : MasterSeed) (lay : Layer) : m (Nat → Digest) :=
@@ -1043,6 +951,22 @@ def treePath (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
       treeNode parameter lay tree seed level.val (Nat.xor (leaf.val / 2 ^ level.val) 1)
     else
       pure (sibling level.val)
+
+/-- The authentication path of a kept leaf read from stored nodes: `kept level` at the sibling below
+level `keptHeight`, the stored surrogates from that level on. -/
+def keptPath (kept : Nat → Nat → Digest) (sibling : Nat → Digest) (lay : Layer) (leaf : LeafIndex) :
+    Fin (layerHeight lay) → Digest := fun level =>
+  if level.val < keptHeight lay then kept level.val (Nat.xor (leaf.val / 2 ^ level.val) 1)
+  else sibling level.val
+
+/-- The authentication path the signer attaches: read from the key's kept tree at the top layer,
+`treePath` at the other layers. -/
+def layerPath (secretKey : SecretKey) (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex) :
+    m (Fin (layerHeight lay) → Digest) :=
+  if lay.val = 0 then
+    pure (keptPath secretKey.kept secretKey.surrogates lay leaf)
+  else
+    treePath secretKey.parameter lay tree secretKey.seed leaf
 
 end Seeded
 
@@ -1099,13 +1023,17 @@ def forsOpen (parameter : PublicParameter) (index : Index) (leaves : FTree → F
     (seed : MasterSeed) : m (FTree → TreeOpening) :=
   sequenceFin fun κ => treeOpen parameter index κ (leaves κ) seed
 
-/-- Key generation from the seed `S`: the key derivation, then the root of the top layer. -/
+/-- Key generation from the seed `S`: the key derivation, then the root of the top layer (the hash calls
+of `treeRoot`), keeping the nodes of its kept part and its surrogates in the secret key. -/
 def keygenFromSeed (seed : MasterSeed) : m (PublicKey × SecretKey) := do
   let keys ← deriveKeys seed
   let parameter := keyParameter keys
   let prf := keyPrf keys
-  let root ← treeRoot parameter topLayer rootTree seed
-  return (⟨root, parameter⟩, ⟨seed, parameter, root, prf⟩)
+  let sibling ← surrogates parameter seed topLayer
+  let nodes ← treeNodes parameter topLayer rootTree seed (keptHeight topLayer) 0
+  let root ← spineNode parameter topLayer rootTree sibling nodes.1
+    (layerHeight topLayer - keptHeight topLayer)
+  return (⟨root, parameter⟩, ⟨seed, parameter, root, prf, nodes.2, sibling⟩)
 
 /-- One attempt of the signer: the digest call of a randomizer, and its index if it is a kept
 instance. -/
@@ -1139,7 +1067,7 @@ def signLayer (secretKey : SecretKey) (index : Index) (lay : Layer) : m (Option 
   let message ← layerMessage secretKey index lay
   let some (counter, values) ← otsSign secretKey.parameter lay tree leaf secretKey.seed message
     | return none
-  let path ← treePath secretKey.parameter lay tree secretKey.seed leaf
+  let path ← layerPath secretKey lay tree leaf
   return some ⟨counter, values, path⟩
 
 /-- Try `R, R + 1, R + 2, …` (modulo `2^(8 n)`), stopping at the first whose index is a kept
@@ -1166,12 +1094,5 @@ def sign (secretKey : SecretKey) (message : Message) : m (Option Signature) := d
   return some ⟨randomness, opening, layers⟩
 
 end Seeded
-
-/-! ### The keys
-
-`Params.hyper18` accepts the keys of `Statements/Security.lean`. -/
-
-example : Params := Params.hyper18 (H := 34) (lay := 3) (low := 6) (b := 9) (k := 18) (a := 9) (N := 1)
-example : Params := Params.hyper18 (H := 34) (lay := 3) (low := 6) (b := 22) (k := 18) (a := 9) (N := 1)
 
 end leanSphincs

@@ -144,7 +144,7 @@ noncomputable def layerCostSearch (parameter : PublicParameter) (data : PublicDa
   let found ← liftM (layerSearch parameter data index lay)
   match found with
   | some pair => do
-      HiddenCost.tick (publishedCost + treePathCost lay)
+      HiddenCost.tick (publishedCost + layerPathCost lay)
       return some pair
   | none => return none
 
@@ -297,7 +297,7 @@ theorem finishCostSource_correct (f : QueryImpl HashSpec Id) (parameter : Public
     (prf : HashOutput) :
     simulateQ (fixedCostSource f table) (finishCostSource parameter data message randomness) =
       simulateQ (fixedWorldCost f)
-        (liftM (Seeded.finishSign ⟨seed, parameter, data.root, prf⟩ message randomness) :
+        (liftM (Seeded.finishSign (Completeness.honestKey f seed parameter data.root prf) message randomness) :
           OracleComp OracleWorld (Option Signature)) := by
   rw [fixed_finishCostSource, fixedWorldCost_lift_hash,
     eval_finishSign_assembled f parameter seed data table hdata htable message randomness hland (prf := prf),
@@ -371,11 +371,11 @@ theorem fixedWorldCost_keygen_graph (f : QueryImpl HashSpec Id) (parameter : Pub
     (prf : HashOutput) (hprf : keyPrf (ShakeTable.fn (keygenHashInput keyTag .keys seed)) = prf) :
     simulateQ (fixedWorldCost f) (liftM (Seeded.keygenFromSeed seed :
       OracleComp HashSpec (PublicKey × Seeded.SecretKey)) : OracleComp OracleWorld (PublicKey × Seeded.SecretKey)) =
-      WriterT.mk (PMF.pure ((⟨data.root, parameter⟩, ⟨seed, parameter, data.root, prf⟩),
+      WriterT.mk (PMF.pure ((⟨data.root, parameter⟩, (Completeness.honestKey f seed parameter data.root prf)),
         Multiplicative.ofAdd keygenHashCost)) := by
-  rw [fixedWorldCost_lift_hash, hashCalls_keygenFromSeed]
-  simp only [Seeded.keygenFromSeed, evalWithAnswerFn_bind, evalWithAnswerFn_pure,
-    Completeness.eval_deriveKeys, keyParameter_shakePrefix, keyPrf_shakePrefix, hparameter, hprf,
+  rw [fixedWorldCost_lift_hash, hashCalls_keygenFromSeed,
+    Completeness.eval_keygenFromSeed_honestKey f seed _ rfl _ rfl]
+  simp only [Completeness.eval_deriveKeys, keyParameter_shakePrefix, keyPrf_shakePrefix, hparameter, hprf,
     ← hdata.root]
 
 end leanSphincs.Security.GraphView

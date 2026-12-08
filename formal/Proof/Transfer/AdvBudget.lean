@@ -1,6 +1,6 @@
 module
 
-public import Scheme.TwoHashes
+public import Proof.Transfer.TwoHashes
 public import Proof.Transfer.PiOnly
 public import Proof.Transfer.Linear
 

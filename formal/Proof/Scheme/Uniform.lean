@@ -1,6 +1,7 @@
 module
 
-public import Scheme.Definitions
+public import Proof.Generic.Definitions
+public import Proof.Scheme.Basic
 public import Proof.Base.Probability
 
 @[expose] public section

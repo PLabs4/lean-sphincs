@@ -1,6 +1,6 @@
 module
 
-public import Scheme.OverPermutation
+public import Proof.Rpm.TwoHashes
 public import Proof.Transfer.AdvBudget
 public import Proof.Scheme.VerificationCost
 public import Proof.Scheme.Lemmas
@@ -218,6 +218,21 @@ theorem CostAtMost.treeNode (parameter : PublicParameter) (lay : Layer) (tree : 
         (CostAtMost.treeNode parameter lay tree seed level _).bind (fun _ ↦
           CostAtMost.nodeHash _ _ _ _) le_rfl) (by simp [treeNodeCost]; omega)
 
+theorem CostAtMost.treeNodes (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
+    (seed : MasterSeed) : ∀ level nodeIdx, CostAtMost
+      (Seeded.treeNodes parameter lay tree seed level nodeIdx :
+        OracleComp TwoHash (Digest × (ℕ → ℕ → Digest))) (treeNodeCost level)
+  | 0, nodeIdx => by
+      rw [Seeded.treeNodes]
+      exact (CostAtMost.oneTimePublicKey _ _ _ _ _).bind (fun _ ↦
+        (CostAtMost.leafHash _ _ _ _ _).bind (fun _ ↦ CostAtMost.pure _ 0) le_rfl) le_rfl
+  | level + 1, nodeIdx => by
+      rw [Seeded.treeNodes]
+      exact (CostAtMost.treeNodes parameter lay tree seed level _).bind (fun _ ↦
+        (CostAtMost.treeNodes parameter lay tree seed level _).bind (fun _ ↦
+          (CostAtMost.nodeHash _ _ _ _).bind (fun _ ↦ CostAtMost.pure _ 0) le_rfl) le_rfl)
+        (by simp [treeNodeCost]; omega)
+
 theorem CostAtMost.surrogates (parameter : PublicParameter) (seed : MasterSeed) (lay : Layer) :
     CostAtMost (Seeded.surrogates parameter seed lay : OracleComp TwoHash (ℕ → Digest))
       (surrogatesCost lay) := by
@@ -250,8 +265,10 @@ theorem CostAtMost.keygenFromSeed (seed : MasterSeed) :
       keygenCost := by
   unfold Seeded.keygenFromSeed deriveKeys
   exact (CostAtMost.deriveSecrets .keys keyTag .keys seed).bind (fun _ ↦
-    (CostAtMost.treeRoot _ _ _ _).bind (fun _ ↦ CostAtMost.pure _ 0) le_rfl)
-    (by simp only [keygenCost]; omega)
+    (CostAtMost.surrogates _ _ _).bind (fun _ ↦
+      (CostAtMost.treeNodes _ _ _ _ _ _).bind (fun _ ↦
+        (CostAtMost.spineNode _ _ _ _ _ _).bind (fun _ ↦ CostAtMost.pure _ 0) le_rfl) le_rfl) le_rfl)
+    (by simp only [keygenCost, treeRootCost]; omega)
 
 theorem sum_fin_ite_zero_le (F : ℕ → ℕ) (hF : ∀ l, 2 * F l ≤ F (l + 1)) (a : ℕ) :
     ∑ level : Fin a, (if level.val = 0 then 0 else F level.val) ≤ F a := by
@@ -301,7 +318,10 @@ def otsSignCost : ℕ := encodingAttemptLimit * encodeCost + otsKeyCost
 /-- A path: the surrogates of the layer and the kept part's nodes (at most a node at level `keptHeight`). -/
 def treePathCost (lay : Layer) : ℕ := surrogatesCost lay + treeNodeCost (keptHeight lay)
 
-def signLayerCost (lay : Layer) : ℕ := keyMessageCost lay + otsSignCost + treePathCost lay
+/-- The path the signer attaches: read from the key at the top layer, computed below. -/
+def layerPathCost (lay : Layer) : ℕ := if lay.val = 0 then 0 else treePathCost lay
+
+def signLayerCost (lay : Layer) : ℕ := keyMessageCost lay + otsSignCost + layerPathCost lay
 
 /-- One signature: the randomizer, all the grinding attempts, the digest, the FORS openings, every layer. -/
 def signCost : ℕ :=
@@ -424,6 +444,15 @@ theorem CostAtMost.treePath (parameter : PublicParameter) (lay : Layer) (tree : 
   · have := sum_fin_ite_lt_le treeNodeCost treeNodeCost_double (layerHeight lay) (keptHeight lay) 0
     simpa using this
 
+theorem CostAtMost.layerPath (secretKey : Seeded.SecretKey) (lay : Layer) (tree : TreeIndex)
+    (leaf : LeafIndex) :
+    CostAtMost (Seeded.layerPath secretKey lay tree leaf :
+      OracleComp TwoHash (Fin (layerHeight lay) → Digest)) (layerPathCost lay) := by
+  unfold Seeded.layerPath layerPathCost
+  split
+  · exact CostAtMost.pure _ _
+  · exact CostAtMost.treePath _ _ _ _ _
+
 theorem CostAtMost.signLayer (secretKey : Seeded.SecretKey) (index : Index) (lay : Layer) :
     CostAtMost (Seeded.signLayer secretKey index lay :
       OracleComp TwoHash (Option (LayerSignature lay))) (signLayerCost lay) := by
@@ -435,15 +464,15 @@ theorem CostAtMost.signLayer (secretKey : Seeded.SecretKey) (index : Index) (lay
       CostAtMost (do
         let some (counter, values) ← Seeded.otsSignFrom secretKey.parameter lay tree leaf
           secretKey.seed message encodingAttemptLimit 0 | return none
-        let path ← Seeded.treePath secretKey.parameter lay tree secretKey.seed leaf
+        let path ← Seeded.layerPath secretKey lay tree leaf
         return some (⟨counter, values, path⟩ : LayerSignature lay) :
-        OracleComp TwoHash (Option (LayerSignature lay))) (otsSignCost + treePathCost lay) := by
+        OracleComp TwoHash (Option (LayerSignature lay))) (otsSignCost + layerPathCost lay) := by
     intro message hmsg
-    refine (CostAtMost.otsSignFrom _ _ _ _ _ _ hmsg _ _).bind (b := treePathCost lay)
+    refine (CostAtMost.otsSignFrom _ _ _ _ _ _ hmsg _ _).bind (b := layerPathCost lay)
       (fun result ↦ ?_) le_rfl
     rcases result with _ | ⟨counter, values⟩
     · exact CostAtMost.pure _ _
-    · exact (CostAtMost.treePath _ _ _ _ _).bind (fun _ ↦ CostAtMost.pure _ 0) le_rfl
+    · exact (CostAtMost.layerPath _ _ _ _).bind (fun _ ↦ CostAtMost.pure _ 0) le_rfl
   split
   · next hbelow =>
     simp only [bind_assoc, pure_bind]
@@ -637,18 +666,21 @@ theorem simulateQ_keccakOnly_cost {α : Type} {X : OracleComp HashSpec α} {C : 
 
 /-- Key generation over `π` makes at most `keygenCost` permutation calls on every path. -/
 theorem rpm_keygen_cost (seed : MasterSeed) :
-    QueryCostAtMost (rpmScheme.generateKeys seed) permutationCallCost keygenCost :=
-  simulateQ_twoHashOverPermutation_cost _ _ _ (CostAtMost.keygenFromSeed seed)
+    QueryCostAtMost (rpmScheme.generateKeys seed) permutationCallCost keygenCost := by
+  rw [rpmScheme_eq_overPermutation]
+  exact simulateQ_twoHashOverPermutation_cost _ _ _ (CostAtMost.keygenFromSeed seed)
 
 /-- The signer over `π` makes at most `signCost` permutation calls per request, on every path. -/
 theorem rpm_sign_cost (sk : Seeded.SecretKey) (message : Message) :
-    QueryCostAtMost (rpmScheme.sign sk message) permutationCallCost signCost :=
-  simulateQ_twoHashOverPermutation_cost _ _ _ (CostAtMost.sign sk message)
+    QueryCostAtMost (rpmScheme.sign sk message) permutationCallCost signCost := by
+  rw [rpmScheme_eq_overPermutation]
+  exact simulateQ_twoHashOverPermutation_cost _ _ _ (CostAtMost.sign sk message)
 
 /-- The verifier over `π` makes at most `verifierCost` permutation calls on every path. -/
 theorem rpm_verify_cost (pk : PublicKey) (forgery : Forgery) :
-    QueryCostAtMost (rpmScheme.verify pk forgery) permutationCallCost verifierCost :=
-  simulateQ_twoHashOverPermutation_cost _ _ _
+    QueryCostAtMost (rpmScheme.verify pk forgery) permutationCallCost verifierCost := by
+  rw [rpmScheme_eq_overPermutation]
+  exact simulateQ_twoHashOverPermutation_cost _ _ _
     (simulateQ_keccakOnly_cost (CostAtMost.verify pk forgery.message forgery.signature))
 
 end leanSphincs.Rpm.Cost

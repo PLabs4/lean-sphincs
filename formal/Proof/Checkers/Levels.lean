@@ -208,5 +208,41 @@ def checkSmallLD (D v H b a N qh : ℕ) (segs : List (ℕ × ℚ)) (cthr B cN : 
         (cN + ((2 * H0.scanMb H b - 1 : ℕ) : ℚ) / ((H0.scanMb H b : ℚ) * 2 ^ D) + 1 / 2 ^ D) J 0 segs + (qh : ℚ) / 2 ^ 60 ≤
           2 * qh)
 
+/-! ### The small route chunk by chunk
+
+A chunk of the segments is checked from the state `(lo, W, prev)` that the segments below it leave: the top, the
+arming cost and the rate of the last one. -/
+
+/-- The arming cost after the segments, from the cost `W` below `lo`. -/
+def segsW (D : ℕ) : ℕ → ℚ → List (ℕ × ℚ) → ℚ
+  | _, W, [] => W
+  | lo, W, (top, r) :: rest => segsW D top (W + ((top - lo : ℕ) : ℚ) * (2 - r) / 2 ^ D) rest
+
+/-- The rate of the last segment, `prev` without one. -/
+def segsRate : ℚ → List (ℕ × ℚ) → ℚ
+  | prev, [] => prev
+  | _, (_, r) :: rest => segsRate r rest
+
+/-- The check of a chunk from the state `st`, with the arguments of `checkSmallLD`: its conditions, the state
+`st'` after it and a bound `S` of its costs. -/
+def checkChunkLD (D v H b a N : ℕ) (B cN : ℚ) (J : ℕ) (st : ℕ × ℚ × ℚ) (segs : List (ℕ × ℚ)) (st' : ℕ × ℚ × ℚ)
+    (S : ℚ) : Bool :=
+  segsOKD D v ((N : ℚ) / (2 ^ b * 2 ^ a)) st.1 st.2.1 st.2.2 segs && decide (segsLast st.1 segs = st'.1) &&
+    decide (segsW D st.1 st.2.1 segs = st'.2.1) && decide (segsRate st.2.2 segs = st'.2.2) &&
+    decide (segsSumD D ((N : ℚ) / (2 ^ b * 2 ^ a)) (2 ^ D * B)
+      (cN + ((2 * H0.scanMb H b - 1 : ℕ) : ℚ) / ((H0.scanMb H b : ℚ) * 2 ^ D) + 1 / 2 ^ D) J st.1 segs ≤ S)
+
+/-- What `checkSmallLD` asks beyond the chunks, which start at `st`, end at `st'` and cost at most `S`. -/
+def checkSmallEndD (D v H b N qh : ℕ) (segs : List (ℕ × ℚ)) (cthr B cN : ℚ) (J : ℕ) (st st' : ℕ × ℚ × ℚ)
+    (S : ℚ) : Bool :=
+  decide (st.1 = 0) && decide (st.2.1 = 0) && decide (segs.head?.map Prod.snd = some st.2.2) &&
+    decide (st'.1 = qh) && decide (3 / 2 ≤ st.2.2) &&
+    decide ((v : ℚ) * ((qh : ℚ) / 2 ^ D) ≤ 1) && decide (qh ≤ 2 ^ (D - 1)) &&
+    decide (N ≤ 2 ^ (slackOf D - D - 2)) &&
+    decide (cthr ≤ st.2.2 / 2 ^ D) && decide (0 ≤ B) && decide (0 ≤ cN) && decide (1 ≤ qh) && decide (1 ≤ J) &&
+    decide (J ≤ qh) &&
+    decide (((J - 1 : ℕ) : ℚ) * (cN + ((2 * H0.scanMb H b - 1 : ℕ) : ℚ) / ((H0.scanMb H b : ℚ) * 2 ^ D) + 1 / 2 ^ D) ≤ 1) &&
+    decide (S + (qh : ℚ) / 2 ^ 60 ≤ 2 * qh)
+
 end leanSphincs.Security.ForsPotential
 

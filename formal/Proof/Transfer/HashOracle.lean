@@ -1,7 +1,7 @@
 module
 
 public import Model.SufCma
-public import Scheme.TwoHashes
+public import Proof.Transfer.TwoHashes
 
 public import Proof.Transfer.Defs
 @[expose] public section

@@ -24,14 +24,14 @@ info: leanSphincs.automatedUsers : leanSphincs.Model.StronglyUnforgeable leanSph
 
 /--
 info: leanSphincs.costsStandardUsers : leanSphincs.Rpm.Cost.keygenCost = 282639 ∧
-  leanSphincs.Rpm.Cost.signCost = 17180334033 ∧ leanSphincs.Rpm.Cost.verifierCost = 1891
+  leanSphincs.Rpm.Cost.signCost = 17180051408 ∧ leanSphincs.Rpm.Cost.verifierCost = 1891
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanSphincs.costsStandardUsers
 
 /--
 info: leanSphincs.costsAutomatedUsers : leanSphincs.Rpm.Cost.keygenCost = 2315255808 ∧
-  leanSphincs.Rpm.Cost.signCost = 19495307215 ∧ leanSphincs.Rpm.Cost.verifierCost = 1891
+  leanSphincs.Rpm.Cost.signCost = 17180051408 ∧ leanSphincs.Rpm.Cost.verifierCost = 1891
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanSphincs.costsAutomatedUsers
@@ -68,11 +68,25 @@ example :
   leanSphincs.automatedUsers
 
 example : @leanSphincs.Rpm.Cost.keygenCost leanSphincs.standardUsersKey = 282639 := leanSphincs.costsStandardUsers.1
-example : @leanSphincs.Rpm.Cost.signCost leanSphincs.standardUsersKey = 17180334033 := leanSphincs.costsStandardUsers.2.1
+example : @leanSphincs.Rpm.Cost.signCost leanSphincs.standardUsersKey = 17180051408 := leanSphincs.costsStandardUsers.2.1
 example : @leanSphincs.Rpm.Cost.verifierCost leanSphincs.standardUsersKey = 1891 := leanSphincs.costsStandardUsers.2.2
 example : @leanSphincs.Rpm.Cost.keygenCost leanSphincs.automatedUsersKey = 2315255808 := leanSphincs.costsAutomatedUsers.1
-example : @leanSphincs.Rpm.Cost.signCost leanSphincs.automatedUsersKey = 19495307215 := leanSphincs.costsAutomatedUsers.2.1
+example : @leanSphincs.Rpm.Cost.signCost leanSphincs.automatedUsersKey = 17180051408 := leanSphincs.costsAutomatedUsers.2.1
 example : @leanSphincs.Rpm.Cost.verifierCost leanSphincs.automatedUsersKey = 1891 := leanSphincs.costsAutomatedUsers.2.2
+
+/-- Signing is fast: for every message, the signer returns a signature within that many permutation calls,
+except with probability `2^-144`. -/
+example : @leanSphincs.Model.SignsWithin leanSphincs.MasterSeed (@leanSphincs.PublicKey leanSphincs.standardUsersKey)
+    (@leanSphincs.Seeded.SecretKey leanSphincs.standardUsersKey) leanSphincs.Message
+    (@leanSphincs.Signature leanSphincs.standardUsersKey) (@leanSphincs.Forgery leanSphincs.standardUsersKey)
+    (@leanSphincs.Rpm.rpmScheme leanSphincs.standardUsersKey) 1051977 ((2 : ENNReal)⁻¹ ^ 144) :=
+  leanSphincs.signingFastStandardUsers
+
+example : @leanSphincs.Model.SignsWithin leanSphincs.MasterSeed (@leanSphincs.PublicKey leanSphincs.automatedUsersKey)
+    (@leanSphincs.Seeded.SecretKey leanSphincs.automatedUsersKey) leanSphincs.Message
+    (@leanSphincs.Signature leanSphincs.automatedUsersKey) (@leanSphincs.Forgery leanSphincs.automatedUsersKey)
+    (@leanSphincs.Rpm.rpmScheme leanSphincs.automatedUsersKey) 377673 ((2 : ENNReal)⁻¹ ^ 144) :=
+  leanSphincs.signingFastAutomatedUsers
 
 example (P : leanSphincs.Params) :
     leanSphincs.Model.Correct (@leanSphincs.Rpm.rpmScheme P)
@@ -82,7 +96,7 @@ example (P : leanSphincs.Params) :
 
 /-! ## The scheme over the permutation
 
-`Scheme/OverPermutation.lean`: each Keccak-256 call is Keccak-256 over `π` and each SHAKE256 call is SHAKE256
+`Proof/Generic/OverPermutation.lean`: each Keccak-256 call is Keccak-256 over `π` and each SHAKE256 call is SHAKE256
 over `π` read to the length of the call (50, 648, 9,216 or 234 bytes for the standard users' key). -/
 
 /--
@@ -90,16 +104,28 @@ info: def leanSphincs.Rpm.rpmScheme : [inst : leanSphincs.Params] →
   leanSphincs.Model.SignatureScheme leanSphincs.MasterSeed leanSphincs.PublicKey leanSphincs.Seeded.SecretKey
     leanSphincs.Message (Option leanSphincs.Signature) leanSphincs.Forgery :=
 fun [leanSphincs.Params] =>
-  leanSphincs.Transfer.SchemeWithTwoHashes.overPermutation leanSphincs.Rpm.keccakReading leanSphincs.ShakeRead.bytes
-    (fun x => leanSphincs.Rpm.shakeReading) leanSphincs.Rpm.scheme
+  { sampleSeed := leanSphincs.sampleMasterSeed, generateKeys := fun seed => leanSphincs.Seeded.keygenFromSeed seed,
+    sign := fun secretKey message => leanSphincs.Seeded.sign secretKey message,
+    verify := fun publicKey forgery => leanSphincs.Concrete.verify publicKey forgery.message forgery.signature,
+    winningCondition := fun log forgery =>
+      decide (leanSphincs.SigningTranscript.Valid log ∧ ¬leanSphincs.SigningTranscript.Contains log forgery) }
 -/
 #guard_msgs (whitespace := lax) in
 #print leanSphincs.Rpm.rpmScheme
 
+/-- The same with the hashes written: the algorithms run over the model's oracles, Keccak-256 and SHAKE256 being
+the sponges over `π`. -/
 example (P : leanSphincs.Params) :
     @leanSphincs.Rpm.rpmScheme P =
-      leanSphincs.Transfer.SchemeWithTwoHashes.overPermutation leanSphincs.Rpm.keccakReading
-        (@leanSphincs.ShakeRead.bytes P) (fun _ ↦ @leanSphincs.Rpm.shakeReading P) (@leanSphincs.Rpm.scheme P) :=
+      { sampleSeed := leanSphincs.sampleMasterSeed
+        generateKeys := fun seed ↦ @leanSphincs.Seeded.keygenFromSeed P (OracleComp leanSphincs.Model.RandomPermutationOracles) _
+          leanSphincs.Rpm.keccakOverPermutation (@leanSphincs.Rpm.shakeOverPermutation P) seed
+        sign := fun secretKey message ↦ @leanSphincs.Seeded.sign P (OracleComp leanSphincs.Model.RandomPermutationOracles) _
+          leanSphincs.Rpm.keccakOverPermutation (@leanSphincs.Rpm.shakeOverPermutation P) secretKey message
+        verify := fun publicKey forgery ↦ @leanSphincs.Concrete.verify P (OracleComp leanSphincs.Model.RandomPermutationOracles) _
+          leanSphincs.Rpm.keccakOverPermutation publicKey forgery.message forgery.signature
+        winningCondition := fun log forgery ↦
+          decide (leanSphincs.SigningTranscript.Valid log ∧ ¬leanSphincs.SigningTranscript.Contains log forgery) } :=
   rfl
 
 /-- A forgery wins if the signer was asked at most `signatureLimit` times and never answered its message with

@@ -56,7 +56,7 @@ theorem honest_counter (f : QueryImpl HashSpec Id) (sk : Seeded.SecretKey) (mess
       (SignatureWitness.index f ⟨sk.root, sk.parameter⟩ message signature) lay =
         some (signature.layers lay).counter := by
   obtain ⟨-, -, hlayers⟩ := Completeness.finishSign_spec f sk message randomness hland hsign
-  obtain ⟨hots, -⟩ := Completeness.signLayer_spec f sk _ lay (hlayers lay)
+  obtain ⟨hots, -⟩ := Completeness.signLayer_ots f sk _ lay (hlayers lay)
   obtain ⟨word, hword⟩ := otsSignFrom_firstEncoding f sk.parameter lay _ _ sk.seed _
     encodingAttemptLimit 0 hots
   have hindex : SignatureWitness.index f ⟨sk.root, sk.parameter⟩ message signature =
@@ -763,7 +763,8 @@ theorem revealed_chain_word (f : QueryImpl HashSpec Id) (parameter : PublicParam
         obtain ⟨κ, rfl⟩ := List.mem_ofFn.mp hl
         obtain ⟨k, ⟨⟩⟩ := mem_treeReveals hfts'
 
-theorem canonical_signed_eq (f : QueryImpl HashSpec Id) (sk : Seeded.SecretKey) (message : Message)
+theorem canonical_signed_eq (f : QueryImpl HashSpec Id) (sk : Seeded.SecretKey)
+    (hkept : Completeness.KeptCorrect f sk) (message : Message)
     (randomness : Randomness) (signature honest : Signature)
     (hland : Landed (digestIndex (Completeness.digestValue f sk message randomness)))
     (hfinish : evalWithAnswerFn f (Seeded.finishSign sk message randomness) = some honest)
@@ -783,7 +784,7 @@ theorem canonical_signed_eq (f : QueryImpl HashSpec Id) (sk : Seeded.SecretKey) 
     have h := honest_counter f sk message randomness honest hland hfinish lay
     rw [hindex, hchosen lay, Option.some.injEq] at h
     exact h.symm
-  obtain ⟨word, href, hhonest⟩ := SignatureWitness.canonical_of_finishSign f sk message randomness honest
+  obtain ⟨word, href, hhonest⟩ := SignatureWitness.canonical_of_finishSign f sk hkept message randomness honest
     hland hfinish
   rw [hindex] at href
   have hcounterFn : (fun lay => (honest.layers lay).counter) = counter := funext hcounter
@@ -926,8 +927,9 @@ theorem bad_of_accepted (hb : 0 < keptHeight topLayer) (keyOutput : HashOutput) 
       obtain ⟨entry, hentry, honest, hhonest, hmessage, hrandomness⟩ := hsigned
       obtain ⟨randomness, hlandR, hfinish⟩ := hgood.1 entry hentry honest hhonest
       rw [hmessage] at hlandR hfinish
-      have heq := canonical_signed_eq f ⟨seed, truncateHash keyOutput,
-        (sampleData keyOutput fixed highs remaining).root, 0,⟩ forgery.message randomness
+      have heq := canonical_signed_eq f (Completeness.honestKey f seed (truncateHash keyOutput)
+        (sampleData keyOutput fixed highs remaining).root 0) (Completeness.keptCorrect_honestKey f _ _ _ _)
+        forgery.message randomness
         forgery.signature honest hlandR hfinish hrandomness counter hchosen hcanon
       apply hnotContains
       exact ⟨entry, hentry, hmessage, by rw [hhonest, heq]⟩

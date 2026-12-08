@@ -1,6 +1,7 @@
 module
 
-public import Scheme.Definitions
+public import Proof.Generic.Definitions
+public import Proof.Scheme.Basic
 public import VCVio.OracleComp.Constructions.SampleableType.Measure
 public import VCVio.OracleComp.EvalDist.Sum
 public import VCVio.EvalDist.ProbabilityBounds

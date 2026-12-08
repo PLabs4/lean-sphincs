@@ -178,6 +178,14 @@ theorem map_treeNode (parameter : PublicParameter) (lay : Layer) (tree : TreeInd
   | zero => simp only [treeNode, φ.map_bind, map_oneTimePublicKey, map_leafHash]
   | succ level ih => simp only [treeNode, φ.map_bind, ih, map_tweakableHash]
 
+theorem map_treeNodes (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
+    (seed : MasterSeed) (level nodeIdx : Nat) :
+    φ.map (treeNodes parameter lay tree seed level nodeIdx) =
+      treeNodes parameter lay tree seed level nodeIdx := by
+  induction level generalizing nodeIdx with
+  | zero => simp only [treeNodes, φ.map_bind, φ.map_pure, map_oneTimePublicKey, map_leafHash]
+  | succ level ih => simp only [treeNodes, φ.map_bind, φ.map_pure, ih, map_tweakableHash]
+
 theorem map_surrogates (parameter : PublicParameter) (seed : MasterSeed) (lay : Layer) :
     φ.map (surrogates parameter seed lay) = surrogates parameter seed lay := by
   simp only [surrogates, map_ite, φ.map_bind, map_deriveSecrets, φ.map_pure]
@@ -240,7 +248,8 @@ theorem map_forsOpen (parameter : PublicParameter) (index : Index) (leaves : FTr
 
 theorem map_keygenFromSeed (seed : MasterSeed) :
     φ.map (keygenFromSeed seed) = keygenFromSeed seed := by
-  simp only [keygenFromSeed, φ.map_bind, φ.map_pure, map_deriveKeys, map_treeRoot]
+  simp only [keygenFromSeed, φ.map_bind, φ.map_pure, map_deriveKeys, map_surrogates, map_treeNodes,
+    map_spineNode]
 
 theorem map_signAttempt (secretKey : SecretKey) (message : Message) (randomness : Randomness) :
     φ.map (signAttempt secretKey message randomness) = signAttempt secretKey message randomness := by
@@ -256,6 +265,10 @@ theorem map_layerMessage (secretKey : SecretKey) (index : Index) (lay : Layer) :
     φ.map (layerMessage secretKey index lay) = layerMessage secretKey index lay :=
   φ.map_keyMessage _ _ _ _ _
 
+theorem map_layerPath (secretKey : SecretKey) (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex) :
+    φ.map (layerPath secretKey lay tree leaf) = layerPath secretKey lay tree leaf := by
+  simp only [layerPath, map_ite, φ.map_pure, map_treePath]
+
 theorem map_signLayer (secretKey : SecretKey) (index : Index) (lay : Layer) :
     φ.map (signLayer secretKey index lay) = signLayer secretKey index lay := by
   simp only [signLayer, φ.map_bind, map_layerMessage, map_otsSign]
@@ -265,7 +278,7 @@ theorem map_signLayer (secretKey : SecretKey) (index : Index) (lay : Layer) :
   funext result
   cases result with
   | none => simp only [φ.map_pure]
-  | some pair => simp only [φ.map_bind, φ.map_pure, map_treePath]
+  | some pair => simp only [φ.map_bind, φ.map_pure, map_layerPath]
 
 theorem map_signDigestLoop (secretKey : SecretKey) (message : Message)
     (attempts : Nat) (randomness : Randomness) :

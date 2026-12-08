@@ -27,6 +27,14 @@ an axiom other than `propext`, `Classical.choice` and `Quot.sound`: for instance
 #guard_msgs (whitespace := lax) in
 #print axioms leanSphincs.correctness
 
+/-- info: 'leanSphincs.signingFastStandardUsers' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms leanSphincs.signingFastStandardUsers
+
+/-- info: 'leanSphincs.signingFastAutomatedUsers' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms leanSphincs.signingFastAutomatedUsers
+
 open Lean in
 run_cmd do
   let env ← getEnv

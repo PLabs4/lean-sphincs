@@ -160,8 +160,12 @@ theorem queriedInputs_keygen [ShakeTable] (g : QueryImpl HashSpec Id) (seed : Ma
       OracleComp HashSpec (PublicKey × Seeded.SecretKey)) := by
   have h : (Seeded.keygenFromSeed seed : OracleComp HashSpec (PublicKey × Seeded.SecretKey)) =
       (deriveKeys seed : OracleComp HashSpec ShakeOutput) >>= fun keys => do
-        let root ← Seeded.treeRoot (keyParameter keys) topLayer rootTree seed
-        return (⟨root, keyParameter keys⟩, ⟨seed, keyParameter keys, root, keyPrf keys⟩) := rfl
+        let sibling ← Seeded.surrogates (keyParameter keys) seed topLayer
+        let nodes ← Seeded.treeNodes (keyParameter keys) topLayer rootTree seed (keptHeight topLayer) 0
+        let root ← Seeded.spineNode (keyParameter keys) topLayer rootTree sibling nodes.1
+          (layerHeight topLayer - keptHeight topLayer)
+        return (⟨root, keyParameter keys⟩,
+          ⟨seed, keyParameter keys, root, keyPrf keys, nodes.2, sibling⟩) := rfl
   rw [h, queriedInputs_bind]
   have hp : queriedInputs g (deriveKeys seed : OracleComp HashSpec ShakeOutput) =
       [keygenHashInput keyTag .keys seed] := by

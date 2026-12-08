@@ -12,4 +12,4 @@ subtree: a Poisson table, the small-route option, the near certificate and `chec
 are rebuilt from their scalars (`poisOf`, `buildOptD`, `buildOptND`).
 
 Each kept subtree is a module `H34/T.lean` (`T` from its tag: `B34` for `h34_b34`, the tag holding `r`), which imports
-the modules `Data`, `Small` and `Checks*` beside it. -/
+the modules `Data`, `Small`, `Levels*` and `Checks*` beside it. -/

@@ -1,6 +1,7 @@
 module
 
-public import Scheme.Forgery
+public import Proof.Generic.Forgery
+public import Proof.Scheme.Basic
 public import VCVio.OracleComp.QueryTracking.WriterCost
 
 @[expose] public section

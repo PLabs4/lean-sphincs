@@ -4,7 +4,7 @@ public import Proof.Certificates.H34.B21.Data
 
 @[expose] public section
 
-/-! The certificate `h34_b21` (`Certificates/H34.lean`): the checks of its Poisson tables and of its small route. -/
+/-! The certificate `h34_b21` (`Certificates/H34.lean`): the checks of its Poisson tables and of the option and the near certificate of its small route. -/
 
 namespace leanSphincs.Security.H0
 
@@ -22,9 +22,6 @@ theorem small_h34_b21_ok : checkOptD 144 34 21 18 9 tab_h34_b21 small_h34_b21 = 
 
 theorem near_h34_b21_ok : checkOptN 34 18 9 tab_h34_b21 near_h34_b21 = true :=
     checkOptN_buildD (by decide +kernel)
-
-theorem check_h34_b21_ok : ForsPotential.checkSmallLD 144 36 34 21 9 715800 477350732157781196274723236447182437482496 segs_h34_b21 small_h34_b21.cthr small_h34_b21.B
-    (2 ^ 21 * near_h34_b21.En) cut_h34_b21 = true := by decide +kernel
 
 theorem tabc_h34_b21_0_ok : checkPT tabc_h34_b21_0 = true := checkPT_poisOf (by decide +kernel)
 

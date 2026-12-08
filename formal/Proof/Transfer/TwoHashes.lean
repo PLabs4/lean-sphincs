@@ -1,8 +1,7 @@
 module
 
 public import Model.SignatureScheme
-public import Scheme.Shake
-public import Scheme.DigestBytes
+public import Proof.Generic.DigestBytes
 /-!
 # A signature scheme with two hashes, over the permutation
 
@@ -20,30 +19,6 @@ open scoped ENNReal
 namespace leanSphincs.Transfer
 
 open Model Keccak
-
-/-- Keccak-256 over `π`: `⌊n / 136⌋ + 1` calls of `π` for `n` bytes. -/
-def keccak256OverPermutation (m : List UInt8) : OracleComp RandomPermutationOracles DigestBytes :=
-  Digest256.toBytes <$> keccak256With queryPermutation m
-
-/-- SHAKE256 over `π`, read to `outputBytes` bytes: `⌊n / 136⌋ + 1` calls of `π` for `n` bytes and
-`⌊(outputBytes - 1) / 136⌋` more. -/
-def shake256OverPermutation (m : List UInt8) (outputBytes : ℕ) :
-    OracleComp RandomPermutationOracles (Vector UInt8 outputBytes) :=
-  shake256With queryPermutation m outputBytes
-
-/-- A byte as its residue modulo `256`. -/
-def uInt8EquivFin : UInt8 ≃ Fin 256 where
-  toFun b := b.toFin
-  invFun f := UInt8.ofFin f
-  left_inv _ := rfl
-  right_inv _ := rfl
-
-/-- The digest bytes as a bit vector, little-endian: byte `i` is bits `8 i … 8 i + 7`. -/
-def digestBytesEquivBitVec : DigestBytes ≃ BitVec 256 :=
-  (arrayVectorEquivFin UInt8 32).trans <|
-    (Equiv.arrowCongr (Equiv.refl _) uInt8EquivFin).trans <|
-      finFunctionFinEquiv.trans <| (finCongr (show 256 ^ 32 = 2 ^ 256 by norm_num)).trans
-        ⟨BitVec.ofFin, BitVec.toFin, fun _ ↦ rfl, fun _ ↦ rfl⟩
 
 /-- The two hashes of a signature scheme: `.inl msg` is Keccak-256 of `msg`, answered in `R₁`;
 `.inr (msg, k)` is SHAKE256 of `msg` read as a call of kind `k` reads it, answered in `R₂`. -/

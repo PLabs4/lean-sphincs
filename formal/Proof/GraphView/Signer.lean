@@ -18,7 +18,7 @@ variable [Params] [ShakeTable]
 open Concrete Completeness Graph GraphCorrectness HiddenGraph Prefix PrunedGraph
 
 attribute [local irreducible] firstEncoding encodingAttemptLimit Seeded.forsKey Seeded.forsOpen
-  Seeded.treePath Seeded.signLayer chainWalk sequenceFin encode
+  Seeded.treePath Seeded.layerPath Seeded.treeNodes Seeded.signLayer chainWalk sequenceFin encode
 set_option backward.isDefEq.respectTransparency false
 set_option maxRecDepth 10000
 
@@ -211,7 +211,7 @@ theorem eval_signLayer_assembled (f : QueryImpl HashSpec Id) (parameter : Public
     (hdata : DataCorrect f parameter seed data)
     (htable : CoordinatesCorrect f parameter seed table) (root : Digest) {prf : HashOutput} (index : Index)
     (hland : Landed index) (lay : Layer) :
-    evalWithAnswerFn f (Seeded.signLayer ⟨seed, parameter, root, prf⟩ index lay :
+    evalWithAnswerFn f (Seeded.signLayer (Completeness.honestKey f seed parameter root prf) index lay :
       OracleComp HashSpec (Option (LayerSignature lay))) =
     (firstEncoding f parameter lay (treeIndexAt index lay) (leafIndexAt index lay)
       (data.keyMessage lay (treeIndexAt index lay) (leafIndexAt index lay)) encodingAttemptLimit 0).map
@@ -228,12 +228,20 @@ theorem eval_signLayer_assembled (f : QueryImpl HashSpec Id) (parameter : Public
             OracleComp HashSpec Digest)) := by
     funext chain
     exact htable.1 _ _ _ hactive chain (word chain)
+  have hpath : evalWithAnswerFn f (Seeded.layerPath (Completeness.honestKey f seed parameter root prf) lay
+      (treeIndexAt index lay) (leafIndexAt index lay) :
+        OracleComp HashSpec (Fin (layerHeight lay) → Digest)) =
+      evalWithAnswerFn f (Seeded.treePath parameter lay (treeIndexAt index lay) seed
+        (leafIndexAt index lay) : OracleComp HashSpec (Fin (layerHeight lay) → Digest)) :=
+    Completeness.eval_layerPath f _ (Completeness.keptCorrect_honestKey f seed parameter root prf)
+      index hland lay
   simp only [Seeded.signLayer, Seeded.layerMessage, evalWithAnswerFn_bind, Seeded.otsSign,
-    otsSignFrom_eq_firstEncoding, ← hdata.keyMessage lay _ _ hactive, hdata.treePath _ _ _ hactive, hchains]
+    otsSignFrom_eq_firstEncoding, ← hdata.keyMessage lay _ _ hactive, hdata.treePath _ _ _ hactive,
+    hchains]
   cases firstEncoding f parameter lay (treeIndexAt index lay) (leafIndexAt index lay)
       (data.keyMessage lay (treeIndexAt index lay) (leafIndexAt index lay)) encodingAttemptLimit 0 <;>
     simp only [Option.map_none, Option.map_some, evalWithAnswerFn_pure, evalWithAnswerFn_bind,
-      derivedSecrets, Completeness.otsSecret]
+      derivedSecrets, Completeness.otsSecret, hpath]
 
 theorem eval_finishSign_assembled (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
     (seed : MasterSeed) (data : PublicData) (table : HiddenGraph.Table)
@@ -243,7 +251,7 @@ theorem eval_finishSign_assembled (f : QueryImpl HashSpec Id) (parameter : Publi
     (hland : Landed (digestIndex (evalWithAnswerFn f
       (messageDigest parameter data.root message randomness : OracleComp HashSpec MessageDigest))))
     {prf : HashOutput} :
-    evalWithAnswerFn f (Seeded.finishSign ⟨seed, parameter, data.root, prf⟩ message randomness) =
+    evalWithAnswerFn f (Seeded.finishSign (Completeness.honestKey f seed parameter data.root prf) message randomness) =
       assembled f parameter data table message randomness := by
   simp only [Seeded.finishSign, assembled, evalWithAnswerFn_bind, sequenceLayers,
     Completeness.eval_sequenceDep,

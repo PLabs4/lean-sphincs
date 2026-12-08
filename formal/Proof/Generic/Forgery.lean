@@ -1,6 +1,6 @@
 module
 
-public import Scheme.Definitions
+public import Proof.Generic.Definitions
 
 @[expose] public section
 

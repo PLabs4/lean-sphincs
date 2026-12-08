@@ -1,7 +1,7 @@
 module
 
 public import Model.SufCma
-public import Scheme.TwoHashes
+public import Proof.Transfer.TwoHashes
 
 /-!
 # The SUF-CMA game of a two-hash scheme, written with its hashes

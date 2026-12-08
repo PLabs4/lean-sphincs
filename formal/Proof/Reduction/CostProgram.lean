@@ -196,19 +196,19 @@ theorem fixed_signCostDetLoop (f : QueryImpl HashSpec Id) (parameter : PublicPar
     (hdata : DataCorrect f parameter seed data) (htable : CoordinatesCorrect f parameter seed table)
     (prf : HashOutput) (message : Message) (attempts : Nat) (start : Randomness) :
     simulateQ (fixedCostSource f table) (signCostSourceLoop parameter data message attempts start) =
-      simulateQ (fixedWorldCost f) (liftM (seededFrom ⟨seed, parameter, data.root, prf⟩ message attempts start) :
+      simulateQ (fixedWorldCost f) (liftM (seededFrom (Completeness.honestKey f seed parameter data.root prf) message attempts start) :
         OracleComp OracleWorld (Option Signature)) := by
   induction attempts generalizing start with
   | zero =>
       simp only [signCostSourceLoop, seededFrom, Seeded.signDigestLoop, pure_bind, simulateQ_pure,
         liftM_pure]
   | succ attempts ih =>
-      have hX : seededFrom ⟨seed, parameter, data.root, prf⟩ message (attempts + 1) start =
-          (Seeded.signAttempt ⟨seed, parameter, data.root, prf⟩ message start :
+      have hX : seededFrom (Completeness.honestKey f seed parameter data.root prf) message (attempts + 1) start =
+          (Seeded.signAttempt (Completeness.honestKey f seed parameter data.root prf) message start :
               OracleComp HashSpec (Option Index)) >>= fun result =>
                 match result with
-                | some _ => Seeded.finishSign ⟨seed, parameter, data.root, prf⟩ message start
-                | none => seededFrom ⟨seed, parameter, data.root, prf⟩ message attempts (start + 1) := by
+                | some _ => Seeded.finishSign (Completeness.honestKey f seed parameter data.root prf) message start
+                | none => seededFrom (Completeness.honestKey f seed parameter data.root prf) message attempts (start + 1) := by
         simp only [seededFrom, Seeded.signDigestLoop, bind_assoc]
         refine bind_congr fun result => ?_
         cases result <;> simp
@@ -240,12 +240,12 @@ theorem signCostDet_correct (f : QueryImpl HashSpec Id) (parameter : PublicParam
     (hrnd : ∀ message, f (randomizerHashInput prf parameter message) = rnd message)
     (message : Message) :
     simulateQ (fixedCostSource f table) (signCostDet parameter data rnd message) =
-      simulateQ (fixedWorldCost f) (liftM (Seeded.sign ⟨seed, parameter, data.root, prf⟩ message :
+      simulateQ (fixedWorldCost f) (liftM (Seeded.sign (Completeness.honestKey f seed parameter data.root prf) message :
         OracleComp HashSpec (Option Signature)) : OracleComp OracleWorld (Option Signature)) := by
-  have hX : (Seeded.sign ⟨seed, parameter, data.root, prf⟩ message :
+  have hX : (Seeded.sign (Completeness.honestKey f seed parameter data.root prf) message :
       OracleComp HashSpec (Option Signature)) =
       (deriveRandomizer prf parameter message : OracleComp HashSpec Randomness) >>= fun base =>
-        seededFrom ⟨seed, parameter, data.root, prf⟩ message digestAttemptLimit base := by
+        seededFrom (Completeness.honestKey f seed parameter data.root prf) message digestAttemptLimit base := by
     rw [seededSign_eq]
     rfl
   rw [hX, fixedWorldCost_lift_hash]
@@ -265,7 +265,7 @@ theorem fixedCostSource_interactionDet (f : QueryImpl HashSpec Id) (parameter : 
       (fixedWorldCost f).writerTMapBase
         (QueryImpl.ofLift OracleWorld
           (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) +
-          signingOracle ⟨seed, parameter, data.root, prf⟩) := by
+          signingOracle (Completeness.honestKey f seed parameter data.root prf)) := by
   funext request
   cases request with
   | inl request =>
@@ -281,12 +281,12 @@ theorem fixedCostSource_interactionDet (f : QueryImpl HashSpec Id) (parameter : 
       change ((fixedCostSource f table).writerTMapBase
         (QueryImpl.withLogging (spec := SigningSpec) (m := OracleComp CostSpec)
           (fun message => signCostDet parameter data rnd message))) message =
-        ((fixedWorldCost f).writerTMapBase (signingOracle ⟨seed, parameter, data.root, prf⟩)) message
+        ((fixedWorldCost f).writerTMapBase (signingOracle (Completeness.honestKey f seed parameter data.root prf))) message
       rw [signingOracle, map_logging_query, map_logging_query]
       have hsign : (fun message => simulateQ (fixedCostSource f table)
           (signCostDet parameter data rnd message)) =
           (fun message => simulateQ (fixedWorldCost f)
-            (liftM (Seeded.sign ⟨seed, parameter, data.root, prf⟩ message :
+            (liftM (Seeded.sign (Completeness.honestKey f seed parameter data.root prf) message :
               OracleComp HashSpec (Option Signature)) : OracleComp OracleWorld (Option Signature))) := by
         funext message
         exact signCostDet_correct f parameter seed data table hdata htable prf rnd hrnd message
@@ -304,7 +304,7 @@ theorem fixedCostSource_restDet (f : QueryImpl HashSpec Id) (parameter : PublicP
         let pk : PublicKey := ⟨data.root, parameter⟩
         let (forgery, log) ← (simulateQ (QueryImpl.ofLift OracleWorld
           (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) +
-          signingOracle ⟨seed, parameter, data.root, prf⟩) (adversary.main pk)).run
+          signingOracle (Completeness.honestKey f seed parameter data.root prf)) (adversary.main pk)).run
         let verified ← liftM (Concrete.verify pk forgery.message forgery.signature : OracleComp HashSpec Bool)
         return decide (SigningTranscript.Valid log ∧ ¬SigningTranscript.Contains log forgery) && verified) := by
   simp only [costRestDet, simulateQ_bind, simulateQ_pure, QueryImpl.simulateQ_writerTMapBase_run,

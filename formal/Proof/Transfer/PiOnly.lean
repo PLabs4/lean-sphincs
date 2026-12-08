@@ -1,7 +1,7 @@
 module
 
 public import Proof.Transfer.Signature
-public import Scheme.TwoHashes
+public import Proof.Transfer.TwoHashes
 public import Proof.Transfer.GameWithHash
 public import Proof.Transfer.CostCombinators
 

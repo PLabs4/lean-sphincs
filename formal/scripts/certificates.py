@@ -940,6 +940,39 @@ def small_lhsL(b, N, qh, segs, B, cN, J):
     Nr = Fr(N, 2 ** b * 2 ** FA)
     return (segsSumD(Nr, 2 ** D * B, contactC(b, cN), J, 0, segs) + Fr(qh, 2 ** 60)) / qh
 
+# The kernel checks the segments chunk by chunk (its time is quadratic in the length of a list): a chunk starts
+# from the state (lo, W, prev) that the segments below it leave, `checkChunkLD`; `checkSmallLD_of_chunks`
+# (Certificates/BuildLevels.lean) gives `checkSmallLD` from the chunks.
+
+SEG_CHUNK = 64             # segments per chunk
+
+def segsW(lo, W, segs):
+    """segsW (Checkers/Levels.lean)"""
+    for top, r in segs:
+        W, lo = W + Fr(max(0, top - lo)) * (2 - r) / 2 ** D, top
+    return W
+
+def checkChunkL(b, N, B, cN, J, st, segs, st2, S):
+    """checkChunkLD (Checkers/Levels.lean)"""
+    lo, W, prev = st
+    Nr = Fr(N, 2 ** b * 2 ** FA)
+    return (segsOKD(Nr, lo, W, prev, segs) and segsLast(lo, segs) == st2[0] and segsW(lo, W, segs) == st2[1] and
+            (segs[-1][1] if segs else prev) == st2[2] and
+            segsSumD(Nr, 2 ** D * B, contactC(b, cN), J, lo, segs) <= S)
+
+def seg_chunks(b, N, segs, B, cN, J):
+    """the chunks (state before, segments, cost) of the segments, and the state after the last"""
+    Nr = Fr(N, 2 ** b * 2 ** FA)
+    st, out = (0, Fr(0), segs[0][1]), []
+    for i in range(0, len(segs), SEG_CHUNK):
+        ch = segs[i:i + SEG_CHUNK]
+        st2 = (ch[-1][0], segsW(st[0], st[1], ch), ch[-1][1])
+        S = segsSumD(Nr, 2 ** D * B, contactC(b, cN), J, st[0], ch)
+        assert checkChunkL(b, N, B, cN, J, st, ch, st2, S)
+        out.append((st, ch, S))
+        st = st2
+    return out, st
+
 def make_segs(b, N, qh, floor):
     """the segments: geometric tops, each rate the least that meets its segment's conditions (rounded up)"""
     V = VC * (VC - 1)
@@ -1027,6 +1060,11 @@ def assemble_covers(b, segs, results):
 def q(x):
     x = Fr(x)
     return str(x.numerator) if x.denominator == 1 else '%d / %d' % (x.numerator, x.denominator)
+
+def qt(x):
+    """q with its type: a long list of typed literals elaborates in linear time (quadratic without the types)"""
+    x = Fr(x)
+    return '(%d : ℚ)' % x.numerator + ('' if x.denominator == 1 else ' / %d' % x.denominator)
 
 # The checkers and the builders take the digest size (`checkRateD 144`, `buildOptD 144`, ...), the small-route
 # check also the chain bound (`checkSmallLD 144 36`).
@@ -1129,11 +1167,30 @@ def emit_one(out, c):
                % (tag, H, k, a, tag, tag))
     out.append('/-- The cut of the capped near forecasts. -/')
     out.append('def cut_%s : ℕ := %d\n' % (tag, c['J']))
+    chunks, last = seg_chunks(b, N, c['segs'], c['o'].B, 2 ** b * on.En, c['J'])
+    args = '%d %d %d %d %d %d small_%s.B (2 ^ %d * near_%s.En) cut_%s' % (D, VC, H, b, a, N, tag, b, tag, tag)
+    for j, (st, ch, S) in enumerate(chunks + [(last, None, None)]):
+        out.append('/-- The state %s: the top, the arming cost and the rate of the last segment. -/'
+                   % ('after the last chunk' if ch is None else 'before chunk %d of the segments' % j))
+        out.append('def lvl_%s_%d : ℕ × ℚ × ℚ := (%d, %s, %s)\n' % (tag, j, st[0], q(st[1]), q(st[2])))
+        if ch is None: break
+        out.append('/-- Chunk %d of the segments. -/' % j)
+        out.append('def segs_%s_%d : List (ℕ × ℚ) := [\n    %s]\n' % (
+            tag, j, ',\n    '.join('((%d : ℕ), %s)' % (tp, qt(r)) for tp, r in ch)))
+        out.append('/-- The cost of chunk %d. -/' % j)
+        out.append('def lvlsum_%s_%d : ℚ := %s\n' % (tag, j, q(S)))
+        out.append('theorem check_%s_%d_ok : ForsPotential.checkChunkLD %s\n'
+                   '    lvl_%s_%d segs_%s_%d lvl_%s_%d lvlsum_%s_%d = true := by decide +kernel\n'
+                   % (tag, j, args, tag, j, tag, j, tag, j + 1, tag, j))
     out.append('/-- The segments of the graded rates: `(top, ρ)`, the levels below `top` and above the previous top. -/')
-    out.append('def segs_%s : List (ℕ × ℚ) := [\n    %s]\n' % (tag, ',\n    '.join('(%d, %s)' % (tp, q(r)) for tp, r in c['segs'])))
+    out.append('def segs_%s : List (ℕ × ℚ) :=\n    %s\n' % (tag, ' ++ '.join('segs_%s_%d' % (tag, j) for j in range(len(chunks)))))
+    n = len(chunks) - 1
+    opens = ['(ForsPotential.checkChunkLD_append ' * len(range(i, min(i + 3, n))) for i in range(0, n, 3)]
+    proof = '\n    '.join([''] + [o.rstrip() for o in opens[:-1]] + opens[-1:]) if n else ' '
+    proof += 'check_%s_0_ok' % tag + ''.join('\n    check_%s_%d_ok)' % (tag, j) for j in range(1, n + 1))
     out.append('theorem check_%s_ok : ForsPotential.checkSmallLD %d %d %d %d %d %d %d segs_%s small_%s.cthr small_%s.B\n'
-               '    (2 ^ %d * near_%s.En) cut_%s = true := by decide +kernel\n'
-               % (tag, D, VC, H, b, a, N, c['qh'], tag, tag, tag, b, tag, tag))
+               '    (2 ^ %d * near_%s.En) cut_%s = true :=\n  ForsPotential.checkSmallLD_of_chunks%s\n    (by decide +kernel)\n'
+               % (tag, D, VC, H, b, a, N, c['qh'], tag, tag, tag, b, tag, tag, proof))
     names = {'': [], 'h': []}
     for kind, lst, chk, of in (('', c['covers'], 'checkCoverWD', 'checkCoverWD_of_pt'),
                                ('h', c['heavy'], 'checkCoverHD', 'checkCoverHD_of_pt')):
@@ -1174,13 +1231,18 @@ def emit_one(out, c):
 # of `emit` cut into modules by name: for a kept subtree with tag T (`h34_b34`, `h34_b21`), in `H34/<T'>/`
 # (T' = `B34`, `B21`):
 #   * Data.lean: every definition, no check;
-#   * Small.lean: the checks of the tables and of the small route;
+#   * Small.lean: the checks of the tables and of the small route's option and near certificate;
+#   * Levels<i>.lean: the checks of the chunks of the small route at graded rates (`check_*_<j>_ok`), cut where the
+#     estimated kernel time of a module would pass LEVEL_CHUNK seconds (LEVEL_COST: about 1.7 s for a chunk);
 #   * Checks<i>.lean: the checks of the cover options (`large*_ok`), cut where the estimated kernel time of a module
 #     would pass OPT_CHUNK seconds (OPT_COST: about 2.2 s for an option `.J`, 0.7 s for an option `.F`);
-#   * H34/<T'>.lean: the checks of the covers, importing the modules above.
+#   * H34/<T'>.lean: the small route at graded rates from its chunks and the checks of the covers, importing the
+#     modules above.
 # A module imports the modules that declare the names it uses.
 OPT_COST = {'J': 2.2, 'F': 0.7}
 OPT_CHUNK = 9.0
+LEVEL_COST = 1.7
+LEVEL_CHUNK = 7.0
 
 CERT_NAME = re.compile(r'^([a-z]+\d*)_(h\d+_b\d+)(_.*)?$')
 
@@ -1229,15 +1291,17 @@ def write_layout(path, text):
             part = 'Checks'
         elif pre.startswith('cover'):
             part = ''
+        elif pre == 'check':
+            part = 'Levels' if suf != '_ok' else ''
         else:
             part = 'Small'
-        if part == 'Checks':
-            c = OPT_COST[kind_of[name[:-len('_ok')]]]
-            i, acc = cost.get(tag, (0, 0.0))
-            if acc > 0 and acc + c > OPT_CHUNK:
+        if part in ('Checks', 'Levels'):
+            c, top = (OPT_COST[kind_of[name[:-len('_ok')]]], OPT_CHUNK) if part == 'Checks' else (LEVEL_COST, LEVEL_CHUNK)
+            i, acc = cost.get((tag, part), (0, 0.0))
+            if acc > 0 and acc + c > top:
                 i, acc = i + 1, 0.0
-            cost[tag] = (i, acc + c)
-            part = 'Checks%d' % i
+            cost[tag, part] = (i, acc + c)
+            part = '%s%d' % (part, i)
         mod = base + '.' + sub + ('.' + part if part else '')
         mods[tag].setdefault(mod, []).extend(pending + [p])
         pending = []
@@ -1264,18 +1328,20 @@ def write_layout(path, text):
             if part == 'Data':
                 deps = heads + [x for x in deps if x not in heads]
             what = {
-                'Data': 'The certificate `%s` (`Certificates/%s`): its definitions, checked in the modules beside this one.',
-                'Small': 'The certificate `%s` (`Certificates/%s`): the checks of its Poisson tables and of its small route.',
-                '': 'The certificate `%s` (`Certificates/%s`): the checks of its covers.',
-            }.get(part, 'The certificate `%%s` (`Certificates/%%s`): the checks of its cover options, part %s.' %
-                  part[len('Checks'):]) % (tag, hname)
+                'Data': 'its definitions, checked in the modules beside this one.',
+                'Small': 'the checks of its Poisson tables and of the option and the near certificate of its small route.',
+                '': 'its small route at graded rates from its chunks, and the checks of its covers.',
+                'Levels': 'the checks of the chunks of its small route at graded rates, part %s.' % part[len('Levels'):],
+                'Checks': 'the checks of its cover options, part %s.' % part[len('Checks'):],
+            }[part.rstrip('0123456789')]
+            what = 'The certificate `%s` (`Certificates/%s`): %s' % (tag, hname, what)
             files[mod] = module_text(ps, deps, what)
     # the height: the documentation of the header, and the kept subtrees
     doc = doc.rstrip('\n')
     assert doc.endswith(' -/')
     eg = '`%s` for `%s`' % (upper1(configs[0].split('_', 1)[1]), configs[0])
     doc = doc[:-3] + ('\n\nEach kept subtree is a module `%s/T.lean` (`T` from its tag: %s, the tag holding `r`), '
-                      'which imports\nthe modules `Data`, `Small` and `Checks*` beside it. -/' % (hname[:-len('.lean')], eg))
+                      'which imports\nthe modules `Data`, `Small`, `Levels*` and `Checks*` beside it. -/' % (hname[:-len('.lean')], eg))
     files[base] = 'module\n\n' + '\n'.join(['public import %s.%s' % (base, upper1(t.split('_', 1)[1])) for t in configs]) + '\n\n' + doc + '\n'
     if os.path.isdir(d):
         shutil.rmtree(d)

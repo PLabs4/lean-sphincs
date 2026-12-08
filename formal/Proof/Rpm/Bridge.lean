@@ -1,6 +1,6 @@
 module
 
-public import Scheme.OverPermutation
+public import Proof.Rpm.TwoHashes
 public import Proof.Rom.Game
 public import Proof.Reduction.Natural
 public import Proof.Scheme.Bytes

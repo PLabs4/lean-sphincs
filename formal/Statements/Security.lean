@@ -7,7 +7,7 @@ public import Proof.Rpm.Headline
 /-!
 # leanSphincs: the security theorems
 
-The scheme (`Scheme/Definitions.lean`): 18-byte hash values, a hypertree of three layers of heights
+The scheme (`Proof/Generic/Definitions.lean`): 18-byte hash values, a hypertree of three layers of heights
 22, 6 and 6, WOTS+C with 36 chains of length 16 and target sum 340, FORS with 18 trees of height 9.
 The standard users' key keeps `2^9` leaves of the top layer, the automated users' key all `2^22`.
 
@@ -25,6 +25,9 @@ Obligation: the scheme is stateless, so the application must stop a key after `N
 Not covered: several keys; quantum adversaries; messages of other than 288 bits; a signer other than
 the deterministic one of the model (`Seeded.sign`); a seed that is not uniformly random; the link
 between this model and an implementation.
+
+Stated on the proofs' form of the scheme (`Proof/Generic/`). The restatement on `Scheme/Spec.lean`,
+through the bridge of `Proof/Spec/`, is in progress.
 -/
 
 namespace leanSphincs

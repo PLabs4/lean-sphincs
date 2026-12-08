@@ -7,7 +7,8 @@ public import Proof.Certificates.Build
 
 /-! Certificates rebuilt from their scalars, at a digest of `D` bits. `buildOptD` and `buildOptND` rebuild an
 option and a near certificate, which pass `checkOptF` and `checkOptN` by construction. A cover is checked
-option by option: `checkOptBD` on one option, `chainQD` on the thresholds and the bounds of all. -/
+option by option: `checkOptBD` on one option, `chainQD` on the thresholds and the bounds of all. The small
+route at graded rates is checked chunk by chunk: `checkChunkLD` on a chunk, `checkSmallLD_of_chunks` from all. -/
 
 set_option exponentiation.threshold 512
 
@@ -202,5 +203,71 @@ theorem checkOptN_buildD {D H b k a : ℕ} {t : PoisT} (h : buildOkN t (buildOpt
   exact (meanZ_eq (P := D + 63) _ ln hp).trans_le (le_rup _ _)
 
 end leanSphincs.Security.H0
+
+/-! ### The small route chunk by chunk -/
+
+namespace leanSphincs.Security.ForsPotential
+
+open leanSphincs.Security.H0
+
+theorem segsLast_append : ∀ (s s' : List (ℕ × ℚ)) (lo : ℕ), segsLast lo (s ++ s') = segsLast (segsLast lo s) s'
+  | [], _, _ => rfl
+  | (top, _) :: rest, s', _ => by simp only [List.cons_append, segsLast, segsLast_append rest s' top]
+
+theorem segsRate_append : ∀ (s s' : List (ℕ × ℚ)) (prev : ℚ), segsRate prev (s ++ s') = segsRate (segsRate prev s) s'
+  | [], _, _ => rfl
+  | (_, r) :: rest, s', _ => by simp only [List.cons_append, segsRate, segsRate_append rest s' r]
+
+theorem segsW_append (D : ℕ) : ∀ (s s' : List (ℕ × ℚ)) (lo : ℕ) (W : ℚ),
+    segsW D lo W (s ++ s') = segsW D (segsLast lo s) (segsW D lo W s) s'
+  | [], _, _, _ => rfl
+  | (top, _) :: rest, s', _, _ => by simp only [List.cons_append, segsW, segsLast, segsW_append D rest s' top]
+
+theorem segsOKD_append (D v : ℕ) (Nr : ℚ) : ∀ (s s' : List (ℕ × ℚ)) (lo : ℕ) (W prev : ℚ),
+    segsOKD D v Nr lo W prev (s ++ s') =
+      (segsOKD D v Nr lo W prev s && segsOKD D v Nr (segsLast lo s) (segsW D lo W s) (segsRate prev s) s')
+  | [], _, _, _, _ => by simp only [List.nil_append, segsOKD, segsLast, segsW, segsRate, Bool.true_and]
+  | (top, r) :: rest, s', _, _, _ => by
+      simp only [List.cons_append, segsOKD, segsLast, segsW, segsRate, segsOKD_append D v Nr rest s' top,
+        Bool.and_assoc]
+
+theorem segsSumD_append (D : ℕ) (Nr PB c : ℚ) (J : ℕ) : ∀ (s s' : List (ℕ × ℚ)) (lo : ℕ),
+    segsSumD D Nr PB c J lo (s ++ s') = segsSumD D Nr PB c J lo s + segsSumD D Nr PB c J (segsLast lo s) s'
+  | [], _, _ => by simp only [List.nil_append, segsSumD, segsLast, zero_add]
+  | (top, _) :: rest, s', _ => by
+      simp only [List.cons_append, segsSumD, segsLast, segsSumD_append D Nr PB c J rest s' top, add_assoc]
+
+/-- Two chunks in a row are a chunk. -/
+theorem checkChunkLD_append {D v H b a N : ℕ} {B cN : ℚ} {J : ℕ} {st st' st'' : ℕ × ℚ × ℚ}
+    {s s' : List (ℕ × ℚ)} {S S' : ℚ} (h : checkChunkLD D v H b a N B cN J st s st' S = true)
+    (h' : checkChunkLD D v H b a N B cN J st' s' st'' S' = true) :
+    checkChunkLD D v H b a N B cN J st (s ++ s') st'' (S + S') = true := by
+  simp only [checkChunkLD, Bool.and_eq_true, decide_eq_true_eq] at h h' ⊢
+  obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ := h
+  obtain ⟨⟨⟨⟨g1, g2⟩, g3⟩, g4⟩, g5⟩ := h'
+  rw [segsOKD_append, segsLast_append, segsW_append, segsRate_append, segsSumD_append, h2, h3, h4,
+    Bool.and_eq_true]
+  exact ⟨⟨⟨⟨⟨h1, g1⟩, g2⟩, g3⟩, g4⟩, add_le_add h5 g5⟩
+
+/-- The small-route check from its segments checked chunk by chunk. -/
+theorem checkSmallLD_of_chunks {D v H b a N qh : ℕ} {segs : List (ℕ × ℚ)} {cthr B cN : ℚ} {J : ℕ}
+    {st st' : ℕ × ℚ × ℚ} {S : ℚ} (h : checkChunkLD D v H b a N B cN J st segs st' S = true)
+    (he : checkSmallEndD D v H b N qh segs cthr B cN J st st' S = true) :
+    checkSmallLD D v H b a N qh segs cthr B cN J = true := by
+  obtain ⟨lo, W, r0⟩ := st
+  simp only [checkChunkLD, checkSmallEndD, Bool.and_eq_true, decide_eq_true_eq] at h he
+  obtain ⟨⟨⟨⟨h1, h2⟩, -⟩, -⟩, h5⟩ := h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨e1, e2⟩, e3⟩, e4⟩, g1⟩, g2⟩, g3⟩, g4⟩, g5⟩, g6⟩, g7⟩, g8⟩, g9⟩, g10⟩, g11⟩, g12⟩ := he
+  subst e1 e2
+  cases segs with
+  | nil => simp only [List.head?_nil, Option.map_none, reduceCtorEq] at e3
+  | cons x rest =>
+    obtain ⟨top, r⟩ := x
+    simp only [List.head?_cons, Option.map_some, Option.some.injEq] at e3
+    subst e3
+    simp only [checkSmallLD, Bool.and_eq_true, decide_eq_true_eq]
+    exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨g1, h1⟩, h2.trans e4⟩, g2⟩, g3⟩, g4⟩, g5⟩, g6⟩, g7⟩, g8⟩, g9⟩, g10⟩, g11⟩, by linarith⟩
+
+end leanSphincs.Security.ForsPotential
 
 end

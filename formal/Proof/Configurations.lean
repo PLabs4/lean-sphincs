@@ -17,7 +17,7 @@ variable [Params]
 
 open Concrete Completeness
 
-attribute [local irreducible] Seeded.treeNode Seeded.spineNode Seeded.treeRoot chainWalk
+attribute [local irreducible] Seeded.treeNode Seeded.treeNodes Seeded.spineNode Seeded.treeRoot chainWalk
 set_option backward.isDefEq.respectTransparency false
 
 def hashCallCost : SchemeHashSpec.Domain → Nat
@@ -174,6 +174,24 @@ theorem permutations_treeNode (f : QueryImpl SchemeHashSpec Id) (parameter : Pub
       rw [pow_succ, hq, show (q + 1) * 2 - 1 = 2 * q + 1 by omega, Nat.add_sub_cancel]
       ring
 
+theorem permutations_treeNodes (f : QueryImpl SchemeHashSpec Id) (parameter : PublicParameter)
+    (lay : Layer) (tree : TreeIndex) (seed : MasterSeed) (level nodeIdx : Nat) :
+    permutations f (Seeded.treeNodes parameter lay tree seed level nodeIdx :
+      OracleComp SchemeHashSpec (Digest × (Nat → Nat → Digest))) = keygenLeafCost * 2 ^ level + (2 ^ level - 1) * nodeCost := by
+  induction level generalizing nodeIdx with
+  | zero =>
+      simp only [Seeded.treeNodes, permutations_bind, permutations_oneTimePublicKey,
+        permutations_leafHash, permutations_pure, keygenLeafCost, pow_zero, Nat.mul_one, Nat.sub_self, Nat.zero_mul,
+        Nat.add_zero]
+  | succ level ih =>
+      simp only [Seeded.treeNodes, permutations_bind, ih, permutations_tweakableHash,
+        permutations_pure, nodePayload,
+        List.length_append, bytesLE_length]
+      obtain ⟨q, hq⟩ : ∃ q, 2 ^ level = q + 1 :=
+        ⟨2 ^ level - 1, (Nat.sub_add_cancel Nat.one_le_two_pow).symm⟩
+      rw [pow_succ, hq, show (q + 1) * 2 - 1 = 2 * q + 1 by omega, Nat.add_sub_cancel]
+      ring
+
 theorem permutations_surrogates (f : QueryImpl SchemeHashSpec Id) (parameter : PublicParameter)
     (seed : MasterSeed) (lay : Layer) :
     permutations f (Seeded.surrogates parameter seed lay : OracleComp SchemeHashSpec (Nat → Digest)) =
@@ -199,9 +217,7 @@ theorem keygen_permutations (f : QueryImpl SchemeHashSpec Id) (seed : MasterSeed
     permutations f (Seeded.keygenFromSeed seed :
       OracleComp SchemeHashSpec (PublicKey × Seeded.SecretKey)) = keygenPermutationCost := by
   simp only [Seeded.keygenFromSeed, deriveKeys, permutations_bind, permutations_deriveSecrets,
-    permutations_pure, Nat.add_zero]
-  rw [Seeded.treeRoot]
-  simp only [permutations_bind, permutations_surrogates, permutations_treeNode,
+    permutations_pure, Nat.add_zero, permutations_surrogates, permutations_treeNodes,
     permutations_spineNode, keygenPermutationCost]
   ring
 

@@ -361,6 +361,20 @@ theorem Only.treeNode (parameter : PublicParameter) (lay : Layer) (tree : TreeIn
         Short.Only.bind (Only.treeNode parameter lay tree seed level _) (fun _ =>
           Short.Only.tweakableHash32 _ _ _ (by rw [nodePayload_length]; omega)))
 
+theorem Only.treeNodes (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
+    (seed : MasterSeed) : ∀ level nodeIdx, Short.Only (treeNodes parameter lay tree seed level nodeIdx :
+      OracleComp HashSpec (Digest × (Nat → Nat → Digest)))
+  | 0, nodeIdx => by
+      rw [leanSphincs.Seeded.treeNodes]
+      exact Short.Only.bind (Only.oneTimePublicKey _ _ _ _ _) (fun _ =>
+        Short.Only.bind (Short.Only.leafHash _ _ _ _ _) (fun _ => Short.Only.pure' _))
+  | level + 1, nodeIdx => by
+      rw [leanSphincs.Seeded.treeNodes]
+      exact Short.Only.bind (Only.treeNodes parameter lay tree seed level _) (fun _ =>
+        Short.Only.bind (Only.treeNodes parameter lay tree seed level _) (fun _ =>
+          Short.Only.bind (Short.Only.tweakableHash32 _ _ _ (by rw [nodePayload_length]; omega))
+            (fun _ => Short.Only.pure' _)))
+
 theorem Only.forsSecret (parameter : PublicParameter) (index : Index) (κ : FTree) (leaf : FLeaf)
     (seed : MasterSeed) :
     Short.Only (forsSecret parameter index κ leaf seed : OracleComp HashSpec Digest) :=
@@ -441,7 +455,17 @@ theorem Only.keygenFromSeed (seed : MasterSeed) :
     Short.Only (keygenFromSeed seed : OracleComp HashSpec (PublicKey × SecretKey)) := by
   unfold leanSphincs.Seeded.keygenFromSeed
   exact Short.Only.bind (Short.Only.deriveKeys _) (fun _ =>
-    Short.Only.bind (Only.treeRoot _ _ _ _) (fun _ => Short.Only.pure' _))
+    Short.Only.bind (Only.surrogates _ _ _) (fun _ =>
+      Short.Only.bind (Only.treeNodes _ _ _ _ _ _) (fun _ =>
+        Short.Only.bind (Only.spineNode _ _ _ _ _ _) (fun _ => Short.Only.pure' _))))
+
+theorem Only.layerPath (secretKey : SecretKey) (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex) :
+    Short.Only (layerPath secretKey lay tree leaf :
+      OracleComp HashSpec (Fin (layerHeight lay) → Digest)) := by
+  unfold leanSphincs.Seeded.layerPath
+  split
+  · exact Short.Only.pure' _
+  · exact Only.treePath _ _ _ _ _
 
 omit [ShakeTable] in
 theorem Only.signAttempt (secretKey : SecretKey) (message : Message) (randomness : Randomness) :
@@ -465,14 +489,14 @@ theorem Only.signLayer (secretKey : SecretKey) (index : Index) (lay : Layer) :
       Short.Only (do
         let some (counter, values) ← leanSphincs.Seeded.otsSignFrom secretKey.parameter lay tree leaf
           secretKey.seed message encodingAttemptLimit 0 | return none
-        let path ← leanSphincs.Seeded.treePath secretKey.parameter lay tree secretKey.seed leaf
+        let path ← leanSphincs.Seeded.layerPath secretKey lay tree leaf
         return some (⟨counter, values, path⟩ : LayerSignature lay) :
         OracleComp HashSpec (Option (LayerSignature lay))) := by
     intro message hmsg
     refine Short.Only.bind (Only.otsSignFrom _ _ _ _ _ _ hmsg _ _) (fun result => ?_)
     rcases result with _ | ⟨counter, values⟩
     · exact Short.Only.pure' _
-    · exact Short.Only.bind (Only.treePath _ _ _ _ _) (fun _ => Short.Only.pure' _)
+    · exact Short.Only.bind (Only.layerPath _ _ _ _) (fun _ => Short.Only.pure' _)
   split
   · simp only [bind_assoc, pure_bind]
     exact Short.Only.bind (Only.treeRoot _ _ _ _) (fun root => hrest _ (shortMessage_root root))

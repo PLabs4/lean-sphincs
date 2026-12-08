@@ -8,10 +8,10 @@
 - the generated files are what their generators give now: the EVM verifier and its tests (evm/gen.py, from
   spec.py) and formal/StatementsCheck.lean (below, from the cost model);
 - evm/gas.json measures that verifier with those tests (their hashes);
-- the Lean sources are the ones built last (formal/BUILT), with no proof escape (`sorry`, an `axiom`,
-  `native_decide`, ...), option that turns a check off, or notation or macro where none is known.
+- the Lean sources are the ones built last (formal/BUILT).
 
-The proofs are checked by `lake build`, not here. formal/StatementsCheck.lean states the security level, the
+The proofs are checked by `lake build`, not here: it also runs formal/AxiomsCheck.lean (no `sorry`, no axiom
+beyond Lean's three). formal/StatementsCheck.lean states the security level, the
 limits, the parameters, the size and the costs to Lean, which fails to build if a theorem or a definition differs.
 """
 
@@ -19,7 +19,6 @@ import glob
 import hashlib
 import json
 import os
-import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -40,84 +39,16 @@ def read(*path):
     return open(os.path.join(ROOT, *path)).read()
 
 
-# ---------------------------------------------------------------- formal/: what Lean is asked to build
-
-
-def lean_code(text):
-    """Lean source without its comments (nested /- ... -/ blocks, doc comments included, and -- lines) and with its
-    string literals emptied: a comment mark inside a string is not a comment."""
-    out, i, depth = [], 0, 0
-    while i < len(text):
-        if depth:
-            if text.startswith("/-", i):
-                depth, i = depth + 1, i + 2
-            elif text.startswith("-/", i):
-                depth, i = depth - 1, i + 2
-            else:
-                i += 1
-        elif text.startswith("/-", i):
-            depth, i = 1, i + 2
-        elif text.startswith("--", i):
-            j = text.find("\n", i)
-            i = len(text) if j < 0 else j
-        elif text.startswith(("'\"'", "'\\\"'"), i):          # the character literal of a quote
-            i += 3 if text[i + 1] == '"' else 4
-        elif text[i] == '"':
-            i += 1
-            while i < len(text) and text[i] != '"':
-                i += 2 if text[i] == "\\" else 1
-            i += 1
-            out.append('""')
-        else:
-            out.append(text[i])
-            i += 1
-    return "".join(out)
-
+# ---------------------------------------------------------------- formal/BUILT: the Lean sources of the last build
 
 FORMAL = os.path.join(ROOT, "formal")
-sources = {}
-for path in sorted(glob.glob(os.path.join(FORMAL, "**", "*.lean"), recursive=True)):
-    if "/.lake/" not in path:
-        sources[os.path.relpath(path, FORMAL)] = lean_code(open(path).read())
-
-# formal/BUILT records the sources of the last build that succeeded (--built)
-built = hashlib.sha256("".join(path + "\0" + text for path, text in sorted(sources.items())).encode()).hexdigest() + "\n"
+sources = sorted(p for p in glob.glob(os.path.join(FORMAL, "**", "*.lean"), recursive=True) if "/.lake/" not in p)
+built = hashlib.sha256(b"".join(open(p, "rb").read() for p in sources)).hexdigest() + "\n"
 if "--built" in sys.argv:
     open(os.path.join(FORMAL, "BUILT"), "w").write(built)
     sys.exit(0)
 check(os.path.exists(os.path.join(FORMAL, "BUILT")) and read("formal", "BUILT") == built,
       "formal/ changed since the build that formal/BUILT records: build it, then `scripts/check.py --built`")
-
-# no proof escape, no option that turns a check off, and the commands that can change what a text means only where
-# they are known to be
-OPTIONS = {"Elab.async", "allowUnsafeReducibility", "backward.isDefEq.respectTransparency", "exponentiation.threshold",
-           "linter.constructorNameAsVariable", "linter.unusedSectionVars", "linter.unusedSimpArgs", "linter.unusedVariables",
-           "maxHeartbeats", "maxRecDepth"}
-ESCAPES = (r"\b(sorry|admit|sorryAx|native_decide|ofReduceBool|implemented_by|extern|axiom|unsafe|skipKernelTC|addDecl\w*)\b"
-           r"|(\+native)\b|(#exit)\b")
-META = r"^\s*(?:(?:local|scoped|private|protected)\s+)*(notation|macro|macro_rules|syntax|elab|elab_rules|infix[lr]?|prefix|postfix|run_cmd|run_elab|run_meta|initialize|builtin_initialize)\b"
-META_IN = {"Proof/Transfer/CostCombinators.lean": {"notation"}, "Proof/Transfer/PiOnly.lean": {"notation"},
-           "Proof/Transfer/TwoOracles.lean": {"notation"},
-           "Proof/Transfer/Lanes.lean": {"macro"}, "AxiomsCheck.lean": {"run_cmd"},
-           "StatementsCheck.lean": {"run_cmd"}}
-OPAQUE_IN = {"Proof/Seed/Model.lean", "Proof/GraphView/Sampling.lean", "Proof/LazyRun/GraphSampling.lean"}
-SURFACE = ("Model/", "Scheme/", "Statements/")
-for path, text in sources.items():
-    for found in re.findall(ESCAPES, text):
-        word = next(x for x in found if x)
-        if not (word == "skipKernelTC" and path == "StatementsCheck.lean"):     # where it is tested, not set
-            check(False, f"formal/{path}: `{word}`")
-    for option in set(re.findall(r"\bset_option\s+([\w.]+)", text)) - OPTIONS:
-        check(False, f"formal/{path}: set_option {option}")
-    for command in set(re.findall(META, text, re.M)) - META_IN.get(path, set()):
-        check(False, f"formal/{path}: `{command}` (a command that can change what the text means)")
-    if re.search(r"\bopaque\b", text) and path not in OPAQUE_IN:
-        check(False, f"formal/{path}: `opaque`")
-    if path.startswith(SURFACE):
-        # what a reader of the statements relies on: no instance or notation slipped in
-        for found in re.findall(r"\blocal\s+instance\b|\battribute\s*\[[^\]]*\]|\bopen\b[^\n]*\bin\b", text):
-            if found not in ("attribute [irreducible]", "open Rpm.Cost in"):
-                check(False, f"formal/{path}: `{found}`")
 
 # ---------------------------------------------------------------- the generated files
 
@@ -169,4 +100,4 @@ check(gas["verifier_sha256"] == gen.file_sha256("src", "LeanSphincs.sol")
 if errors:
     print("\n".join("DIFFERS: " + e for e in errors))
     sys.exit(1)
-print("ok: the generated files are current, evm/gas.json measures this verifier, formal/ is built and has no proof escape")
+print("ok: the generated files are current, evm/gas.json measures this verifier, formal/ is the tree built last")

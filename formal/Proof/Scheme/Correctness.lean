@@ -27,7 +27,8 @@ variable [ShakeTable]
 def layerMessageValue (secretKey : Seeded.SecretKey) (index : Index) (lay : Layer) : HashInput :=
   evalWithAnswerFn f (Seeded.layerMessage secretKey index lay : OracleComp HashSpec HashInput)
 
-theorem signLayer_spec (secretKey : Seeded.SecretKey) (index : Index) (lay : Layer)
+/-- The WOTS+C part of a layer of the signer, under any key. -/
+theorem signLayer_ots (secretKey : Seeded.SecretKey) (index : Index) (lay : Layer)
     {part : LayerSignature lay}
     (h : evalWithAnswerFn f (Seeded.signLayer secretKey index lay
         : OracleComp HashSpec (Option (LayerSignature lay))) = some part) :
@@ -35,8 +36,8 @@ theorem signLayer_spec (secretKey : Seeded.SecretKey) (index : Index) (lay : Lay
         (leafIndexAt index lay) secretKey.seed (layerMessageValue f secretKey index lay)
         : OracleComp HashSpec (Option (Counter × (ChainIndex → Digest))))
         = some (part.counter, part.chainValues)
-      ∧ part.path = evalWithAnswerFn f (Seeded.treePath secretKey.parameter lay
-          (treeIndexAt index lay) secretKey.seed (leafIndexAt index lay)
+      ∧ part.path = evalWithAnswerFn f (Seeded.layerPath secretKey lay
+          (treeIndexAt index lay) (leafIndexAt index lay)
           : OracleComp HashSpec (Fin (layerHeight lay) → Digest)) := by
   simp only [layerMessageValue, Seeded.signLayer, evalWithAnswerFn_bind] at h ⊢
   cases hots : evalWithAnswerFn f (otsSign secretKey.parameter lay (treeIndexAt index lay)
@@ -52,12 +53,20 @@ theorem signLayer_spec (secretKey : Seeded.SecretKey) (index : Index) (lay : Lay
       subst h
       exact ⟨rfl, rfl⟩
 
-omit [ShakeTable] in
-theorem treeIndexAt_top (index : Index) : treeIndexAt index topLayer = rootTree := by
-  apply Fin.ext
-  change index.val / 2 ^ (heightBelow topLayer + layerHeight topLayer) = 0
-  rw [layerHeight_top, maxLayerHeight_add]
-  exact Nat.div_eq_of_lt index.isLt
+theorem signLayer_spec (secretKey : Seeded.SecretKey) (hkept : KeptCorrect f secretKey)
+    (index : Index) (hland : Landed index) (lay : Layer)
+    {part : LayerSignature lay}
+    (h : evalWithAnswerFn f (Seeded.signLayer secretKey index lay
+        : OracleComp HashSpec (Option (LayerSignature lay))) = some part) :
+    evalWithAnswerFn f (otsSign secretKey.parameter lay (treeIndexAt index lay)
+        (leafIndexAt index lay) secretKey.seed (layerMessageValue f secretKey index lay)
+        : OracleComp HashSpec (Option (Counter × (ChainIndex → Digest))))
+        = some (part.counter, part.chainValues)
+      ∧ part.path = evalWithAnswerFn f (Seeded.treePath secretKey.parameter lay
+          (treeIndexAt index lay) secretKey.seed (leafIndexAt index lay)
+          : OracleComp HashSpec (Fin (layerHeight lay) → Digest)) := by
+  obtain ⟨hots, hpath⟩ := signLayer_ots f secretKey index lay h
+  exact ⟨hots, hpath.trans (eval_layerPath f secretKey hkept index hland lay)⟩
 
 theorem layerMessageValue_above (secretKey : Seeded.SecretKey) (index : Index) (lay : Layer)
     (hbelow : lay.val + 1 < numLayers) :
@@ -206,7 +215,7 @@ theorem sequenceLayers_spec {α : Layer → Type}
   sequenceDep_spec f computation h
 
 attribute [local irreducible] Seeded.signDigestLoop Seeded.signLayer Seeded.forsOpen
-  Seeded.treePath Seeded.treeNode sequenceFin Seeded.forsKey Seeded.treeRoot
+  Seeded.treePath Seeded.treeNode Seeded.treeNodes sequenceFin Seeded.forsKey Seeded.treeRoot
   Seeded.spineNode
 
 theorem sign_spec (secretKey : Seeded.SecretKey) (message : Message) {signature : Signature}
@@ -234,8 +243,8 @@ theorem sign_spec (secretKey : Seeded.SecretKey) (message : Message) {signature 
   next => exact absurd h (by simp)
 
 /-- The accepting counter recovers the honest leaf, and the pruned path the root of the layer's tree. -/
-theorem eval_layer (secretKey : Seeded.SecretKey) (index : Index) (lay : Layer)
-    (hland : Landed index) (signature : Signature)
+theorem eval_layer (secretKey : Seeded.SecretKey) (hkept : KeptCorrect f secretKey)
+    (index : Index) (lay : Layer) (hland : Landed index) (signature : Signature)
     (h : evalWithAnswerFn f (Seeded.signLayer secretKey index lay
         : OracleComp HashSpec (Option (LayerSignature lay))) = some (signature.layers lay)) :
     evalWithAnswerFn f (otsLeaf secretKey.parameter lay (treeIndexAt index lay)
@@ -250,7 +259,7 @@ theorem eval_layer (secretKey : Seeded.SecretKey) (index : Index) (lay : Layer)
           (leafIndexAt index lay).val) : OracleComp HashSpec Digest)
       = evalWithAnswerFn f (treeRoot secretKey.parameter lay (treeIndexAt index lay)
           secretKey.seed : OracleComp HashSpec Digest) := by
-  obtain ⟨hots, hpath⟩ := signLayer_spec f secretKey index lay h
+  obtain ⟨hots, hpath⟩ := signLayer_spec f secretKey hkept index hland lay h
   refine ⟨?_, ?_⟩
   · rw [eval_otsLeaf_of_otsSign f secretKey.parameter lay (treeIndexAt index lay)
       (leafIndexAt index lay) secretKey.seed _ hots, node_zero]
@@ -259,8 +268,8 @@ theorem eval_layer (secretKey : Seeded.SecretKey) (index : Index) (lay : Layer)
     rw [signaturePath, dite_eq_left hlevel, hpath]
 
 /-- The verifier's walk from any layer up reaches the root of the top layer's tree. -/
-theorem eval_verifyLayers (secretKey : Seeded.SecretKey) (index : Index)
-    (hland : Landed index) (signature : Signature)
+theorem eval_verifyLayers (secretKey : Seeded.SecretKey) (hkept : KeptCorrect f secretKey)
+    (index : Index) (hland : Landed index) (signature : Signature)
     (hlayers : ∀ lay : Layer, evalWithAnswerFn f (Seeded.signLayer secretKey index lay
       : OracleComp HashSpec (Option (LayerSignature lay))) = some (signature.layers lay)) :
     ∀ (r : Nat) (hr : r < numLayers),
@@ -272,13 +281,13 @@ theorem eval_verifyLayers (secretKey : Seeded.SecretKey) (index : Index)
   induction r with
   | zero =>
       intro hr
-      obtain ⟨hleaf, hfold⟩ := eval_layer f secretKey index ⟨0, hr⟩ hland signature (hlayers _)
+      obtain ⟨hleaf, hfold⟩ := eval_layer f secretKey hkept index ⟨0, hr⟩ hland signature (hlayers _)
       rw [verifyLayers, dite_eq_left hr]
       simp only [evalWithAnswerFn_bind, hleaf, hfold, ite_eq_left, evalWithAnswerFn_pure]
       rw [show (⟨0, hr⟩ : Layer) = topLayer from rfl, treeIndexAt_top]
   | succ r ih =>
       intro hr
-      obtain ⟨hleaf, hfold⟩ := eval_layer f secretKey index ⟨r + 1, hr⟩ hland signature (hlayers _)
+      obtain ⟨hleaf, hfold⟩ := eval_layer f secretKey hkept index ⟨r + 1, hr⟩ hland signature (hlayers _)
       rw [verifyLayers, dite_eq_left hr]
       simp only [evalWithAnswerFn_bind, hleaf, hfold, Nat.add_one_ne_zero, ite_false]
       have habove := layerMessageValue_above f secretKey index ⟨r, by omega⟩ hr
@@ -289,6 +298,7 @@ theorem eval_verifyLayers (secretKey : Seeded.SecretKey) (index : Index)
 theorem verify_of_parts (secretKey : Seeded.SecretKey) (message : Message) {signature : Signature}
     (hroot : secretKey.root = evalWithAnswerFn f (Seeded.treeRoot secretKey.parameter topLayer
       rootTree secretKey.seed : OracleComp HashSpec Digest))
+    (hkept : KeptCorrect f secretKey)
     (hparts :
     Landed (digestIndex (digestValue f secretKey message signature.randomness))
       ∧ signature.fors = evalWithAnswerFn f (Seeded.forsOpen secretKey.parameter
@@ -311,7 +321,7 @@ theorem verify_of_parts (secretKey : Seeded.SecretKey) (message : Message) {sign
       (layerMessageValue f secretKey index bottomLayer) : OracleComp HashSpec (Option Digest)) =
       some (evalWithAnswerFn f (treeRoot secretKey.parameter topLayer rootTree secretKey.seed
         : OracleComp HashSpec Digest)) := by
-    have h := eval_verifyLayers f secretKey index hland signature hlayers (numLayers - 1)
+    have h := eval_verifyLayers f secretKey hkept index hland signature hlayers (numLayers - 1)
       bottomLayer.isLt
     rwa [Nat.sub_add_cancel numLayers_pos] at h
   have hdig : evalWithAnswerFn f (messageDigest secretKey.parameter secretKey.root message
@@ -324,11 +334,12 @@ theorem verify_of_parts (secretKey : Seeded.SecretKey) (message : Message) {sign
 theorem verify_of_sign (secretKey : Seeded.SecretKey) (message : Message) {signature : Signature}
     (hroot : secretKey.root = evalWithAnswerFn f (Seeded.treeRoot secretKey.parameter topLayer
       rootTree secretKey.seed : OracleComp HashSpec Digest))
+    (hkept : KeptCorrect f secretKey)
     (h : evalWithAnswerFn f (Seeded.sign secretKey message
         : OracleComp HashSpec (Option Signature)) = some signature) :
     evalWithAnswerFn f (Concrete.verify ⟨secretKey.root, secretKey.parameter⟩ message signature
       : OracleComp HashSpec Bool) = true := by
-  exact verify_of_parts f secretKey message hroot (sign_spec f secretKey message h)
+  exact verify_of_parts f secretKey message hroot hkept (sign_spec f secretKey message h)
 
 /-- Correctness: under a generated key, every successful signature verifies. -/
 theorem correct (seed : MasterSeed) (publicKey : PublicKey) (secretKey : Seeded.SecretKey)
@@ -338,15 +349,15 @@ theorem correct (seed : MasterSeed) (publicKey : PublicKey) (secretKey : Seeded.
       : OracleComp HashSpec (Option Signature)) = some signature) :
     evalWithAnswerFn f (Concrete.verify publicKey message signature
       : OracleComp HashSpec Bool) = true := by
-  simp only [Seeded.keygenFromSeed, evalWithAnswerFn_bind, evalWithAnswerFn_pure,
-    Prod.mk.injEq] at hkey
-  generalize hkeys : evalWithAnswerFn f (deriveKeys seed : OracleComp HashSpec ShakeOutput) = keys at hkey
+  generalize hkeys : evalWithAnswerFn f (deriveKeys seed : OracleComp HashSpec ShakeOutput) = keys
   generalize hrootval : evalWithAnswerFn f
-    (treeRoot (keyParameter keys) topLayer rootTree seed : OracleComp HashSpec Digest) = root at hkey
+    (treeRoot (keyParameter keys) topLayer rootTree seed : OracleComp HashSpec Digest) = root
+  rw [eval_keygenFromSeed_honestKey f seed keys hkeys root hrootval, Prod.mk.injEq] at hkey
   obtain ⟨hpk, hsk⟩ := hkey
   subst publicKey
   subst secretKey
-  exact verify_of_sign f ⟨seed, keyParameter keys, root, keyPrf keys⟩ message hrootval.symm hsign
+  exact verify_of_sign f (honestKey f seed (keyParameter keys) root (keyPrf keys)) message
+    hrootval.symm (keptCorrect_honestKey f _ _ _ _) hsign
 
 /-- Successful assembly has the same WOTS, FORS and path invariants as seeded signing. -/
 theorem finishSign_spec (secretKey : Seeded.SecretKey) (message : Message)

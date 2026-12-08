@@ -6,7 +6,7 @@ public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
 public import VCVio.OracleComp.QueryTracking.WriterCost
 public import Proof.Transfer.Lanes
 public import Proof.Transfer.Rerun
-public import Scheme.TwoHashes
+public import Proof.Transfer.TwoHashes
 public import Proof.Transfer.TwoOracles
 
 @[expose] public section

@@ -1,5 +1,5 @@
 import Tests.Vectors
-import Scheme.OverPermutation
+import Proof.Generic.OverPermutation
 
 /-!
 # The hash calls of the scheme, on fixed inputs

@@ -19,7 +19,7 @@ namespace leanSphincs.Security.Prefix
 variable [Params] [ShakeTable]
 open Concrete
 
-attribute [local irreducible] encodingAttemptLimit digestAttemptLimit Seeded.treeNode
+attribute [local irreducible] encodingAttemptLimit digestAttemptLimit Seeded.treeNode Seeded.treeNodes
   Seeded.forsNode Seeded.forsKey Seeded.forsOpen Seeded.treePath Seeded.signLayer chainWalk
 set_option backward.isDefEq.respectTransparency false
 
@@ -121,6 +121,24 @@ theorem hashCalls_treeNode (f : QueryImpl HashSpec Id) (parameter : PublicParame
       omega
   | succ level ih =>
       simp only [Seeded.treeNode, hashCalls_bind, ih, hashCalls_tweakableHash]
+      have hpos : 0 < 2 ^ level := Nat.two_pow_pos level
+      have hge := leafCost_ge
+      have hmul : 98 * 2 ^ level ≤ leafCost * 2 ^ level := Nat.mul_le_mul_right _ hge
+      rw [pow_succ, ← Nat.mul_assoc]
+      omega
+
+theorem hashCalls_treeNodes (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
+    (lay : Layer) (tree : TreeIndex) (seed : MasterSeed) (level nodeIdx : Nat) :
+    hashCalls f (Seeded.treeNodes parameter lay tree seed level nodeIdx :
+      OracleComp HashSpec (Digest × (Nat → Nat → Digest))) =
+      leafCost * 2 ^ level - 1 := by
+  induction level generalizing nodeIdx with
+  | zero =>
+      simp only [Seeded.treeNodes, hashCalls_bind, hashCalls_oneTimePublicKey, leafHash,
+        hashCalls_tweakableHash, hashCalls_pure, leafCost, pow_zero, Nat.mul_one]
+      omega
+  | succ level ih =>
+      simp only [Seeded.treeNodes, hashCalls_bind, ih, hashCalls_tweakableHash, hashCalls_pure]
       have hpos : 0 < 2 ^ level := Nat.two_pow_pos level
       have hge := leafCost_ge
       have hmul : 98 * 2 ^ level ≤ leafCost * 2 ^ level := Nat.mul_le_mul_right _ hge
@@ -282,7 +300,7 @@ namespace leanSphincs.Security.Prefix
 variable [Params] [ShakeTable]
 open Concrete Completeness SeedModel
 
-attribute [local irreducible] Seeded.treeNode Seeded.spineNode Seeded.treeRoot
+attribute [local irreducible] Seeded.treeNode Seeded.treeNodes Seeded.spineNode Seeded.treeRoot
 set_option backward.isDefEq.respectTransparency false
 
 def surrogatesCost (lay : Layer) : Nat := if keptHeight lay < layerHeight lay then 1 else 0
@@ -326,8 +344,8 @@ def keygenHashCost : Nat :=
 theorem hashCalls_keygenFromSeed (f : QueryImpl HashSpec Id) (seed : MasterSeed) :
     hashCalls f (Seeded.keygenFromSeed seed) = keygenHashCost := by
   unfold keygenHashCost
-  simp only [Seeded.keygenFromSeed, hashCalls_bind, hashCalls_deriveKeys,
-    hashCalls_treeRoot, hashCalls_pure, Nat.add_zero]
+  simp only [Seeded.keygenFromSeed, hashCalls_bind, hashCalls_deriveKeys, hashCalls_surrogates,
+    hashCalls_treeNodes, hashCalls_spineNode, hashCalls_pure, Nat.add_zero]
   have : 0 < leafCost * 2 ^ keptHeight topLayer :=
     Nat.mul_pos (Nat.lt_of_lt_of_le (by decide) leafCost_ge) (Nat.two_pow_pos _)
   omega
