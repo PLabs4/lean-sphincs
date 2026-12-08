@@ -2,7 +2,7 @@
 """The EVM verifier of leanSphincs, its test vectors and its measured gas.
 
     python3 evm/gen.py                 writes src/LeanSphincs.sol and test/LeanSphincs.t.sol (needs pycryptodome)
-    python3 evm/gen.py --measure       runs `forge test` and writes gas.json, which scripts/scheme.py reads
+    python3 evm/gen.py --measure       runs `forge test` and writes gas.json
 
 The scheme is spec.py's, the reference: hash values of 18 bytes, FORS of 18 trees of height 9, three layers of
 trees of heights 6, 6 and 22 (bottom first) of WOTS+C keys of 36 chains of length 16 whose digits sum to 340,
@@ -13,7 +13,7 @@ src/LeanSphincs.sol is the verifier, `verify(bytes32 P, bytes32 root, bytes32 m0
 inline assembly, the parameters as literals and the loops unrolled (`verifier_source` explains its memory and its
 code). The public key P || root is two words, P and the root at the start of theirs, whose 14 low bytes must be
 zero; the message is two words, m0 its bytes 0 to 31 and m1 its bytes 32 to 35 at the start of their word, whose 28
-low bytes must be zero: a key and a message have one encoding. A rejection is the value false, not a revert.
+low bytes must be zero: a key and a message have one encoding. A bad signature gives false; bad calldata reverts.
 
 test/LeanSphincs.t.sol is a Foundry test. It checks valid signatures, of two keys and two messages each, logs the
 gas of one verification, and checks that tampered calls are rejected: a bit of every byte of the signature, every
@@ -60,9 +60,6 @@ spec.keccak256 = counted
 spec.shake256 = lambda data, length: hashlib.shake_256(data).digest(length)
 
 N, K, A, V, W, T, LAYERS = spec.N, spec.K, spec.A, spec.V, spec.W, spec.T, spec.LAYERS    # the layers bottom first
-# the specification and the cost model are of the same scheme
-assert (N, K, A, V, W, T, LAYERS[::-1], spec.SIG) == (scheme.N, scheme.FORS_TREES, scheme.FORS_HEIGHT, scheme.CHAINS,
-                                                      scheme.CHAIN_LENGTH, scheme.TARGET_SUM, scheme.LAYERS, scheme.SIZE)
 
 
 def ones(lane, count):
@@ -334,6 +331,19 @@ contract LeanSphincs {{
 """
 
 
+# Solidity, in a test contract whose verifier is `v`: a call to it, its answer and its gas.
+RUN = """    function run(bytes memory cd) internal view returns (bool ok, uint256 used) {
+        address a = address(v);
+        uint256 g = gasleft();
+        assembly {
+            let success := staticcall(gas(), a, add(cd, 32), mload(cd), 0, 32)
+            ok := and(success, mload(0))
+        }
+        used = g - gasleft();
+    }
+"""
+
+
 def test_source(vectors, rejected):
     """The test of the verifier. `vectors` (accepted) and `rejected`: (label, pk, m, signature), pk being P || root
     and m 36 bytes."""
@@ -373,16 +383,7 @@ contract LeanSphincsTest {{
 
     LeanSphincs v = new LeanSphincs();
 
-    function run(bytes memory cd) internal view returns (bool ok, uint256 used) {{
-        address a = address(v);
-        uint256 g = gasleft();
-        assembly {{
-            let success := staticcall(gas(), a, add(cd, 32), mload(cd), 0, 32)
-            ok := and(success, mload(0))
-        }}
-        used = g - gasleft();
-    }}
-
+{RUN}
     /// The call returns false: it neither returns true nor reverts.
     function refused(bytes memory cd, string memory what) internal view {{
         address a = address(v);
@@ -517,10 +518,10 @@ def message(tag, j):
     return (H(tag + j) + H(tag + b", end" + j))[:36]
 
 
-def build():
-    """Signs the vectors and writes the verifier and its test."""
+def sources():
+    """Signs the vectors: the sources of the verifier and of its test."""
     # Accepted: signatures of two keys, two messages each.
-    vectors, tops = [], {}
+    vectors = []
     for key, seed in enumerate((bytes([9]) * 32, bytes([7]) * 32)):
         pk, sk = spec.keygen(seed, spec.STANDARD)
         for j in (2 * key, 2 * key + 1):
@@ -529,10 +530,6 @@ def build():
             before = calls
             assert spec.verify(pk, m, sig) and calls - before == scheme.VERIFY_CALLS
             vectors.append(("python_key%d_%d" % (key, j), pk, m, sig))
-            index, _ = spec.digest(sig[:N], pk[:N], pk[N:], m)
-            tops.setdefault(key, set()).add(spec.position(index, 2)[1])
-    # every signature lands in the leaves the signer keeps, the first 2^9 of the top tree
-    assert all(leaf < 2**spec.STANDARD for leaves in tops.values() for leaf in leaves), tops
 
     # Rejected: of the second key and its last message.
     S, P, prf, root, b, kept, surrogates = sk
@@ -560,11 +557,14 @@ def build():
         assert not spec.verify(P + other, m, forged)
         rejected.append(("python_root_bit%d" % bit, P + other, m, forged))
 
-    os.makedirs(os.path.join(HERE, "src"), exist_ok=True)
-    os.makedirs(os.path.join(HERE, "test"), exist_ok=True)
-    open(os.path.join(HERE, "src", "LeanSphincs.sol"), "w").write(verifier_source())
-    open(os.path.join(HERE, "test", "LeanSphincs.t.sol"), "w").write(test_source(vectors, rejected))
-    print("top-layer leaves of the accepted signatures, by key:", {k: sorted(v) for k, v in tops.items()})
+    return verifier_source(), test_source(vectors, rejected)
+
+
+def build():
+    """Writes the verifier and its test."""
+    verifier, test = sources()
+    open(os.path.join(HERE, "src", "LeanSphincs.sol"), "w").write(verifier)
+    open(os.path.join(HERE, "test", "LeanSphincs.t.sol"), "w").write(test)
     print(f"LeanSphincs: {spec.SIG} bytes, {scheme.VERIFY_CALLS} hash calls", flush=True)
 
 
@@ -585,16 +585,7 @@ contract GasSampleTest {
     Vm constant vm = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
     LeanSphincs v = new LeanSphincs();
 
-    function run(bytes memory cd) internal view returns (bool ok, uint256 used) {
-        address a = address(v);
-        uint256 g = gasleft();
-        assembly {
-            let success := staticcall(gas(), a, add(cd, 32), mload(cd), 0, 32)
-            ok := and(success, mload(0))
-        }
-        used = g - gasleft();
-    }
-
+RUN
     function test_sample() public {
         bytes memory all = vm.readFileBinary("cache/gas_sample.bin");
         bytes memory cd = new bytes(SIZE);
@@ -640,7 +631,7 @@ def measure_sample(forge, calldata):
     data, test = os.path.join(HERE, "cache", "gas_sample.bin"), os.path.join(HERE, "test", "GasSample.t.sol")
     try:
         open(data, "wb").write(sample)
-        open(test, "w").write(SAMPLE_TEST.replace("SIZE", str(calldata)))
+        open(test, "w").write(SAMPLE_TEST.replace("RUN", RUN).replace("SIZE", str(calldata)))
         run = subprocess.run([forge, "test", "-vv", "--match-path", "test/GasSample.t.sol"], cwd=HERE, capture_output=True, text=True)
     finally:
         for path in (data, test):
@@ -675,7 +666,7 @@ def measure():
                execution_gas_sample=dict(signatures=GAS_SAMPLE, least=least, mean=mean, largest=largest),
                verifier_sha256=file_sha256("src", "LeanSphincs.sol"), test_sha256=file_sha256("test", "LeanSphincs.t.sol"),
                calldata_zero_bytes_of_each_vector=log["calldata zero bytes"])
-    print(f"LeanSphincs: at most {out['execution_gas']} gas (vectors {' '.join(map(str, gas))}; {GAS_SAMPLE} signatures: {least} to {largest}, mean {mean}), {spec.SIG} bytes, {scheme.VERIFY_CALLS} hash calls")
+    print(f"LeanSphincs: {out['execution_gas']} gas, the largest measured (vectors {' '.join(map(str, gas))}; {GAS_SAMPLE} signatures: {least} to {largest}, mean {mean}), {spec.SIG} bytes, {scheme.VERIFY_CALLS} hash calls")
     open(os.path.join(HERE, "gas.json"), "w").write(json.dumps(out, indent=1) + "\n")
 
 

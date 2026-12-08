@@ -2,6 +2,7 @@ N = 18                    # bytes of a hash value
 LAYERS = (6, 6, 22)       # tree heights, bottom layer first: 34 in all
 K, A = 18, 9              # FORS: K trees of height A
 V, W, T = 36, 16, 340     # WOTS+C: V chains of W positions, digits of sum T
+MSG_LEN = 36              # bytes of a message
 STANDARD, AUTOMATED = 9, 22    # the two pruning profiles: the signer keeps the first 2^9 leaves of the top tree, or all 2^22
 SIG = N + K * (A + 1) * N + sum(4 + V * N + h * N for h in LAYERS)
 TAG = b"leanSPHINCS"
@@ -205,7 +206,7 @@ def keygen(S, b):
     node = tree_node(P, 2, 0)
     kept = merkle([wots_pk(P, S, 2, 0, j) for j in range(2**b)], node)
     # the surrogates of the top tree, from height b up, are the blocks of one SHAKE256 call: S never enters Keccak-256
-    surrogates = chunks(shake256(P + adrs(2, 0, SURROGATE) + S, (LAYERS[2] - b) * N), N) if b < LAYERS[2] else []
+    surrogates = secrets(P, S, LAYERS[2] - b, adrs(2, 0, SURROGATE)) if b < LAYERS[2] else []
     root = kept[b][0]
     for z, surrogate in enumerate(surrogates, b + 1):
         root = node(z, 0, root + surrogate)
@@ -214,7 +215,7 @@ def keygen(S, b):
 
 def sign(sk, m):
     S, P, prf, root, b, kept, surrogates = sk
-    assert len(m) == 36
+    assert len(m) == MSG_LEN
     # the randomizer: the first of R0, R0 + 1, R0 + 2, ... whose index lands in the kept leaves
     o = keccak256(prf + P + FRAME + m)
     R0, i = int.from_bytes(o[:N], "big"), 0
@@ -239,7 +240,7 @@ def sign(sk, m):
 
 
 def verify(pk, m, sig):
-    if len(pk) != 2 * N or len(m) != 36 or len(sig) != SIG:
+    if len(pk) != 2 * N or len(m) != MSG_LEN or len(sig) != SIG:
         return False
     P, root, at = pk[:N], pk[N:], N + K * (A + 1) * N
     index, indices = digest(sig[:N], P, root, m)
@@ -259,7 +260,7 @@ if __name__ == "__main__":
     assert keccak256(b"").hex() == "c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470"
     assert shake256(b"", 4).hex() == "46b9dd2b"
     pk, sk = keygen(bytes(32), STANDARD)
-    m = bytes(range(36))
+    m = bytes(range(MSG_LEN))
     sig = sign(sk, m)
     assert len(sig) == SIG == 5826 and verify(pk, m, sig)
     assert not verify(pk, m[::-1], sig) and not verify(pk, m, sig[:-1] + bytes([sig[-1] ^ 1]))

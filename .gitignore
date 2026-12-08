@@ -2,5 +2,3 @@
 __pycache__/
 .lake/
 .DS_Store
-dist/
-wrangler.jsonc

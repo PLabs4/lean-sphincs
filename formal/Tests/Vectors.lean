@@ -1,28 +1,19 @@
-import leanSphincs.Scheme.Keccak
-import leanSphincs.Scheme.Shake
+import Scheme.Keccak
+import Scheme.Shake
 
 /-!
 # Known answers of the Lean Keccak-256 and SHAKE256
 
-The statement's `keccak256` and `shake256` (the sponges over `keccakF1600`), evaluated
-(`#guard`: compiled evaluation, no `decide`, no `native_decide`, nothing added to the trusted base
-of the theorems) against known answers.
+`keccak256` and `shake256`, evaluated with `#guard` (compiled evaluation: nothing is added to the
+trusted base of the theorems) against known answers:
 
-* Keccak-256: a first set (its source is in `README.md`), the empty message, `"abc"` (Ethereum's
-  `c5d24601…` and `4e03657a…`) and the byte ramps `0, 1, …, n - 1` of lengths 135, 136, 137, 272
-  and 300, on both sides of the 136-byte block boundary. Then, from another implementation,
-  OpenSSL 3.5.5's `openssl dgst -keccak-256` on the ramps of lengths 0, 84, 135, 136, 137, 272 and
-  300 (the two sets agree where both exist).
-* SHAKE256, Python's `hashlib.shake_256(data).digest(L)` (CPython 3, OpenSSL's implementation):
-  read to 126 bytes (one block of the output) on the empty message, `"abc"`, the 72-byte ramp (the
-  length of the scheme's derivation input `P ‖ ADRS ‖ SK.seed`, `18 + 22 + 32` bytes), the 80-, 82-
-  and 84-byte ramps and the ramps of lengths 135 (the one-byte padding `0x9F`), 136, 137, 272 and 300;
-  and read past the first block of 136 bytes (the squeezing phase): to 136, 137, 272, 273 and 300
-  bytes in full, and to 648 and 9,216 bytes (the reads of a WOTS+C key and of a FORS tree: 5 and 68
-  blocks) on windows of the output, at its start, across block boundaries and at its end.
-
-`Tests/Sponge.lean` checks the proofs' sponge on bytes (`leanSphincs.Transfer.xofHashWith`) against the same
-answers; `Tests/Derivations.lean` checks the scheme's SHAKE256 calls.
+* Keccak-256: the empty message and `"abc"` (Ethereum's values), and the byte ramps `0, 1, …, n - 1`
+  around the 136-byte block boundary, from two sources: the first is in `README.md`, the second is
+  OpenSSL 3.5.5's `openssl dgst -keccak-256`.
+* SHAKE256: Python's `hashlib.shake_256(data).digest(L)`, read within the first block of output (126
+  bytes) and past it, up to 648 and 9,216 bytes (the reads of a WOTS+C key and of a FORS tree), on
+  the empty message, `"abc"` and byte ramps, the 72-byte one included (the length of the scheme's
+  derivation input).
 -/
 
 namespace Tests
@@ -93,9 +84,7 @@ def keccakRamps : List (ℕ × List UInt8) := [
 
 #guard keccakRamps.all fun v ↦ digestBytes (keccak256 (ramp v.1)) = v.2
 
-/-! ## SHAKE256, read to 126 bytes (`hashlib.shake_256(data).digest(126)`)
-
-Within the first block of the output: no call of the permutation after the message's. -/
+/-! ## SHAKE256, read to 126 bytes (`hashlib.shake_256(data).digest(126)`) -/
 
 /-- SHAKE256 of the empty message, 126 bytes. -/
 def shake126Empty : List UInt8 := hex (
@@ -155,16 +144,13 @@ def shake126Ramps : List (ℕ × List UInt8) := [
 
 #guard (shake256 [0x61, 0x62, 0x63] 126).toList = shake126Abc
 
-/- The 72-byte ramp, the length of the scheme's derivation input at 18 bytes
-(`P ‖ ADRS ‖ SK.seed`, `18 + 22 + 32` bytes), the 80-, 82- and 84-byte ones, and the ramps around the
-block boundary. -/
+/- 72 bytes is the length of the scheme's derivation input (`P ‖ ADRS ‖ S`); the other lengths lie
+around it and around the block boundary. -/
 #guard shake126Ramps.map (·.1) = [72, 80, 82, 84, 135, 136, 137, 272, 300]
 
 #guard shake126Ramps.all fun v ↦ (shake256 (ramp v.1) 126).toList = v.2
 
-/-! ## SHAKE256, read past the first block (`hashlib.shake_256(data).digest(L)`)
-
-The squeezing phase: one more permutation per block of 136 bytes after the first. -/
+/-! ## SHAKE256, read past the first block (`hashlib.shake_256(data).digest(L)`) -/
 
 /-- SHAKE256 of byte ramps read to `L` bytes: the ramp's length, `L`, the answer. -/
 def shakeLongRamps : List (ℕ × ℕ × List UInt8) := [
@@ -232,8 +218,8 @@ def shakeLongRamps : List (ℕ × ℕ × List UInt8) := [
 -- A longer read extends a shorter one: the output is one stream.
 #guard (shake256 (ramp 82) 300).toList.take 126 = (shake256 (ramp 82) 126).toList
 
-/-- Windows of SHAKE256 of the 82-byte ramp read to 648 bytes (five blocks: the chain starts of a
-WOTS+C key) and to 9,216 bytes (68 blocks: the secrets of a FORS tree): the offset and the bytes. -/
+/-- Windows of SHAKE256 of the 82-byte ramp read to 648 and to 9,216 bytes (5 and 68 blocks): the
+offset and the bytes. -/
 def shakeWindows648 : List (ℕ × List UInt8) := [
   (0, hex (
     "e68da7ffeb261025a8ba45a8658002e8c33cf2ff4ced4b71e955bc691a56c812d634001639975b14")),

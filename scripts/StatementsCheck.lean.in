@@ -1,10 +1,9 @@
 import leanSphincs
 
 /-!
-A check, not an assumption: this file adds no axiom and no declaration, only anonymous `example`s. It fails
-to build if a headline theorem (`Statements/`), a definition of the model it is stated with (`Model/`) or a
-parameter of one of the two keys is not the one written here: Lean compares each with the text below.
-`#check` and `#print` do not show instance arguments (the key): the `example`s write the key at every place.
+A check, not an assumption: this file adds no axiom and no declaration. It fails to build if a headline
+theorem (`Statements/`), a definition of the model (`Model/`) or a parameter of one of the two keys is not the
+one written here. `#check` and `#print` do not show instance arguments (the key): the `example`s write it.
 -/
 
 /-! ## The five headline theorems -/
@@ -45,8 +44,8 @@ info: @leanSphincs.correctness : ∀ [inst : leanSphincs.Params],
 #guard_msgs (whitespace := lax) in
 #check @leanSphincs.correctness
 
-/-! The security of the two keys, the costs of the two keys and correctness, with the key written at every
-place it is an argument; the security of the two keys once more with the signature limit as a number. -/
+/-! The same with the key written at every place it is an argument, and the security of the two keys with
+the signature limit as a number. -/
 
 example :
     leanSphincs.Model.StronglyUnforgeable (@leanSphincs.Rpm.rpmScheme leanSphincs.standardUsersKey)
@@ -83,9 +82,8 @@ example (P : leanSphincs.Params) :
 
 /-! ## The scheme over the permutation
 
-The scheme the theorems are about (`Scheme/OverPermutation.lean`): the algorithms of the key, each Keccak-256
-query answered by Keccak-256 over `π` and each SHAKE256 query by SHAKE256 over `π` read to the length of the
-call (`ShakeRead.bytes`: 50, 648, 9,216 or 234 bytes for the standard users' key). -/
+`Scheme/OverPermutation.lean`: each Keccak-256 call is Keccak-256 over `π` and each SHAKE256 call is SHAKE256
+over `π` read to the length of the call (50, 648, 9,216 or 234 bytes for the standard users' key). -/
 
 /--
 info: def leanSphincs.Rpm.rpmScheme : [inst : leanSphincs.Params] →
@@ -102,6 +100,15 @@ example (P : leanSphincs.Params) :
     @leanSphincs.Rpm.rpmScheme P =
       leanSphincs.Transfer.SchemeWithTwoHashes.overPermutation leanSphincs.Rpm.keccakReading
         (@leanSphincs.ShakeRead.bytes P) (fun _ ↦ @leanSphincs.Rpm.shakeReading P) (@leanSphincs.Rpm.scheme P) :=
+  rfl
+
+/-- A forgery wins if the signer was asked at most `signatureLimit` times and never answered its message with
+its signature: strong unforgeability. -/
+example (P : leanSphincs.Params) (log : OracleSpec.QueryLog (@leanSphincs.SigningSpec P))
+    (forgery : @leanSphincs.Forgery P) :
+    (@leanSphincs.Rpm.rpmScheme P).winningCondition log forgery =
+      decide (log.length ≤ @leanSphincs.signatureLimit P ∧
+        ¬ ∃ entry ∈ log, entry.1 = forgery.message ∧ entry.2 = some forgery.signature) :=
   rfl
 
 /--
@@ -139,10 +146,7 @@ example : @leanSphincs.ShakeRead.bytes leanSphincs.automatedUsersKey .surrogates
 
 /-! ## The model
 
-Every definition of `Model/`.
-
-The random permutation model (`Model/RandomPermutationModel.lean`): the state of the permutation, the oracles
-`π` and `π⁻¹`, their lazy sampling, the run of a computation in the model and its cost in permutation calls. -/
+Every definition of `Model/`, first the random permutation model (`Model/RandomPermutationModel.lean`). -/
 
 /--
 info: @[reducible] def leanSphincs.Model.KeccakState : Type :=
@@ -342,8 +346,7 @@ fun {Seed PublicKey SecretKey SigningRequest SigningResponse Forgery} scheme cla
 #guard_msgs (whitespace := lax) in
 #print leanSphincs.Model.Correct
 
-/-! Strong unforgeability (`Model/SufCma.lean`): the game, the adversary's two costs (its calls of `π` and
-`π⁻¹`, its signing requests) and the notion: probability at most `(q + slack) · 2^-securityBits`. -/
+/-! Strong unforgeability (`Model/SufCma.lean`). -/
 
 /--
 info: def leanSphincs.Model.forgeryGame : {Seed PublicKey SecretKey SigningRequest SigningResponse Forgery : Type} →
@@ -420,9 +423,8 @@ example : leanSphincs.messageBits = @MESSAGE_BITS@ := rfl
 
 /-! ## Signature size, verification and key generation at the two keys
 
-Bytes of a signature; Keccak-f permutations of an accepted verification; Keccak-f permutations of key
-generation (over the two hashes of the scheme, on any answer function of both) and its hash calls
-(`Proof/Configurations.lean`). -/
+Bytes of a signature, permutations of an accepted verification, and permutations and hash calls of key
+generation (`Proof/Configurations.lean`). -/
 
 example (signature : @leanSphincs.Signature leanSphincs.standardUsersKey) :
     (@leanSphincs.serializeSignature leanSphincs.standardUsersKey signature).length = @SIZE@ :=
@@ -474,8 +476,8 @@ example (T : @leanSphincs.ShakeTable leanSphincs.automatedUsersKey) (f : QueryIm
 
 /-! ## The kernel checks every proof
 
-The options of `lakefile.toml` apply to every module of the library, this one included: the command fails
-if they, or the command line, turn the kernel's type checking off. -/
+The command fails if the options of `lakefile.toml`, or the command line, turn the kernel's type checking
+off. -/
 
 run_cmd do
   if Lean.debug.skipKernelTC.get (← Lean.getOptions) then

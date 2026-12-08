@@ -1,0 +1,511 @@
+module
+
+public import Proof.SmallBudget.SampleBound
+public import Proof.SmallBudget.Slack
+public import Proof.CoverBound.NearOption
+
+@[expose] public section
+
+/-! The small route of the deterministic signer, at a digest of `D` bits and at most `v` chains: for the budgets
+`q - keygenCost ≤ qh`, the sample bound in closed form is compared with `W q / 2^D` by one rational check at
+`qh`, `checkSmallFD` (`Checkers/Levels.lean`); `W = 2` gives the target of `D - 1` bits (`det_small_caseD`). -/
+
+open OracleComp OracleSpec ENNReal
+
+namespace leanSphincs.Security.ForsPotential
+
+variable [Params]
+
+open Concrete HiddenGraph HiddenCost HiddenDebt GraphView Domination ForsPrice ForsSigner HiddenReveal
+  leanSphincs.Base.Domination
+open HiddenBridge PotentialA
+
+set_option backward.isDefEq.respectTransparency false
+set_option maxRecDepth 10000
+set_option linter.constructorNameAsVariable false
+attribute [local instance] Classical.propDecidable
+
+open Completeness SeedModel _root_.leanSphincs.Security.Graph Assembly Reduce Internalize in
+attribute [local instance] sampleCellFintypeInst sampleCellDecEq hiddenTableSampleable highsSampleable
+  remainingSampleable
+
+/-! ### The closed form -/
+
+/-- The coefficient of the failing share. -/
+noncomputable def smallFailF (q : ℕ) : ℝ≥0∞ :=
+  (((q - keygenCost : ℕ) : ℝ≥0∞) + signatureLimit) +
+    (((q - keygenCost : ℕ) : ℝ≥0∞) * ν) * (((q - keygenCost : ℕ) : ℝ≥0∞) + signatureLimit)
+
+/-- The sample-independent part of the small-budget bound, with the near term `c 2^-D` per query. -/
+noncomputable def smallMainFF (ρ : ℝ) (q : ℕ) (B c : ℚ) : ℝ≥0∞ :=
+  ENNReal.ofReal (ρ * (q - keygenCost : ℕ) / 2 ^ digestBits) + ((q - keygenCost : ℕ) : ℝ≥0∞) * ENNReal.ofReal (B : ℝ) +
+    (((q - keygenCost : ℕ) : ℝ≥0∞) * ν) * ENNReal.ofReal (c : ℝ)
+
+/-! ### The capped near stock in closed form -/
+
+omit [Params] in
+theorem sum_range_mul_le_of_monotone (f : ℕ → ℝ) (hf : Monotone f) {y Y : ℕ} (hyY : y ≤ Y) :
+    (Y : ℝ) * ∑ j ∈ Finset.range y, f j ≤ (y : ℝ) * ∑ j ∈ Finset.range Y, f j := by
+  induction Y, hyY using Nat.le_induction with
+  | base => exact le_rfl
+  | succ Y hyY ih =>
+      have hS : ∑ j ∈ Finset.range y, f j ≤ (y : ℝ) * f Y := by
+        calc ∑ j ∈ Finset.range y, f j ≤ ∑ j ∈ Finset.range y, f Y :=
+              Finset.sum_le_sum fun j hj => hf (by have := Finset.mem_range.1 hj; omega)
+          _ = (y : ℝ) * f Y := by rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
+      rw [Finset.sum_range_succ, Nat.cast_succ]
+      calc ((Y : ℝ) + 1) * ∑ j ∈ Finset.range y, f j =
+            (Y : ℝ) * ∑ j ∈ Finset.range y, f j + ∑ j ∈ Finset.range y, f j := by ring
+        _ ≤ (y : ℝ) * ∑ j ∈ Finset.range Y, f j + (y : ℝ) * f Y := add_le_add ih hS
+        _ = (y : ℝ) * (∑ j ∈ Finset.range Y, f j + f Y) := by ring
+
+omit [Params] in
+theorem sum_range_natCast_mul (J : ℕ) (c : ℝ) :
+    ∑ j ∈ Finset.range J, (j : ℝ) * c = c * ((J : ℝ) * ((J : ℝ) - 1) / 2) := by
+  induction J with
+  | zero => simp
+  | succ n ih =>
+      rw [Finset.sum_range_succ, ih]
+      push_cast
+      ring
+
+omit [Params] in
+theorem sum_min_le_cut (c : ℝ) {J Y : ℕ} (hJ : J ≤ Y) :
+    ∑ j ∈ Finset.range Y, min 1 ((j : ℝ) * c) ≤ ((Y : ℝ) - J) + c * ((J : ℝ) * ((J : ℝ) - 1) / 2) := by
+  rw [← Finset.sum_range_add_sum_Ico _ hJ, ← sum_range_natCast_mul J c]
+  have h1 : ∑ j ∈ Finset.range J, min 1 ((j : ℝ) * c) ≤ ∑ j ∈ Finset.range J, (j : ℝ) * c :=
+    Finset.sum_le_sum fun j _ => min_le_right _ _
+  have h2 : ∑ j ∈ Finset.Ico J Y, min 1 ((j : ℝ) * c) ≤ (Y : ℝ) - J := by
+    calc ∑ j ∈ Finset.Ico J Y, min 1 ((j : ℝ) * c) ≤ ∑ j ∈ Finset.Ico J Y, (1 : ℝ) :=
+          Finset.sum_le_sum fun j _ => min_le_left _ _
+      _ = (Y : ℝ) - J := by rw [Finset.sum_const, Nat.card_Ico, nsmul_eq_mul, mul_one, Nat.cast_sub hJ]
+  linarith
+
+omit [Params] in
+theorem sum_min_le_nearCap (c : ℚ) (hc : 0 ≤ c) {J y qh : ℕ} (hJ : J ≤ qh) (hqh : 1 ≤ qh) (hy : y ≤ qh) :
+    ∑ j ∈ Finset.range y, min 1 ((j : ℝ) * c) ≤ (y : ℝ) * ((nearCapD qh J c : ℚ) : ℝ) := by
+  have hcR : (0 : ℝ) ≤ c := by exact_mod_cast hc
+  have hmono : Monotone fun j : ℕ => min 1 ((j : ℝ) * c) := fun i j hij =>
+    min_le_min le_rfl (mul_le_mul_of_nonneg_right (Nat.cast_le.2 hij) hcR)
+  have hqhR : (0 : ℝ) < qh := by exact_mod_cast hqh
+  have h1 := sum_range_mul_le_of_monotone _ hmono hy
+  have h2 := sum_min_le_cut (c : ℝ) hJ
+  have e : ((nearCapD qh J c : ℚ) : ℝ) = (((qh : ℝ) - J) + (c : ℝ) * ((J : ℝ) * ((J : ℝ) - 1) / 2)) / qh := by
+    unfold nearCapD
+    push_cast
+    ring
+  rw [e, ← mul_div_assoc, le_div_iff₀ hqhR]
+  have hy0 : (0 : ℝ) ≤ y := Nat.cast_nonneg _
+  calc (∑ j ∈ Finset.range y, min 1 ((j : ℝ) * c)) * qh = (qh : ℝ) * ∑ j ∈ Finset.range y, min 1 ((j : ℝ) * c) :=
+        mul_comm _ _
+    _ ≤ (y : ℝ) * ∑ j ∈ Finset.range qh, min 1 ((j : ℝ) * c) := h1
+    _ ≤ _ := mul_le_mul_of_nonneg_left h2 hy0
+
+omit [Params] in
+theorem nearSumF_le_cap (c : ℚ) (hc : 0 ≤ c) {J y qh : ℕ} (hJ : J ≤ qh) (hqh : 1 ≤ qh) (hy : y ≤ qh) :
+    nearSumF y (ENNReal.ofReal (c : ℝ)) ≤ (y : ℝ≥0∞) * ENNReal.ofReal ((nearCapD qh J c : ℚ) : ℝ) := by
+  have hcR : (0 : ℝ) ≤ c := by exact_mod_cast hc
+  have hterm : ∀ j : ℕ, min 1 ((j : ℝ≥0∞) * ENNReal.ofReal (c : ℝ)) = ENNReal.ofReal (min 1 ((j : ℝ) * c)) := by
+    intro j
+    rw [ENNReal.ofReal_mono.map_min, ENNReal.ofReal_one, ENNReal.ofReal_mul (Nat.cast_nonneg _),
+      ENNReal.ofReal_natCast]
+  unfold nearSumF
+  simp only [hterm]
+  rw [← ENNReal.ofReal_sum_of_nonneg (fun j _ => le_min zero_le_one (mul_nonneg (Nat.cast_nonneg _) hcR)),
+    ← ENNReal.ofReal_natCast y, ← ENNReal.ofReal_mul (Nat.cast_nonneg _)]
+  exact ENNReal.ofReal_le_ofReal (sum_min_le_nearCap c hc hJ hqh hy)
+
+omit [Params] in
+theorem nearCapD_nonneg {qh J : ℕ} {c : ℚ} (hc : 0 ≤ c) (hJ : J ≤ qh) : 0 ≤ nearCapD qh J c := by
+  unfold nearCapD
+  apply div_nonneg _ (Nat.cast_nonneg _)
+  have hJq : (J : ℚ) ≤ qh := by exact_mod_cast hJ
+  have hJJ : 0 ≤ (J : ℚ) * ((J : ℚ) - 1) := by
+    rcases Nat.eq_zero_or_pos J with h | h
+    · simp [h]
+    · have : (1 : ℚ) ≤ J := by exact_mod_cast h
+      nlinarith
+  have := mul_nonneg hc (div_nonneg hJJ (by norm_num : (0 : ℚ) ≤ 2))
+  linarith
+
+theorem one_le_keygenCostF : 1 ≤ keygenCost := by
+  have : 0 < Prefix.leafCost * 2 ^ keptHeight topLayer :=
+    Nat.mul_pos (Nat.lt_of_lt_of_le (by decide) Prefix.leafCost_ge) (Nat.two_pow_pos _)
+  unfold keygenCost Prefix.keygenHashCost
+  omega
+
+theorem lam_start_leF (q : ℕ) : lam (H0.LmaxOf q) 0 q ≤ (2 : ℝ≥0∞)⁻¹ ^ 201 := H0.lam_start_le_pow q 201 (by norm_num)
+
+omit [Params] in
+theorem small_real_core (x qh q N ρ B c W P g S : ℝ) (hx0 : 0 ≤ x) (hxq : x ≤ qh) (hP : 0 < P)
+    (hqh : qh ≤ P) (hq : x + 1 ≤ q) (hN0 : 0 ≤ N) (hW : 2 ≤ W) (hg0 : 0 ≤ g)
+    (hxs : 2 * g + 2 / S ≤ P⁻¹ * (1 / 2 ^ 60)) (hNs : (N + 1) * (2 * g) + 2 / S ≤ 2 * P⁻¹)
+    (hcheck : ρ + P * B + c + 1 / 2 ^ 60 ≤ W) :
+    ρ * x / P + x * B + x * P⁻¹ * c +
+        ((x + N) + x * P⁻¹ * (x + N)) * g + 2 * g + 2 * (q / S) ≤ q * W / P := by
+  obtain ⟨m, rfl⟩ : ∃ m, q = x + m := ⟨q - x, by ring⟩
+  have hm1 : 1 ≤ m := by linarith
+  have hP0 : P ≠ 0 := hP.ne'
+  have hu0 : 0 ≤ P⁻¹ := (inv_pos.2 hP).le
+  have hbr : ρ + P * B + c ≤ W - 1 / 2 ^ 60 := by linarith
+  have hPP : P⁻¹ * P = 1 := inv_mul_cancel₀ hP0
+  have hmain : ρ * x / P + x * B + x * P⁻¹ * c = x * P⁻¹ * (ρ + P * B + c) := by
+    linear_combination (-(x * B)) * hPP
+  have hmain' : x * P⁻¹ * (ρ + P * B + c) ≤ x * P⁻¹ * (W - 1 / 2 ^ 60) :=
+    mul_le_mul_of_nonneg_left hbr (mul_nonneg hx0 hu0)
+  have hx1 : x * P⁻¹ ≤ 1 := by
+    rw [← div_eq_mul_inv, div_le_one hP]
+    linarith
+  have hfail : ((x + N) + x * P⁻¹ * (x + N)) * g ≤ (x + N) * (2 * g) := by
+    have : x * P⁻¹ * (x + N) ≤ x + N := by
+      calc x * P⁻¹ * (x + N) ≤ 1 * (x + N) := mul_le_mul_of_nonneg_right hx1 (by positivity)
+        _ = x + N := one_mul _
+    nlinarith
+  have hxslack : x * (2 * g + 2 / S) ≤ x * (P⁻¹ * (1 / 2 ^ 60)) := mul_le_mul_of_nonneg_left hxs hx0
+  have hN1 : (N + 1) * (2 * g) ≤ m * ((N + 1) * (2 * g)) := le_mul_of_one_le_left (by positivity) hm1
+  have hmslack : m * ((N + 1) * (2 * g) + 2 / S) ≤ m * (2 * P⁻¹) :=
+    mul_le_mul_of_nonneg_left hNs (by linarith)
+  have hmW : m * (2 * P⁻¹) ≤ m * (W * P⁻¹) :=
+    mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right hW hu0) (by linarith)
+  have hrhs : (x + m) * W / P = x * P⁻¹ * W + m * (W * P⁻¹) := by
+    field_simp
+  have hqS : 2 * ((x + m) / S) = x * (2 / S) + m * (2 / S) := by ring
+  rw [hmain, hrhs, hqS]
+  linarith
+
+theorem small_realW (x qh q N ρ B c W : ℝ) (hx0 : 0 ≤ x) (hxq : x ≤ qh) (hqh : qh ≤ 2 ^ (digestBits - 1))
+    (hq : x + 1 ≤ q) (hN0 : 0 ≤ N) (hN : N ≤ 2 ^ (H0.slackOf digestBits - digestBits - 2)) (hW : 2 ≤ W)
+    (hcheck : ρ + 2 ^ digestBits * B + c + 1 / 2 ^ 60 ≤ W) :
+    ρ * x / 2 ^ digestBits + x * B + x * (2 ^ digestBits)⁻¹ * c +
+        ((x + N) + x * (2 ^ digestBits)⁻¹ * (x + N)) * (1 / 2) ^ (H0.slackOf digestBits + 1) +
+        2 * (1 / 2) ^ (H0.slackOf digestBits + 1) + 2 * (q / 2 ^ 256) ≤
+      q * W / 2 ^ digestBits := by
+  have hqh' : qh ≤ (2 : ℝ) ^ digestBits :=
+    hqh.trans (pow_le_pow_right₀ (by norm_num) (Nat.sub_le _ _))
+  have hxs : 2 * (1 / 2 : ℝ) ^ (H0.slackOf digestBits + 1) + 2 / 2 ^ 256 ≤
+      ((2 : ℝ) ^ digestBits)⁻¹ * (1 / 2 ^ 60) := by
+    obtain ⟨hD, hG⟩ := slackOf_eq
+    rw [hG, hD]
+    norm_num
+  have hNs : (N + 1) * (2 * (1 / 2 : ℝ) ^ (H0.slackOf digestBits + 1)) + 2 / 2 ^ 256 ≤
+      2 * ((2 : ℝ) ^ digestBits)⁻¹ := by
+    obtain ⟨hD, hG⟩ := slackOf_eq
+    rw [hG, hD] at hN ⊢
+    norm_num at hN ⊢
+    linarith
+  exact small_real_core x qh q N ρ B c W (2 ^ digestBits) ((1 / 2) ^ (H0.slackOf digestBits + 1)) (2 ^ 256)
+    hx0 hxq (by positivity) hqh' hq hN0 hW (by positivity) hxs hNs hcheck
+
+theorem small_realFF (x qh q N ρ B c : ℝ) (hx0 : 0 ≤ x) (hxq : x ≤ qh) (hqh : qh ≤ 2 ^ (digestBits - 1))
+    (hq : x + 1 ≤ q) (hN0 : 0 ≤ N) (hN : N ≤ 2 ^ (H0.slackOf digestBits - digestBits - 2))
+    (hcheck : ρ + 2 ^ digestBits * B + c + 1 / 2 ^ 60 ≤ 2) :
+    ρ * x / 2 ^ digestBits + x * B + x * (2 ^ digestBits)⁻¹ * c +
+        ((x + N) + x * (2 ^ digestBits)⁻¹ * (x + N)) * (1 / 2) ^ (H0.slackOf digestBits + 1) +
+        2 * (1 / 2) ^ (H0.slackOf digestBits + 1) + 2 * (q / 2 ^ 256) ≤
+      q / 2 ^ (digestBits - 1) := by
+  refine le_trans (small_realW x qh q N ρ B c 2 hx0 hxq hqh hq hN0 hN le_rfl hcheck) (le_of_eq ?_)
+  have h2 : (2 : ℝ) ^ digestBits = 2 * 2 ^ (digestBits - 1) := by exact_mod_cast two_pow_digestBits
+  rw [h2]
+  field_simp
+
+theorem budget_div_ofReal (q bits : ℕ) :
+    (q : ℝ≥0∞) / ((2 ^ bits : ℕ) : ℝ≥0∞) = ENNReal.ofReal ((q : ℝ) / 2 ^ bits) := by
+  rw [ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_natCast, ENNReal.ofReal_pow (by norm_num),
+    ENNReal.ofReal_ofNat]
+  push_cast
+  norm_num
+
+theorem ofReal_budget_bits (q bits D : ℕ) (hbits : bits ≤ D) :
+    ENNReal.ofReal ((q : ℝ) * 2 ^ (D - bits) / 2 ^ D) = (q : ℝ≥0∞) / ((2 ^ bits : ℕ) : ℝ≥0∞) := by
+  have hW : (2 : ℝ) ^ D = 2 ^ bits * 2 ^ (D - bits) := by
+    rw [← pow_add]
+    congr 1
+    omega
+  rw [budget_div_ofReal, hW]
+  congr 1
+  field_simp
+
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 1000000 in
+/-- The small-budget bound in closed form is at most `W q / 2^D`. -/
+theorem small_closeW (q qh : ℕ) (hq1 : 1 ≤ q) (hq' : q - keygenCost ≤ qh) (hqh : qh ≤ 2 ^ (digestBits - 1))
+    (hN : signatureLimit ≤ 2 ^ (H0.slackOf digestBits - digestBits - 2)) (ρ : ℝ) (hρ : 0 ≤ ρ) (B c : ℚ)
+    (hB : 0 ≤ B) (hc : 0 ≤ c) (W : ℝ) (hW : 2 ≤ W)
+    (hcheck : ρ + 2 ^ digestBits * (B : ℝ) + (c : ℝ) + 1 / 2 ^ 60 ≤ W) :
+    smallMainFF ρ q B c + smallFailF q * (2 : ℝ≥0∞)⁻¹ ^ (H0.slackOf digestBits + 1) +
+        2 * lam (H0.LmaxOf (q - keygenCost)) 0 (q - keygenCost) + 2 * ((q : ℝ≥0∞) / 2 ^ 256) ≤
+      ENNReal.ofReal ((q : ℝ) * W / 2 ^ digestBits) := by
+  set G := H0.slackOf digestBits with hG
+  set q' := q - keygenCost with hq'def
+  have hK : 1 ≤ keygenCost := one_le_keygenCostF
+  have hq'1 : q' + 1 ≤ q := by omega
+  have hB' : (0 : ℝ) ≤ B := by exact_mod_cast hB
+  have hc' : (0 : ℝ) ≤ c := by exact_mod_cast hc
+  have r1 : (q' : ℝ) ≤ qh := Nat.cast_le.mpr hq'
+  have r2 : (qh : ℝ) ≤ 2 ^ (digestBits - 1) := by
+    have h := (Nat.cast_le (α := ℝ)).mpr hqh
+    rwa [Nat.cast_pow, Nat.cast_ofNat] at h
+  have r3 : (q' : ℝ) + 1 ≤ q := by
+    have h := (Nat.cast_le (α := ℝ)).mpr hq'1
+    rwa [Nat.cast_add, Nat.cast_one] at h
+  have r4 : (signatureLimit : ℝ) ≤ 2 ^ (G - digestBits - 2) := by
+    have h := (Nat.cast_le (α := ℝ)).mpr hN
+    rwa [Nat.cast_pow, Nat.cast_ofNat] at h
+  have hreal := small_realW (q' : ℝ) qh q signatureLimit ρ B c W (Nat.cast_nonneg _)
+    r1 r2 r3 (Nat.cast_nonneg _) r4 hW hcheck
+  rw [← hG] at hreal
+  have hnat : ∀ n : ℕ, (n : ℝ≥0∞) = ENNReal.ofReal (n : ℝ) := fun n => (ENNReal.ofReal_natCast n).symm
+  have h2 : (2 : ℝ≥0∞) = ENNReal.ofReal 2 := by rw [ENNReal.ofReal_ofNat]
+  have hhalf : (2 : ℝ≥0∞)⁻¹ ^ (G + 1) = ENNReal.ofReal ((1 / 2) ^ (G + 1)) := by
+    rw [ENNReal.ofReal_pow (by norm_num), one_div, ENNReal.ofReal_inv_of_pos (by norm_num), ENNReal.ofReal_ofNat]
+  have hq256 : (q : ℝ≥0∞) / 2 ^ 256 = ENNReal.ofReal (q / 2 ^ 256) := by
+    rw [ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_pow (by norm_num), ENNReal.ofReal_ofNat,
+      ENNReal.ofReal_natCast]
+  refine le_trans (add_le_add (add_le_add le_rfl (mul_le_mul_right
+    (H0.lam_start_le_pow q' (G + 1) (by have := slackOf_digestBits.2; omega)) 2)) le_rfl) ?_
+  unfold smallMainFF smallFailF
+  rw [← hq'def]
+  rw [hhalf, hq256, ν_eq_ofReal, hnat q', hnat signatureLimit, h2]
+  simp (disch := positivity) only [← ENNReal.ofReal_add, ← ENNReal.ofReal_mul]
+  exact ENNReal.ofReal_le_ofReal hreal
+
+theorem small_closeFF (q qh : ℕ) (hq1 : 1 ≤ q) (hq' : q - keygenCost ≤ qh) (hqh : qh ≤ 2 ^ (digestBits - 1))
+    (hN : signatureLimit ≤ 2 ^ (H0.slackOf digestBits - digestBits - 2)) (ρ : ℝ) (hρ : 0 ≤ ρ) (B c : ℚ)
+    (hB : 0 ≤ B) (hc : 0 ≤ c)
+    (hcheck : ρ + 2 ^ digestBits * (B : ℝ) + (c : ℝ) + 1 / 2 ^ 60 ≤ 2) :
+    smallMainFF ρ q B c + smallFailF q * (2 : ℝ≥0∞)⁻¹ ^ (H0.slackOf digestBits + 1) +
+        2 * lam (H0.LmaxOf (q - keygenCost)) 0 (q - keygenCost) + 2 * ((q : ℝ≥0∞) / 2 ^ 256) ≤
+      (q : ℝ≥0∞) / ((2 ^ (digestBits - 1) : ℕ) : ℝ≥0∞) := by
+  refine le_trans (small_closeW q qh hq1 hq' hqh hN ρ hρ B c hB hc 2 le_rfl hcheck) (le_of_eq ?_)
+  have h := ofReal_budget_bits q (digestBits - 1) digestBits (Nat.sub_le _ _)
+  rw [show digestBits - (digestBits - 1) = 1 by have := digestBits_pos; omega, pow_one] at h
+  exact h
+
+/-! ### The seed-free bound and the deterministic signer -/
+
+section Close
+
+open Completeness SeedModel _root_.leanSphincs.Security.Graph Assembly Reduce Internalize
+
+set_option maxRecDepth 100000 in
+theorem small_seedFree_boundF (hb : 0 < keptHeight topLayer) (adversary : Adversary) (hnr : adversary.NoRepeat) (q : ℕ)
+    (hq : q < 2 ^ 256)
+    (ρ : ℝ) (hN : Numeric ρ (((q - keygenCost : ℕ) : ℝ) / 2 ^ digestBits))
+    (κ : ℚ) (hκ0 : 0 ≤ κ) (hκ1 : κ ≤ 1) (hκ : 2 - ρ +
+      (signatureLimit : ℝ) * (((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) ≤ (κ : ℝ))
+    (B cN : ℚ)
+    (hfair : (q - keygenCost) + 2 ^ 32 + (H0.scanM - 1) * H0.LmaxOf (q - keygenCost) + (2 * H0.scanM - 1) ≤
+      2 ^ digestBits)
+    (hval : startExcessO (H0.wbarOf (q - keygenCost)) (ENNReal.ofReal (ρ / 2 ^ digestBits)) (q - keygenCost) ≤
+      ENNReal.ofReal (B : ℝ))
+    (hnear : startNearF (H0.wbarOf (q - keygenCost)) (q - keygenCost) ≤ ENNReal.ofReal (cN : ℝ))
+    (g : ℚ) (hg : nearSumF (q - keygenCost) (ENNReal.ofReal (cN : ℝ) + rateS + ν) ≤
+      ((q - keygenCost : ℕ) : ℝ≥0∞) * ENNReal.ofReal (g : ℝ)) :
+    Pr{let x ← seedFreeExperiment (internalize adversary) q}[Win x] ≤
+      (smallMainFF ρ q B (κ * g) +
+        2 * lam (H0.LmaxOf (q - keygenCost)) 0 (q - keygenCost)) + smallFailF q * expectedFail := by
+  refine le_trans (seedFree_le_exposeP adversary q) ?_
+  set A := smallMainFF ρ q B (κ * g) +
+    2 * lam (H0.LmaxOf (q - keygenCost)) 0 (q - keygenCost) with hA
+  set C := smallFailF q with hC
+  have hκ1R : (κ : ℝ) ≤ 1 := by exact_mod_cast hκ1
+  have hsample : ∀ keyOutput fixed highs remaining prepared,
+      prepared ∈ support (preparation keyOutput fixed highs remaining) →
+      ∀ known ∈ support (exposeR (aboveList prepared.1)
+        (knownOf fixed)),
+      Pr{let x ← HiddenOutside.stoppedExperiment (sampleModel keyOutput highs)
+          (erase (trace (richProgram (internalize adversary) q (truncateHash keyOutput)
+            (sampleData keyOutput fixed highs remaining)))) known prepared.2}[(HiddenReveal.StopOr RichWin) x] ≤
+        A + C * failMass (failSet prepared.1) := by
+    intro keyOutput fixed highs remaining prepared hprepared known hk
+    have hkey : ENNReal.ofReal (κ : ℝ) * (ν * nearSumF (q - keygenCost) (ENNReal.ofReal (cN : ℝ) + rateS + ν)) ≤
+        ENNReal.ofReal (κ : ℝ) * (ν * (((q - keygenCost : ℕ) : ℝ≥0∞) * ENNReal.ofReal (g : ℝ))) := by
+      gcongr
+    refine le_trans (le_trans (sample_boundF hb adversary hnr q hq keyOutput fixed highs remaining
+      prepared hprepared known hk ρ hN (κ : ℝ) hκ hκ1R B cN hfair hval hnear)
+      (add_le_add (add_le_add le_rfl (add_le_add hkey le_rfl)) le_rfl)) (le_of_eq ?_)
+    rw [hA, hC]
+    unfold smallMainFF smallFailF
+    rw [Rat.cast_mul, ENNReal.ofReal_mul (Rat.cast_nonneg.2 hκ0)]
+    ring
+  simp only [OracleComp.prEvent_bind_eq_tsum]
+  refine le_trans (tsum_bound_le _ _ A C (fun keyOutput => ∑' fixed, Pr{let x ← ($ᵗ HiddenGraph.Table :
+    ProbComp HiddenGraph.Table)}[x = fixed] *
+    ∑' highs, Pr{let x ← ($ᵗ CoordinateHighs : ProbComp CoordinateHighs)}[x = highs] *
+    ∑' remaining, Pr{let x ← ($ᵗ RemainingOutputs : ProbComp RemainingOutputs)}[x = remaining] *
+    ∑' prepared, Pr{let x ← preparation keyOutput fixed highs remaining}[x = prepared] *
+      failMass (failSet prepared.1)) fun keyOutput _ => ?_) le_rfl
+  refine tsum_bound_le _ _ A C _ fun fixed _ => ?_
+  refine tsum_bound_le _ _ A C _ fun highs _ => ?_
+  refine tsum_bound_le _ _ A C _ fun remaining _ => ?_
+  refine tsum_bound_le _ _ A C _ fun prepared hprepared => ?_
+  refine le_trans (tsum_bound_le _ _ A C (fun _ => failMass (failSet prepared.1))
+    fun known hk => hsample keyOutput fixed highs remaining prepared hprepared known hk) ?_
+  refine add_le_add le_rfl (mul_le_mul_right ?_ _)
+  rw [ENNReal.tsum_mul_right]
+  exact mul_le_of_le_one_left' (OracleComp.tsum_prEvent_le_one _)
+
+/-- Small budgets, deterministic signer: the bound of `small_seedFree_boundF` with a failing share of at most
+`2^-n` and the guesses of the seed `2 q / 2^256`. -/
+theorem det_smallF (hb : 0 < keptHeight topLayer) (adversary : Game.Adversary) (q : ℕ)
+    (hbound : Game.HasHashQueryBound adversary q) (hq : q < 2 ^ 256)
+    (ρ : ℝ) (hN : Numeric ρ (((q - keygenCost : ℕ) : ℝ) / 2 ^ digestBits))
+    (κ : ℚ) (hκ0 : 0 ≤ κ) (hκ1 : κ ≤ 1) (hκ : 2 - ρ +
+      (signatureLimit : ℝ) * (((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) ≤ (κ : ℝ))
+    (B cN : ℚ)
+    (hfair : (q - keygenCost) + 2 ^ 32 + (H0.scanM - 1) * H0.LmaxOf (q - keygenCost) + (2 * H0.scanM - 1) ≤
+      2 ^ digestBits)
+    (hval : startExcessO (H0.wbarOf (q - keygenCost)) (ENNReal.ofReal (ρ / 2 ^ digestBits)) (q - keygenCost) ≤
+      ENNReal.ofReal (B : ℝ))
+    (hnear : startNearF (H0.wbarOf (q - keygenCost)) (q - keygenCost) ≤ ENNReal.ofReal (cN : ℝ))
+    (g : ℚ) (hg : nearSumF (q - keygenCost) (ENNReal.ofReal (cN : ℝ) + rateS + ν) ≤
+      ((q - keygenCost : ℕ) : ℝ≥0∞) * ENNReal.ofReal (g : ℝ))
+    (n : ℕ) (hn : n ≤ 512) :
+    Game.forgeAdvantage adversary ≤
+      smallMainFF ρ q B (κ * g) + smallFailF q * (2 : ℝ≥0∞)⁻¹ ^ n +
+        2 * lam (H0.LmaxOf (q - keygenCost)) 0 (q - keygenCost) + 2 * ((q : ℝ≥0∞) / 2 ^ 256) := by
+  refine le_trans (Det.forgeAdvantage_le_seedFree adversary q hbound _ fun (gs : Absorb.STab) =>
+    small_seedFree_boundF hb (Memo.memoAdv (Absorb.absorb gs adversary)) (Memo.memoAdv_noRepeat _) q hq ρ hN
+      κ hκ0 hκ1 hκ B cN hfair hval hnear g hg)
+    (add_le_add ?_ le_rfl)
+  rw [add_right_comm]
+  exact add_le_add (add_le_add le_rfl (mul_le_mul_right (expectedFail_le_pow n hn) _)) le_rfl
+
+end Close
+
+/-! ### The rational check -/
+
+/-- Soundness of the small-route check `checkSmallFD` at digests of `D` bits and at most `v` chains. -/
+theorem checkSmallFD_sound {D v H b a N qh : ℕ} {ρ cthr B cN : ℚ} {J : ℕ} (hD : digestBits = D)
+    (hv : numChains ≤ v) (h : checkSmallFD D v H b a N qh ρ cthr B cN J = true) :
+    Numeric (ρ : ℝ) ((qh : ℝ) / 2 ^ digestBits) ∧ qh ≤ 2 ^ (digestBits - 1) ∧
+      N ≤ 2 ^ (H0.slackOf digestBits - digestBits - 2) ∧ (cthr : ℝ) ≤ (ρ : ℝ) / 2 ^ digestBits ∧
+      0 ≤ B ∧ 0 ≤ cN ∧ 1 ≤ qh ∧ J ≤ qh ∧
+      (N : ℝ) / (2 ^ b * 2 ^ a) ≤ (ρ : ℝ) - 1 ∧
+      (ρ : ℝ) + 2 ^ digestBits * (B : ℝ) +
+        (2 - (ρ : ℝ) + (N : ℝ) / (2 ^ b * 2 ^ a)) *
+          ((nearCapD qh J (cN + ((2 * H0.scanMb H b - 1 : ℕ) : ℚ) / ((H0.scanMb H b : ℚ) * 2 ^ digestBits) + 1 / 2 ^ digestBits) : ℚ) : ℝ) +
+        1 / 2 ^ 60 ≤ 2 := by
+  subst hD
+  simp only [checkSmallFD, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩, h10⟩, h11⟩, h12⟩, h13⟩, h14⟩ := h
+  have r1 := (Rat.cast_le (K := ℝ)).mpr h1
+  have r2 := (Rat.cast_le (K := ℝ)).mpr h2
+  have r3 := (Rat.cast_le (K := ℝ)).mpr h3
+  have r4 := (Rat.cast_le (K := ℝ)).mpr h4
+  have r5 := (Rat.cast_le (K := ℝ)).mpr h5
+  have r8 := (Rat.cast_le (K := ℝ)).mpr h8
+  have r13 := (Rat.cast_le (K := ℝ)).mpr h13
+  have r14 := (Rat.cast_le (K := ℝ)).mpr h14
+  simp only [Rat.cast_add, Rat.cast_mul, Rat.cast_div, Rat.cast_sub, Rat.cast_natCast, Rat.cast_pow,
+    Rat.cast_ofNat, Rat.cast_one] at r1 r2 r3 r4 r5 r8 r13 r14
+  exact ⟨Numeric.of_chainBound hv (by positivity) r1 r2 r3 r4 r5, h6, h7, r8, h9, h10, h11, h12, r13, r14⟩
+
+/-! ### The small budgets from the check -/
+
+set_option maxRecDepth 100000 in
+/-- `det_small_caseD` against `W q / 2^D` for any `W ≥ 2`, from the parts of the check. -/
+theorem det_small_caseW (hb0 : 0 < keptHeight topLayer) (H b a N : ℕ)
+    (hH : totalHeight = H) (hb : subtreeHeight = b) (ha : forsHeight = a) (hN : signatureLimit = N)
+    (qh : ℕ) (ρ cthr B cN : ℚ) (J : ℕ) (W : ℝ) (hW : 2 ≤ W)
+    (hnum : Numeric (ρ : ℝ) ((qh : ℝ) / 2 ^ digestBits)) (hqh : qh ≤ 2 ^ (digestBits - 1))
+    (hNs : N ≤ 2 ^ (H0.slackOf digestBits - digestBits - 2)) (hcthr : (cthr : ℝ) ≤ (ρ : ℝ) / 2 ^ digestBits)
+    (hB : 0 ≤ B) (hc : 0 ≤ cN) (hqh1 : 1 ≤ qh) (hJ : J ≤ qh)
+    (hpayR : (N : ℝ) / (2 ^ b * 2 ^ a) ≤ (ρ : ℝ) - 1)
+    (hcheck : (ρ : ℝ) + 2 ^ digestBits * (B : ℝ) +
+        (2 - (ρ : ℝ) + (N : ℝ) / (2 ^ b * 2 ^ a)) *
+          ((nearCapD qh J (cN + ((2 * H0.scanMb H b - 1 : ℕ) : ℚ) / ((H0.scanMb H b : ℚ) * 2 ^ digestBits) + 1 / 2 ^ digestBits) : ℚ) : ℝ) +
+        1 / 2 ^ 60 ≤ W)
+    (q : ℕ) (hq1 : 1 ≤ q) (hq : q < 2 ^ 256) (hs : q - keygenCost ≤ qh)
+    (hfair : (q - keygenCost) + 2 ^ 32 + (H0.scanM - 1) * H0.LmaxOf (q - keygenCost) + (2 * H0.scanM - 1) ≤
+      2 ^ digestBits)
+    (hval : ∀ β : ℝ≥0∞, ENNReal.ofReal (cthr : ℝ) ≤ β →
+      startExcessO (H0.wbarOf (q - keygenCost)) β (q - keygenCost) ≤ ENNReal.ofReal (B : ℝ))
+    (hnear : startNearF (H0.wbarOf (q - keygenCost)) (q - keygenCost) ≤ ENNReal.ofReal (cN : ℝ))
+    (adversary : Game.Adversary) (hbound : Game.HasHashQueryBound adversary q) :
+    Game.forgeAdvantage adversary ≤ ENNReal.ofReal ((q : ℝ) * W / 2 ^ digestBits) := by
+  have hNs' : signatureLimit ≤ 2 ^ (H0.slackOf digestBits - digestBits - 2) := hN ▸ hNs
+  have hMb : H0.scanMb H b = H0.scanM := by
+    unfold H0.scanMb H0.scanM
+    rw [hH, hb]
+  set cNc : ℚ := cN + ((2 * H0.scanMb H b - 1 : ℕ) : ℚ) / ((H0.scanMb H b : ℚ) * 2 ^ digestBits) + 1 / 2 ^ digestBits with hcNcdef
+  have hcNc0 : 0 ≤ cNc := add_nonneg (add_nonneg hc (by positivity)) (by positivity)
+  have hM1 : (1 : ℝ) ≤ (H0.scanM : ℝ) := by exact_mod_cast H0.scanM_pos
+  have hrate : ENNReal.ofReal (cN : ℝ) + rateS + ν = ENNReal.ofReal (cNc : ℝ) := by
+    have hr0 : (0 : ℝ) ≤ (2 - 1 / (H0.scanM : ℝ)) / 2 ^ digestBits := by
+      apply div_nonneg _ (by positivity)
+      have : 1 / (H0.scanM : ℝ) ≤ 1 := by rw [div_le_one (by linarith)]; exact hM1
+      linarith
+    rw [rateS_eqF, ν_eq_ofReal, ← ENNReal.ofReal_add (by exact_mod_cast hc) hr0,
+      ← ENNReal.ofReal_add (by positivity) (by positivity)]
+    congr 1
+    rw [hcNcdef, hMb]
+    have hM0 : (H0.scanM : ℝ) ≠ 0 := by linarith
+    push_cast [Nat.cast_sub (show 1 ≤ 2 * H0.scanM by have := H0.scanM_pos; omega)]
+    field_simp
+  set c : ℚ := nearCapD qh J cNc with hcdef
+  have hc0 : 0 ≤ c := nearCapD_nonneg hcNc0 hJ
+  set κ : ℚ := 2 - ρ + (N : ℚ) / (2 ^ b * 2 ^ a) with hκdef
+  have hκR : (κ : ℝ) = 2 - (ρ : ℝ) + (N : ℝ) / (2 ^ b * 2 ^ a) := by
+    rw [hκdef]
+    push_cast
+    ring
+  have hκ0 : 0 ≤ κ := by
+    have hR : (0 : ℝ) ≤ (κ : ℝ) := by
+      rw [hκR]
+      have h1 : (ρ : ℝ) ≤ 2 := hnum.high
+      have h2 : (0 : ℝ) ≤ (qh : ℝ) / 2 ^ digestBits := by positivity
+      have h3 : (0 : ℝ) ≤ (N : ℝ) / (2 ^ b * 2 ^ a) := by positivity
+      linarith
+    exact_mod_cast hR
+  have hκ1 : κ ≤ 1 := by
+    have hR : (κ : ℝ) ≤ 1 := by
+      rw [hκR]
+      linarith
+    exact_mod_cast hR
+  have hc2 : (0 : ℚ) ≤ κ * c := mul_nonneg hκ0 hc0
+  have hcheck' : (ρ : ℝ) + 2 ^ digestBits * (B : ℝ) + ((κ * c : ℚ) : ℝ) + 1 / 2 ^ 60 ≤ W := by
+    rw [Rat.cast_mul, hκR]
+    refine le_of_eq_of_le ?_ hcheck
+    ring
+  have hx : ((q - keygenCost : ℕ) : ℝ) / 2 ^ digestBits ≤ (qh : ℝ) / 2 ^ digestBits :=
+    div_le_div_of_nonneg_right (Nat.cast_le.mpr hs) (by positivity)
+  have hnum' : Numeric (ρ : ℝ) (((q - keygenCost : ℕ) : ℝ) / 2 ^ digestBits) :=
+    numeric_monoF hnum hx (by positivity)
+  have hκq : 2 - (ρ : ℝ) +
+      (signatureLimit : ℝ) * (((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) ≤ (κ : ℝ) := by
+    have he : (signatureLimit : ℝ) * (((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) =
+        (N : ℝ) / (2 ^ b * 2 ^ a) := by
+      rw [hb, ha, hN]
+      field_simp
+    rw [hκR, he]
+  have hG := slackOf_digestBits
+  refine le_trans (det_smallF hb0 adversary q hbound hq (ρ : ℝ) hnum' κ hκ0 hκ1 hκq B cN hfair
+    (hval _ (ENNReal.ofReal_le_ofReal hcthr)) hnear c (by rw [hrate]; exact nearSumF_le_cap cNc hcNc0 hJ hqh1 hs)
+    (H0.slackOf digestBits + 1) (by omega)) ?_
+  exact small_closeW q qh hq1 hs hqh hNs' (ρ : ℝ) (by linarith [hnum.low]) B (κ * c) hB hc2 W hW hcheck'
+
+/-- Small budgets at digests of `D` bits and at most `v` chains: from the check `checkSmallFD` and the three
+facts about the scan coin at the budget `q - keygenCost`, the advantage is at most `q / 2^(D - 1)`. -/
+theorem det_small_caseD (hb0 : 0 < keptHeight topLayer) (D v H b a N : ℕ)
+    (hD : digestBits = D) (hv : numChains ≤ v)
+    (hH : totalHeight = H) (hb : subtreeHeight = b) (ha : forsHeight = a) (hN : signatureLimit = N)
+    (qh : ℕ) (ρ cthr B cN : ℚ) (J : ℕ)
+    (hsmall : checkSmallFD D v H b a N qh ρ cthr B cN J = true)
+    (q : ℕ) (hq1 : 1 ≤ q) (hq : q < 2 ^ 256) (hs : q - keygenCost ≤ qh)
+    (hfair : (q - keygenCost) + 2 ^ 32 + (H0.scanM - 1) * H0.LmaxOf (q - keygenCost) + (2 * H0.scanM - 1) ≤
+      2 ^ digestBits)
+    (hval : ∀ β : ℝ≥0∞, ENNReal.ofReal (cthr : ℝ) ≤ β →
+      startExcessO (H0.wbarOf (q - keygenCost)) β (q - keygenCost) ≤ ENNReal.ofReal (B : ℝ))
+    (hnear : startNearF (H0.wbarOf (q - keygenCost)) (q - keygenCost) ≤ ENNReal.ofReal (cN : ℝ))
+    (adversary : Game.Adversary) (hbound : Game.HasHashQueryBound adversary q) :
+    Game.forgeAdvantage adversary ≤ (q : ℝ≥0∞) / ((2 ^ (D - 1) : ℕ) : ℝ≥0∞) := by
+  obtain ⟨hnum, hqh, hNs, hcthr, hB, hc, hqh1, hJ, hpayR, hcheck⟩ := checkSmallFD_sound hD hv hsmall
+  subst hD
+  refine le_trans (det_small_caseW hb0 H b a N hH hb ha hN qh ρ cthr B cN J 2 le_rfl hnum hqh hNs hcthr hB hc
+    hqh1 hJ hpayR hcheck q hq1 hq hs hfair hval hnear adversary hbound) (le_of_eq ?_)
+  have h := ofReal_budget_bits q (digestBits - 1) digestBits (Nat.sub_le _ _)
+  rw [show digestBits - (digestBits - 1) = 1 by have := digestBits_pos; omega, pow_one] at h
+  exact h
+
+end leanSphincs.Security.ForsPotential

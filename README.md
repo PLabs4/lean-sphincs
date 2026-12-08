@@ -3,10 +3,19 @@
 A stateless hash-based signature for Ethereum: FORS under a hypertree of WOTS+C keys (FIPS 205 layout),
 Keccak-256, with a Lean 4 proof of its security.
 
-- Specification: [leanSphincs.pdf](leanSphincs.pdf), from [leanSphincs.tex](leanSphincs.tex) (`pdflatex -output-directory=.build leanSphincs.tex`, then copy the PDF here)
-- Executable specification: [spec.py](spec.py), pure Python (`python3 spec.py` signs and verifies one message, in a minute or two)
-- Proof: [formal/](formal) (`cd formal && lake build`)
-- EVM verifier: [evm/](evm), generated and tested by `evm/gen.py`
-- Checks: `python3 scripts/check.py` (the cost model against the measured gas, spec.py and formal/)
+- Specification: [paper/leanSphincs.pdf](paper/leanSphincs.pdf), from [leanSphincs.tex](paper/leanSphincs.tex)
+- Executable specification: [spec.py](spec.py), pure Python (`python3 spec.py` signs and verifies one message, in a few minutes)
+- Proof: [formal/](formal), in Lean 4 (see [formal/README.md](formal/README.md))
+- EVM verifier: [evm/](evm), generated with its tests from spec.py by `evm/gen.py` (`cd evm && forge test` runs them)
+
+spec.py is the only place the parameters are written. After a change (Python needs pycryptodome):
+
+```sh
+python3 scripts/check.py --write     # the verifier, its tests, the statements Lean checks
+python3 evm/gen.py --measure         # the gas of the verifier (needs Foundry)
+(cd paper && pdflatex leanSphincs.tex)   # the article
+cd formal && lake exe cache get && lake build && cd .. && python3 scripts/check.py --built
+python3 scripts/check.py             # fails if anything above is stale
+```
 
 MIT or Apache-2.0.

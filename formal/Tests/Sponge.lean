@@ -1,17 +1,12 @@
 import Tests.Vectors
-import leanSphincs.Proof.Transfer.Lanes
+import Proof.Transfer.Lanes
 
 /-!
 # Known answers of the proofs' sponge
 
-The transfer is proved for the sponge on bytes of `Proof/Transfer/Sponge.lean` (`leanSphincs.Transfer.xofHashWith`:
-the abstract sponge, the padding of the two functions on tagged inputs, the squeezing phase as zero
-blocks, the rate of each state read), which `Proof/Transfer/Lanes.lean` proves equal to the
-statement's functions on lanes (`xofHashLanes_rpm`, `keccak256With_eq_xof`, `shake256With_eq_xof`).
-Here it is evaluated (`#guard`), over Keccak-f[1600] read on bytes, against the known answers of
-`Tests/Vectors.lean`: Keccak-256 is the first 32 bytes of the block on a Keccak-256 input (`.inl`),
-SHAKE256 read to `i + 1` blocks the blocks on a SHAKE256 input (`.inr (msg, i)`). The padding's
-decoder is checked on the same inputs, with the zero blocks of the squeezing phase.
+The sponge on bytes of `Proof/Transfer/Sponge.lean` (`Transfer.xofHashWith`), evaluated over
+Keccak-f[1600] against the known answers of `Tests/Vectors.lean`, and its padding's decoder on the
+same inputs.
 -/
 
 namespace Tests

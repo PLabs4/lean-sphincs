@@ -1,64 +1,38 @@
 #!/usr/bin/env python3
-"""Generate leanSphincs/Proof/Certificates/H34: exact rational certificates for the FORS lifetimes of leanSphincs.
+"""Generate the certificates of the FORS lifetimes of leanSphincs: Proof/Certificates/H34.lean (H34/) and
+Proof/LifetimesH34.lean. Exact rational arithmetic; floats only choose parameters.
 
-The key, `leanSphincs` (KEYS, set_key), has hash values of 18 bytes (D = 144, the target q / 2^143), WOTS+C of 36 chains
-of length 16 (target sum 340; key generation makes 1 + 36 * 15 + 2 = 543 hash calls per leaf of the top
-layer, one SHAKE256 call for the 36 chain starts of a key), a hypertree of three layers 22 + 6 + 6 (H = 34) and FORS of 18 trees of
-height 9, with two kept subtrees: b = 34 (the automated users, every instance) and b = 21 (the standard users: 2^9 leaves of the top
-layer and everything below them); b is `subtreeHeight`, the index bits of the kept instances. A key signs at most N
-messages. PINNED pins, per kept subtree, the limit N at D - 1 = 143 bits, proved on two routes, with the split lx of
-the routes. The files are leanSphincs/Proof/Certificates/H34.lean (H34/) and leanSphincs/Proof/LifetimesH34.lean, where each
-lifetime is a theorem for every `Params` with the key's fields (`Statements/Security.lean` applies them to `Params.hyper18`). The
-threshold of an entry of the large route is on a finer grid near its top (FINE, FINE_FROM).
+The key: hash values of 18 bytes (D = 144, the target q / 2^143), WOTS+C of 36 chains of length 16 (target sum
+340), a hypertree of three layers 22 + 6 + 6 (H = 34), FORS of 18 trees of height 9. A key keeps the instances
+idx < 2^r, r = `subtreeHeight`: r = 34 (the automated users) or r = 21 (the standard users: 2^9 leaves of the top
+layer). The variable `b` of this script and the tags `b34`, `b21` of the Lean names hold r. LIMITS pins, per r,
+the signature limit N at 143 bits and the split lx of the two routes that prove it.
 
-Usage (from formal/; needs Python 3.12 or later and numpy, for the float searches that choose the parameters
-(and scipy for `attack`);
-the searches use only the deterministic floats below, so the files are the same on every platform):
-    python3 scripts/certificates.py regen [ROOT] [--jobs N]   # every generated file of the key (under ROOT)
-    python3 scripts/certificates.py check B N LX              # check one kept subtree at D - 1 bits (exit 1 if
-                                                    # it fails)
-    python3 scripts/certificates.py limits [B] [--jobs N]     # search the limits (N, lx) at D - 1 bits, printed
-                                                    # as the lines of PINNED[key]['limits']
-    python3 scripts/certificates.py attack [BITS]             # the upper bound of the searches (attack_bits)
-    python3 scripts/certificates.py scan B LX0 LX1 N0 N1 STEP [--den M] [--jobs N]   # both routes on a grid
-                                                    # of N and of splits (LX0 down to LX1, step 1/M, default
-                                                    # 1/32): the certified set near the crossing of the
-                                                    # routes, where it is not monotone in N
-(regen runs in parallel tasks, --jobs N, default every core, and writes the same files as --jobs 1; --leaf L sets
-the leaf cost of the keygen credit.)
-Then `lake build leanSphincs` (the kernel re-checks every certificate). `limits` and `scan` are searches: a result
-counts only once it is pinned and the build passes.
+Usage (Python 3.12 or later and numpy):
+    python3 scripts/certificates.py regen [ROOT] [--jobs N]   # every generated file, under ROOT
+Then `lake build leanSphincs`: the kernel re-checks every certificate.
 
-For each kept subtree (b, N, lx), with qh = floor(2^(D + lx)) and v the number of chains (36):
-  * a Poisson table at rate N/2^b + (2M - 1) qtop / (M denB 2^b), M = 2^(H - b), qtop the largest budget
-    it serves (rate_of; checkPT, checkRate);
-  * the small route at qh: an option at baseline rho/2^D (checkOpt: one Chernoff factor, checkOptF, or the split
-    by big indices with the class law, checkOptJ; the lower bound is kept), the near certificate
-    (checkOptN) and the rational check checkSmallF (SmallBudget/Closing.lean, `checkSmallFD`);
-  * the large route: a cover of every budget q' in [qh + 1, 2^(D - 1)] at the survival-weighted baseline
-    (`checkCoverWD`, LargeBudget/Covers.lean).
-Everything below mirrors the Lean checkers exactly (Fractions); floats only choose parameters.
-The Lean file stores the scalars of each table, option and near certificate; the Lean functions poisOf,
-buildOptD and buildOptND (Certificates/Build.lean, Certificates/BuildLevels.lean) rebuild their lists as fill_poisT,
-fill_opt and make_optN do here (in integers, from the numerators P1L, P2L of the moment tables), and a rebuilt
-table, option or near certificate passes its checker by construction (checkPT_poisOf, checkOptF_buildD,
-checkOptN_buildD): the kernel evaluates the construction and a few scalar conditions. An option of the split by
-big indices (OptJ) stores its scalars and its bound, and the kernel evaluates its check (fill_optJ here).
-The moment tables P1tab, P2tab (CoverBound/MomentTable.lean) are the closed forms of the FORS moments
-(CoverBound/MomentBounds.lean), computed here by the same integer recipe as the Lean kernel.
+For each kept subtree (r, N, lx), with qh = floor(2^(D + lx)):
+  * a Poisson table (rate_of; checkPT, checkRateD);
+  * the small route at qh: an option (checkOptD), the near certificate (checkOptN) and the check at graded rates
+    checkSmallLD (Checkers/Levels.lean);
+  * the large route: a cover of every budget in [qh + 1, 2^(D - 1)] (checkCoverWD, checkCoverHD).
+The functions below mirror the Lean checkers exactly (Fractions). The Lean files store the scalars of each table,
+option and near certificate; poisOf, buildOptD and buildOptND (Certificates/Build.lean, BuildLevels.lean) rebuild
+them as fill_poisT, fill_opt and make_optN do here.
 """
 from fractions import Fraction as Fr
-import math, os, re, sys
+import math, os, re, sys, time
+
+assert sys.version_info >= (3, 12)      # the builtin sum of floats is Neumaier's (fsum_like)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
 # ---------------- deterministic floats ----------------
 #
-# Floats only choose parameters, but a choice decides what is generated: exp, log, pow and lgamma of the C library
-# and of numpy differ by a unit in the last place between platforms, and the generated files with them. The
-# functions below use only +, -, *, / (IEEE 754: the same result everywhere), floor, frexp and ldexp, the same
-# sequence on a float and on a numpy array, so the files are the same on every platform.
+# Floats choose parameters, so they decide what is generated. The functions below use only +, -, *, /, floor,
+# frexp and ldexp, in the same order on a float and on a numpy array: the files are the same on every platform.
 
 LN2 = 0.6931471805599453
 LN2_HI, LN2_LO = 0.6931471803691238, 1.9082149292705877e-10      # LN2_HI has 32 trailing zero bits: k LN2_HI is exact
@@ -137,9 +111,8 @@ def two(e): return math.ldexp(1.0, e)       # 2^e, e an integer
 
 def nelder_mead(f, x0, maxiter=4000, xatol=1e-6, fatol=1e-13):
     """Nelder and Mead's simplex search from x0 (a list), with the steps and the stopping rule of
-    scipy.optimize.minimize(method='Nelder-Mead'): returns (the least value found, its point). The simplex is
-    sorted by a stable sort (numpy's breaks ties differently from one platform to another) and its sums are
-    taken in order."""
+    scipy.optimize.minimize(method='Nelder-Mead'): (the least value found, its point). The simplex is sorted by a
+    stable sort and its sums are taken in order."""
     n = len(x0)
     sim = [list(x0)]
     for k in range(n):
@@ -217,57 +190,38 @@ ELOW = Fr(27182818283, 10 ** 10)
 
 # ---------------- the parameter set ----------------
 #
-# Hash values of N_BYTES bytes: a digest has D = 8 n bits, budgets are in units of 2^D and the target is
-# q / 2^(D - 1). The WOTS+C code has CHAINS = v chains of length CHAIN_LENGTH = w (v log2(w) >= D). VC is the chain
-# bound v of the small-route checks (a codeword has at most v - 1 unit neighbours at one chain and v (v - 1) in all).
-# LEAF is the one parameter of the key-generation cost: the hash calls of key generation per leaf of the tree
-# (`Prefix.leafCost` of the scheme: 1 + v (w - 1) + 2 = 543 here, the one SHAKE256 call that derives the chain
-# starts, read to n v bytes; the chain steps, the leaf hash and its tree node). It enters only the keygen
-# credit K (kcredit) of the large route; the option --leaf N of every command sets it. The certificates of another
-# LEAF are kernel-checked only where `Prefix.leafCost` of the scheme is that LEAF.
-
+# Hash values of N_BYTES bytes: a digest has D = 8 n bits and the target is q / 2^(D - 1). The WOTS+C code has
+# CHAINS = v chains of length CHAIN_LENGTH = w; VC is the chain bound v of the small-route checks. LEAF is the hash
+# calls of key generation per leaf of the top layer (`Prefix.leafCost`: 1 + v (w - 1) + 2 = 543, the SHAKE256 call of
+# the chain starts, the chain steps, the leaf hash and its tree node); it enters only the keygen credit K (kcredit).
 #
-# The key (KEYS, set_key). A key is a hypertree of layers,
-# top first, of total height H = TOTAL; the layers below
-# the top one are never pruned, and a kept subtree of height b (KEPT) keeps 2^(b - (H - t)) of the 2^t leaves of the
-# top layer, t = TOP, and everything below them: 2^b reachable instances of the 2^H, a fresh digest lands with
-# probability 2^(b - H). The routes read the instances only through b and H (the Poisson table at N / 2^b, the
-# per-index weight 2^-H, the scan signer's M = 2^(H - b)): which index bits are ground does not matter to them, the
-# lower layers' WOTS+C keys being paid per query by the linear potential (the library's `Params` has every layer,
-# `numLayers`, `lowerHeight`, and the checkers its `totalHeight` and `subtreeHeight`). What the layers change is the
-# keygen credit K (kcredit): key generation builds the kept part of the top layer only.
+# The key is a hypertree of layers, top first, of total height H = TOTAL. A kept subtree `b` (the library's
+# `subtreeHeight`, r) keeps 2^(b - (H - t)) of the 2^t leaves of the top layer, t = TOP, and everything below them:
+# 2^b of the 2^H instances. The routes read the instances only through b and H; the layers change only K.
 
-KEYS = {
-    # hash values of 18 bytes, WOTS+C of 36 chains of 16 (target sum 340), a hypertree 22 + 6 + 6 (H = 34), FORS of
-    # 18 trees of height 9, one SHAKE256 call per WOTS+C key and per FORS tree: the automated users keep every instance (b = 34), the standard users 2^9
-    # leaves of the top layer and everything below them (b = 21)
-    'leanSphincs': dict(n=18, chains=36, clen=16, layers=(22, 6, 6), k=18, a=9, kept=(34, 21),
-                  params=None, family='hyper18'),
+KEY = 'leanSphincs'
+N_BYTES = 18
+D = 8 * N_BYTES
+LEVEL = D - 1
+CHAINS, CHAIN_LENGTH = 36, 16
+VC = CHAINS
+LEAF = 1 + CHAINS * (CHAIN_LENGTH - 1) + 2
+LAYERS = (22, 6, 6)
+TOP, TOTAL = LAYERS[0], sum(LAYERS)
+KQ = Fr(1, 2 ** TOTAL)
+FK, FA = 18, 9
+assert CHAINS * int(math.log2(CHAIN_LENGTH)) >= D
+assert all(l >= 5 for l in LAYERS[1:]) and all(l == LAYERS[-1] for l in LAYERS[1:]) and TOP >= LAYERS[-1]
+
+# The signature limits at D - 1 = 143 bits, by kept subtree (r): (N, lx), the largest N that both routes certify,
+# rounded down to four significant digits, and its split lx. The automated users keep every instance (34), the
+# standard users 2^9 leaves of the top layer (21).
+LIMITS = {
+    34: (1480000000, -7.609375),
+    21: (715800, -5.5458984375),
 }
-
-def set_key(name):
-    """Select the key every function below works at (the globals of the parameter set, the moment tables and the
-    pinned tables)."""
-    global KEY, N_BYTES, D, LEVEL, CHAINS, CHAIN_LENGTH, VC, LEAF, LAYERS, TOP, TOTAL, KQ, FK, FA
-    global KEPT, P1, P2, LIMITS, ATTACK
-    kd = KEYS[name]
-    KEY = name
-    N_BYTES = kd['n']
-    D = 8 * N_BYTES
-    LEVEL = D - 1
-    CHAINS, CHAIN_LENGTH = kd['chains'], kd['clen']
-    VC = CHAINS
-    LEAF = 1 + CHAINS * (CHAIN_LENGTH - 1) + 2     # one SHAKE256 call gives the chain starts of a key
-    assert CHAINS * int(math.log2(CHAIN_LENGTH)) >= D
-    LAYERS = kd['layers']
-    TOP, TOTAL = LAYERS[0], sum(LAYERS)
-    assert all(l >= 5 for l in LAYERS[1:]) and all(l == LAYERS[-1] for l in LAYERS[1:]) and TOP >= LAYERS[-1]
-    KQ = Fr(1, 2 ** TOTAL)
-    FK, FA = kd['k'], kd['a']
-    KEPT = kd['kept']
-    assert KEPT[0] == TOTAL and all(TOTAL - TOP < b <= TOTAL for b in KEPT)
-    P1, P2 = moment_tables(FA)
-    LIMITS, ATTACK = PINNED[name]['limits'], PINNED[name]['attack']
+KEPT = tuple(LIMITS)
+assert KEPT[0] == TOTAL and all(TOTAL - TOP < b <= TOTAL for b in KEPT)
 
 def slackOf(D):
     """the exponent of the slack term (q + K + N) / 2^slackOf(D) of the checks (H0.slackOf, Checkers/Levels.lean)"""
@@ -278,11 +232,9 @@ def topKept(b):
     return b - (TOTAL - TOP)
 
 def kcredit(b):
-    """Key generation, in hash calls (`Prefix.keygenHashCost`): LEAF per leaf of the kept part of the top layer (its
-    chain starts, its chains, its leaf hash and its tree node), 1 per level of the top layer above it (the node of
-    the spine; the one key derivation from the seed, P and SK.prf, takes the place of the node that the kept part's
-    root does not have) and, when there is such a level, the one SHAKE256 call that derives the surrogates. The
-    layers below the top one are not built by key generation (the signer computes them)."""
+    """Key generation in hash calls (`Prefix.keygenHashCost`): LEAF per leaf of the kept part of the top layer (one
+    tree node per leaf: the node that the kept part does not have stands for the key derivation), 1 per level of
+    the top layer above it and, when there is such a level, the SHAKE256 call of the surrogates."""
     kt = topKept(b)
     assert 0 < kt <= TOP
     return LEAF * 2 ** kt + (TOP - kt) + (1 if kt < TOP else 0)
@@ -326,6 +278,8 @@ def moment_tables(a):
         _TABS[a] = moment_tabs(a)
         assert all(len(x) == NMAX + 1 for x in _TABS[a])
     return _TABS[a]
+
+P1, P2 = moment_tables(FA)
 
 def getD(lst, n): return lst[n] if 0 <= n < len(lst) else Fr(0)
 
@@ -454,16 +408,9 @@ class FModel:
                    for n in range(n1 + 1)]
         self.m1 = [two(D - 1 - TOTAL) * fpowi(float(P1[n]), FK) for n in range(n1 + 1)]
         self.m2 = [two(2 * (D - 1 - TOTAL)) * fpowi(float(P2[n]), FK) for n in range(n1 + 1)]
-    def H(self, L, c1, th, c):
-        A = (fexp(th * c1) - 1 - th * c1) / (c1 * c1)
-        eh = sum(p * min(a, b2 / (4 * c1)) for p, a, b2 in zip(self.ps, self.m1, self.m2))
-        E = fexp(th * c1)
-        ee = sum(p * min(E, 1 + th * a + A * b2) for p, a, b2 in zip(self.ps, self.m1, self.m2))
-        v = L * flog(ee) - th * c - 1 - flog(th)
-        return L * eh + fexp(min(v, 700))
     def best(self, L, c):
-        """the grid minimum of H; the same floats as calling H at each grid point (best_slow), the sums over n
-        vectorized across theta (fsum_like reproduces the builtin sum)"""
+        """the grid minimum of the float bound over (c1, th): (value, c1, th); the sums over n are vectorized
+        across th (fsum_like reproduces the builtin sum)"""
         import numpy as np
         if not hasattr(self, '_arr'):
             self._arr = [np.array(x) for x in (self.ps, self.m1, self.m2)]
@@ -486,16 +433,6 @@ class FModel:
             for th, eev in zip(ths, ee.tolist()):
                 v = L * flog(eev) - th * c - 1 - flog(th)
                 v = L * eh + fexp(min(v, 700))
-                if v < best[0]: best = (v, c1, th)
-        return best
-    def best_slow(self, L, c):
-        best = (1e300, None, None)
-        for f in [0.3 + 0.05 * i for i in range(15)]:
-            c1 = f * c
-            for e in range(-32, 400, 2):
-                th = fpow2(e / 16)
-                if th * c1 > 600: break
-                v = self.H(L, c1, th, c)
                 if v < best[0]: best = (v, c1, th)
         return best
 
@@ -523,9 +460,7 @@ def make_optF(b, t, fm, cthr):
 
 # An option OptJ: the cap c1, the Chernoff parameters th = [th_0, ..., th_m], the threshold cthr, s squarings, the
 # big-index count nb (c2 = U(nb) = nb^k / 2^(H + a k) <= c1), the counts nx read through the class law with
-# overflow T, and the bound B. Everything here mirrors the Lean definitions of HTermOptionJ.lean, in integers
-# (checkOptJ evaluates them directly): the per-index tables are the support bound, the class law on nx and the
-# moment tables elsewhere, made convex, and B = BJ is their bound rounded up.
+# overflow T, and the bound B = BJ. This mirrors HTermOptionJ.lean in integers; checkOptJ evaluates it directly.
 
 M_TERMS = 2          # m: the terms j = 0..m of the split
 TCL = 8              # T: the overflow of the class law
@@ -678,15 +613,9 @@ def class_law_f(k, a, n, T):
     den = (2 ** a) ** (n * k)
     return [(Y, float(Fr(wt, den))) for wt, Y in sts] + [(Yo, float(Fr(over, den)))]
 
-def conv_np(v):
-    h = [v[0]]
-    for i in range(1, len(v)):
-        h.append(max(v[1], h[0]) if i == 1 else max(v[i], 2 * h[-1] - h[-2]))
-    return h
-
 def conv_fast(v):
-    """np.array(conv_np(list(v))) for a float array v, bit for bit: the recurrence runs only from a point where the
-    convex hull leaves v (found vectorized) until it rejoins v at two consecutive points"""
+    """`convexify` on a float array v, bit for bit: the recurrence runs only from a point where the convex hull
+    leaves v (found vectorized) until it rejoins v at two consecutive points"""
     import numpy as np
     v = np.asarray(v, dtype=float)
     n = len(v)
@@ -710,19 +639,11 @@ def conv_fast(v):
             i = int(idx[k])
     return np.array(h)
 
-def _sum_is_compensated():
-    return sum([1.0, 1e100, 1.0, -1e100]) == 2.0
-
-SUM_COMPENSATED = _sum_is_compensated()    # Python >= 3.12: the builtin sum of floats is Neumaier's
-
 def fsum_like(terms):
     """the builtin sum (from the int 0) of a sequence of float arrays, elementwise and bit for bit"""
     import numpy as np
     it = iter(terms)
     f = 0.0 + next(it)
-    if not SUM_COMPENSATED:
-        for x in it: f = f + x
-        return f
     c = np.zeros_like(f)
     for x in it:
         t = f + x
@@ -834,16 +755,13 @@ def make_optJ(b, t, cthr, seeds=()):
         if okJ(b, t, o) and (best is None or o.B < best.B): best = o
     return best
 
-USE_J = True         # also try the option of the split by big indices; the smaller bound is kept
-
 def make_opt(b, t, fm, cthr):
     """the option of the smaller bound at the exact threshold cthr: one Chernoff factor (OptF) or the split by
     big indices (OptJ)"""
     o, H = make_optF(b, t, fm, cthr)
-    if USE_J:
-        oj = make_optJ(b, t, cthr, seeds=[o.seed])
-        if oj is not None and oj.B < o.B:
-            return oj, H
+    oj = make_optJ(b, t, cthr, seeds=[o.seed])
+    if oj is not None and oj.B < o.B:
+        return oj, H
     return o, H
 
 def checkOpt(b, t, o):
@@ -882,38 +800,9 @@ def nearJ(qh, cN):
     return min(qh, -((-cN.denominator) // cN.numerator))
 
 def contactC(b, cN):
-    """the per-level increment of the capped contact risk: the near H-term cN and the creation rate of the scan signer
-    (2 M - 1) / (M 2^D), M = 2^(H - b), which bounds the coin risk of a contact, and 2^-D, the chance per remaining
-    query of a later contact related to it (the pair term, paid inside the capped coefficient)"""
+    """the per-level increment of the capped contact risk: the near H-term cN, the creation rate of the scan signer
+    (2 M - 1) / (M 2^D), M = 2^(H - b), and the pair term 2^-D"""
     return cN + Fr(2 * scanMb(b) - 1, scanMb(b) * 2 ** D) + Fr(1, 2 ** D)
-
-def nearCap(qh, J, cN):
-    """`nearCapD`: the per-query near forecast at the right end qh, (qh - J + cN J (J - 1) / 2) / qh, a bound of
-    (1 / y) sum_{j < y} min(1, j cN) for every budget y <= qh"""
-    return (Fr(qh) - J + cN * J * (J - 1) / 2) / qh
-
-def checkSmallF(b, N, qh, rho, cthr, B, cN, J):
-    x = Fr(qh, 2 ** D)
-    rate = Fr(N, 2 ** b * 2 ** FA)
-    conds = [Fr(3, 2) <= rho, rho <= 2, 1 + VC * (VC - 1) * (2 - rho) * x <= rho, 1 + (VC + 2) * x <= rho, VC * x <= 1,
-             qh <= 2 ** (D - 1), N <= 2 ** (slackOf(D) - D - 2), cthr <= rho / 2 ** D, 0 <= B, 0 <= cN, 1 <= qh, J <= qh,
-             rate <= rho - 1]
-    if not all(conds): return False
-    return small_lhs(b, N, qh, rho, B, cN, J) <= 2
-
-def small_lhs(b, N, qh, rho, B, cN, J):
-    x = Fr(qh, 2 ** D)
-    rate = Fr(N, 2 ** b * 2 ** FA)
-    return rho + 2 ** D * B + (2 - rho + rate) * nearCap(qh, J, contactC(b, cN)) + Fr(1, 2 ** 60)
-
-def choose_rho(qh):
-    x = Fr(qh, 2 ** D)
-    xf = float(x)
-    r = max(1.5, 2 - 1 / (1 + VC * (VC - 1) * xf), 1 + (VC + 2) * xf)
-    rho = Fr(math.ceil(r * 2 ** 40), 2 ** 40)
-    while not (1 + VC * (VC - 1) * (2 - rho) * x <= rho and 1 + (VC + 2) * x <= rho and Fr(3, 2) <= rho):
-        rho += Fr(1, 2 ** 40)
-    return rho
 
 # ---------------- the large route (LargeBudget/Covers.lean) ----------------
 
@@ -926,9 +815,7 @@ def entry_ok(b, N, o, qa, qb):
 
 GRID = 64
 # Near the top of the large route (x > 2^FINE_FROM) the threshold of an entry is taken on the finer grid 1/FINE in
-# log2 x: there the baseline 2 (1 - x) falls to one unit and the coarse grid's rounding of x up to the next 1/64
-# (threshold 1 unit for every x in (2^(-1 - 1/64), 1/2)) stalls the chain of the full key (b = H) below the top.
-# A key counts in units of 1/FINE (a multiple of FINE / GRID below 2^FINE_FROM, the coarse grid as before); the
+# log2 x: the coarse grid's rounding stalls the chain of the key that keeps every instance below the top. The
 # checker asks only cthr <= betaWQ(qb) of every entry.
 FINE, FINE_FROM = 4096, -1.25
 
@@ -952,8 +839,7 @@ class Builder:
         if 2 * qb > 2 ** D: return None
         k = self.key_of(qb)
         return k if entry_ok(self.b, self.N, self.opt_for(k), qa, qb) else None
-    def build(self, qstart, TOP=None, maxint=4000):
-        if TOP is None: TOP = 2 ** (D - 1)
+    def build(self, qstart, TOP, maxint=4000):
         qa = qstart
         out = []
         while True:
@@ -995,7 +881,6 @@ def chainF(b, N, qtop, opts, last, entries):
 
 def segments(b, qh):
     """budget ranges of the covers: each has its own table (rate fixed by its top)"""
-    top = 2 ** (D - 1) - 1 - kcredit(b)
     if b == TOTAL:
         return [2 ** (D - 1)]
     qlight = (64 * 2 ** D - 2 ** (D - 68)) // 257
@@ -1003,40 +888,12 @@ def segments(b, qh):
 
 # ---------------- one kept subtree ----------------
 
-def small_route(b, N, lx, verbose=True):
-    """the small route at qh = floor(2^(D + lx)): its table, rate, option and near certificate, None if
-    checkSmallF fails"""
-    qh = int(fpow2(D + lx))
-    t = make_poisT(b, N, qh)
-    assert checkPT(t) and checkRate(b, N, qh, t)
-    fm = FModel(t)
-    rho = choose_rho(qh)
-    cthr = rho / 2 ** D
-    o, _ = make_opt(b, t, fm, cthr)
-    assert checkOpt(b, t, o)
-    on = make_optN(b, t)
-    assert checkOptN(t, on)
-    cN = 2 ** b * on.En
-    J = nearJ(qh, contactC(b, cN))
-    lhs = small_lhs(b, N, qh, rho, o.B, cN, J)
-    ok_small = checkSmallF(b, N, qh, rho, o.cthr, o.B, cN, J)
-    if verbose:
-        print('b %d N %d lx %s: rho %.6f 2^%dB %.5f small lhs %.6f %s' % (b, N, lx, float(rho), D, float(2 ** D * o.B),
-              float(lhs), 'OK' if ok_small else 'FAIL'), flush=True)
-    if not ok_small:
-        return None
-    return dict(qh=qh, rho=rho, t=t, o=o, on=on, J=J)
-
 # ---------------- the small route at graded rates (SmallBudget/ClosingLD.lean, `checkSmallLD`) ----------------
 #
 # The level y (the unit of budget met with y + 1 units left) is charged its own rate rho_y: the segments
-# [(top_1, r_0), ..., (qh, r_{K-1})] give the rate r_k to the levels [top_k, top_{k+1}). An event that arms the
-# linear potential costs the rates of the remaining levels, sum_{j < y} (2 - rho_j), so the late levels can be
-# charged little (rho_y -> 3/2), and there the contact weight kappa_y = 2 - rho_y + top_y / 2^D + N rate is large while
-# the near forecast min(1, y c) of a contact made with y units left is small. The first rate is the baseline of
-# the cover potential (its option is built at cthr = r_0 / 2^D). Everything below mirrors Checkers/Levels.lean.
+# [(top_1, r_0), ..., (qh, r_{K-1})] give the rate r_k to the levels [top_k, top_{k+1}). The first rate is the
+# baseline of the cover potential (its option is built at cthr = r_0 / 2^D). This mirrors Checkers/Levels.lean.
 
-GRADED = True              # the small route at graded rates (checkSmallLD) in place of checkSmallF
 SEG_K = 1024               # segments, geometric from qh 2^-SEG_SPAN to qh
 SEG_SPAN = 16
 SEG_P = 40                 # rates rounded up to multiples of 2^-SEG_P
@@ -1104,9 +961,9 @@ def make_segs(b, N, qh, floor):
         lo, prev = top, r
     return segs
 
-def small_route_L(b, N, lx, verbose=True):
+def small_route_L(b, N, lx):
     """the small route at graded rates at qh = floor(2^(D + lx)): the best first rate of SEG_FLOORS, None if
-    checkSmallL fails at all of them"""
+    checkSmallLD fails at all of them"""
     qh = int(fpow2(D + lx))
     t = make_poisT(b, N, qh)
     assert checkPT(t) and checkRate(b, N, qh, t)
@@ -1126,34 +983,27 @@ def small_route_L(b, N, lx, verbose=True):
             best = (lhs, segs, o)
     if best is None:
         return None
-    lhs, segs, o = best
-    ok = checkSmallL(b, N, qh, segs, o.cthr, o.B, cN, J)
-    if verbose:
-        print('b %d N %d lx %s: graded, rate0 %.4f, %d segments, 2^%dB %.5f, mean cost %.6f %s' % (
-            b, N, lx, float(segs[0][1]), len(segs), D, float(2 ** D * o.B), float(lhs), 'OK' if ok else 'FAIL'),
-            flush=True)
-    if not ok:
+    _, segs, o = best
+    if not checkSmallL(b, N, qh, segs, o.cthr, o.B, cN, J):
         return None
     return dict(qh=qh, segs=segs, t=t, o=o, on=on, J=J)
 
-
 def cover_segs(b, qh, qstart):
     """the segments (qtop, heavy, qstart) of the large route from qstart: each starts where the previous one stops,
-    so that they can be built independently (large_covers, regen)"""
+    so that they can be built independently"""
     out = []
     for qtop, hv in [(qtop, False) for qtop in segments(b, qh)] + ([] if b == TOTAL else [(2 ** (D - 1), True)]):
         out.append((qtop, hv, qstart))
         qstart = qtop + 1
     return out
 
-def cover_segment(b, N, qtop, hv, qstart, verbose=True):
+def cover_segment(b, N, qtop, hv, qstart):
     """the cover of the budgets [qstart, qtop] (heavy: one heavy message), None if it fails"""
     tc = make_poisT(b, N, qtop, heavy=hv)
     assert checkPT(tc) and (checkRateH(b, N, qtop, tc) if hv else checkRate(b, N, qtop, tc))
     B = Builder(b, N, tc, FModel(tc))
-    raw = B.build(qstart, TOP=qtop)
+    raw = B.build(qstart, qtop)
     if raw is None:
-        if verbose: print('  large route FAIL in [2^%.3f, 2^%.3f]' % (math.log2(qstart), math.log2(qtop)), flush=True)
         return None
     keys = sorted(set(k for (_, _, k) in raw))
     idx = {k: i for i, k in enumerate(keys)}
@@ -1161,7 +1011,6 @@ def cover_segment(b, N, qtop, hv, qstart, verbose=True):
     entries = [(qa, qb, idx[k]) for (qa, qb, k) in raw]
     assert all(checkOpt(b, tc, oo) for oo in opts)
     assert chainF(b, N, qtop, opts, qstart, entries)
-    if verbose: print('  cover up to 2^%.4f OK: %d entries, %d options' % (math.log2(qtop), len(entries), len(opts)), flush=True)
     return dict(qtop=qtop, qstart=qstart, t=tc, opts=opts, entries=entries)
 
 def assemble_covers(b, segs, results):
@@ -1173,41 +1022,14 @@ def assemble_covers(b, segs, results):
         qstart = qtop + 1
     return covers, heavy, 2 ** (D - 1) <= qstart + kcredit(b)
 
-def large_covers(b, N, qh, qstart, verbose=True):
-    """the large route's covers of every budget from qstart (segments above qh), None if a cover fails"""
-    segs = cover_segs(b, qh, qstart)
-    results = []
-    for qtop, hv, qs in segs:
-        cv = cover_segment(b, N, qtop, hv, qs, verbose)
-        if cv is None: return None
-        results.append(cv)
-    covers, heavy, complete = assemble_covers(b, segs, results)
-    qstart = segs[-1][0] + 1
-    if verbose and not complete:
-        print('  covers stop at 2^%.4f: the heavy range is not certified' % math.log2(qstart - 1), flush=True)
-    return covers, heavy, complete
-
-def certify(b, N, lx, verbose=True):
-    s = small_route_L(b, N, lx, verbose) if GRADED else small_route(b, N, lx, verbose)
-    if s is None:
-        return None
-    r = large_covers(b, N, s['qh'], s['qh'] + 1, verbose)
-    if r is None:
-        return None
-    covers, heavy, complete = r
-    return dict(K=kcredit(b), b=b, N=N, lx=lx, qh=s['qh'], rho=s.get('rho'), segs=s.get('segs'), t=s['t'], o=s['o'],
-                on=s['on'], J=s['J'], covers=covers, heavy=heavy, complete=complete)
-
 # ---------------- Lean output ----------------
 
 def q(x):
     x = Fr(x)
     return str(x.numerator) if x.denominator == 1 else '%d / %d' % (x.numerator, x.denominator)
 
-# The Lean file stores only the scalars of a table, an option and a near certificate: `poisOf` (Certificates/Build.lean),
-# `buildOptD` and `buildOptND` (Certificates/BuildLevels.lean) rebuild the lists, as fill_poisT, fill_opt and make_optN
-# do here. The checkers and the builders take the digest size (`checkRateD 144`, `buildOptD 144`, ...:
-# Checkers/Levels.lean), the small-route checks also the chain bound (`checkSmallLD 144 36`).
+# The checkers and the builders take the digest size (`checkRateD 144`, `buildOptD 144`, ...), the small-route
+# check also the chain bound (`checkSmallLD 144 36`).
 
 OPT_FIELDS = ('c1', 'th', 'cthr', 's', 'eC', 'A2', 'gt', 'Jg', 'ht', 'Jh', 'Eg', 'Ee', 'B')
 
@@ -1238,33 +1060,23 @@ def lean_tab(t):
 def upper1(s): return s[:1].upper() + s[1:]
 
 def tag_of(c):
-    """the tag of a kept subtree in the Lean names and the module paths: `h34_b34`, `h34_b21`"""
+    """the tag of a kept subtree in the Lean names and the module paths: `h34_b34`, `h34_b21` (H and r)"""
     return 'h%d_b%d' % (TOTAL, c['b'])
 
 def describe(c):
-    if len(LAYERS) > 1:
-        if c['b'] == TOTAL:
-            return 'every instance kept, %s signatures' % format(c['N'], ',')
-        return 'kept subtree of height %d (2^%d of the 2^%d leaves of the top layer), %s signatures' % (
-            c['b'], topKept(c['b']), TOP, format(c['N'], ','))
     if c['b'] == TOTAL:
-        return 'full key, %s signatures' % format(c['N'], ',')
-    return 'kept subtree of height %d, %s signatures' % (c['b'], format(c['N'], ','))
+        return 'every instance kept, %s signatures' % format(c['N'], ',')
+    return 'the instances below 2^%d (2^%d of the 2^%d leaves of the top layer), %s signatures' % (
+        c['b'], topKept(c['b']), TOP, format(c['N'], ','))
 
-HEADER = '''import leanSphincs.Proof.Certificates.BuildLevels
+HEADER = '''import Proof.Certificates.BuildLevels
 
-/-! Certificates for the FORS lifetimes at %(level)d bits: total height %(h)d%(shape)s, FORS with %(k)d trees of height %(a)d
-(hash values of %(n)d bytes: digests of %(D)d bits; WOTS+C of %(v)d chains of length %(w)d: key generation makes
-%(leaf)d hash calls per leaf, which the keygen credit `K` of the cover chains counts; generated by
-`scripts/certificates.py`, checked by the kernel with `decide +kernel`, exact rational
-arithmetic, no `native_decide`). The checkers are those of `Checkers/Levels.lean` at `D = %(D)d` (and the chain
-bound `v = %(v)d` in the small route). For each kept subtree: a Poisson table, the small-route option at
-baseline `ρ / 2^%(D)d`, the near certificate and `checkSmallFD` at `qh ≈ 2^(%(D)d + lx)`, and a cover of
-every larger budget up to `2^%(D1)d` at the survival-weighted baseline. The tables, the options and the
-near certificates are rebuilt from their scalars (`poisOf`, `buildOptD`, `buildOptND`) and pass their
-checkers by construction (`checkPT_poisOf`, `checkOptBD_build`, `checkOptN_buildD`, `BuildLevels.lean`); an option
-of the split by big indices (`.J`) stores its scalars and its bound and is checked directly (`checkOptJD`);
-a cover is checked from its options and its table (`checkCoverWD_of_pt`). -/
+/-! Certificates for the FORS lifetimes at %(level)d bits (generated by `scripts/certificates.py`, checked by the
+kernel with `decide +kernel`): total height %(h)d%(shape)s, FORS with %(k)d trees of height %(a)d, hash values of
+%(n)d bytes, WOTS+C of %(v)d chains of length %(w)d (%(leaf)d hash calls of key generation per leaf). For each kept
+subtree: a Poisson table, the small-route option, the near certificate and `checkSmallLD` at
+`qh ≈ 2^(%(D)d + lx)`, and a cover of every larger budget up to `2^%(D1)d`. Tables, options and near certificates
+are rebuilt from their scalars (`poisOf`, `buildOptD`, `buildOptND`). -/
 
 namespace leanSphincs.Security.H0
 
@@ -1275,11 +1087,9 @@ set_option Elab.async false
 '''
 
 def shape_words():
-    """the layers of a hypertree in the headers (nothing for one layer)"""
-    if len(LAYERS) == 1:
-        return ''
-    return (' (a hypertree of layers %s, top first; a kept subtree of height `b` keeps `2^(b - %d)` leaves\nof the '
-            'top layer and every layer below them)' % (' + '.join(map(str, LAYERS)), TOTAL - TOP))
+    """the layers of the hypertree in the headers"""
+    return (' (layers %s, top first; a key keeps the instances\n`idx < 2^r`, `2^(r - %d)` leaves of the top layer)'
+            % (' + '.join(map(str, LAYERS)), TOTAL - TOP))
 
 def words(**kw):
     """the words of a header"""
@@ -1292,7 +1102,7 @@ def cover_def(name, qtop, tab, opts, entries):
         name, qtop, tab, ', '.join(opts), ents)
 
 def emit(certs, path):
-    """The certificates of the kept subtrees (c['cover_names']: the names of the covers, for Lifetimes.lean)."""
+    """The certificates of the kept subtrees (c['cover_names']: the names of the covers, for LifetimesH<H>.lean)."""
     out = [HEADER % words()]
     for c in certs:
         emit_one(out, c)
@@ -1319,18 +1129,11 @@ def emit_one(out, c):
                % (tag, H, k, a, tag, tag))
     out.append('/-- The cut of the capped near forecasts. -/')
     out.append('def cut_%s : ℕ := %d\n' % (tag, c['J']))
-    if c.get('segs') is not None:
-        out.append('/-- The segments of the graded rates: `(top, ρ)`, the levels below `top` and above the previous top. -/')
-        out.append('def segs_%s : List (ℕ × ℚ) := [\n    %s]\n' % (tag, ',\n    '.join('(%d, %s)' % (tp, q(r)) for tp, r in c['segs'])))
-        out.append('theorem check_%s_ok : ForsPotential.checkSmallLD %d %d %d %d %d %d %d segs_%s small_%s.cthr small_%s.B\n'
-                   '    (2 ^ %d * near_%s.En) cut_%s = true := by decide +kernel\n'
-                   % (tag, D, VC, H, b, a, N, c['qh'], tag, tag, tag, b, tag, tag))
-    else:
-        out.append('/-- The plain rate `ρ`. -/')
-        out.append('def rho_%s : ℚ := %s\n' % (tag, q(c['rho'])))
-        out.append('theorem check_%s_ok : ForsPotential.checkSmallFD %d %d %d %d %d %d %d rho_%s small_%s.cthr small_%s.B\n'
-                   '    (2 ^ %d * near_%s.En) cut_%s = true := by decide +kernel\n'
-                   % (tag, D, VC, H, b, a, N, c['qh'], tag, tag, tag, b, tag, tag))
+    out.append('/-- The segments of the graded rates: `(top, ρ)`, the levels below `top` and above the previous top. -/')
+    out.append('def segs_%s : List (ℕ × ℚ) := [\n    %s]\n' % (tag, ',\n    '.join('(%d, %s)' % (tp, q(r)) for tp, r in c['segs'])))
+    out.append('theorem check_%s_ok : ForsPotential.checkSmallLD %d %d %d %d %d %d %d segs_%s small_%s.cthr small_%s.B\n'
+               '    (2 ^ %d * near_%s.En) cut_%s = true := by decide +kernel\n'
+               % (tag, D, VC, H, b, a, N, c['qh'], tag, tag, tag, b, tag, tag))
     names = {'': [], 'h': []}
     for kind, lst, chk, of in (('', c['covers'], 'checkCoverWD', 'checkCoverWD_of_pt'),
                                ('h', c['heavy'], 'checkCoverHD', 'checkCoverHD_of_pt')):
@@ -1341,10 +1144,8 @@ def emit_one(out, c):
             out.append('theorem tabc%s_%s_%d_ok : checkPT tabc%s_%s_%d = true := checkPT_poisOf (by decide +kernel)\n'
                        % (kind, tag, ci, kind, tag, ci))
             for oi, o in enumerate(cv['opts']):
-                out.append('/-- Option %d of %scover %d. -/' % (oi, 'heavy ' if kind else '', ci))
                 name, tabn = 'large%s_%s_%d_%d' % (kind, tag, ci, oi), 'tabc%s_%s_%d' % (kind, tag, ci)
                 out.append('def %s : Opt := %s\n' % (name, lean_opt(b, tabn, cv['t'], o)))
-                out.append('/-- Its threshold and its bound. -/')
                 out.append('def %s_cB : ℚ × ℚ :=\n    (%s,\n     %s)\n' % (name, q(o.cthr), q(o.B)))
                 out.append('theorem %s_ok : checkOptBD %d %d %d %d %d %s %s %s_cB = true :=\n    %s\n'
                            % (name, D, H, b, k, a, tabn, name, name,
@@ -1359,7 +1160,6 @@ def emit_one(out, c):
             out.append('  %s [%s]\n    (%s)\n    tabc%s_%s_%d_ok\n    (by decide +kernel)\n' %
                        (of, ', '.join(n + '_cB' for n in onames),
                         ' <| '.join(['.cons %s_ok' % n for n in onames] + ['.nil']), kind, tag, ci))
-    assert c['complete'], tag
     c['cover_names'] = names
     out.append('/-- The covers reach every budget below `2^%d`. -/' % (D - 1))
     out.append('theorem covers_%s_ok : ForsPotential.checkCoversHD %d %d %d %d %d %d %d %d [%s] [%s] = true := by'
@@ -1370,20 +1170,15 @@ def emit_one(out, c):
     out.append('  exact ⟨%s, by decide +kernel⟩\n' % lems)
 
 # ---------------- Module layout ----------------
-# The certificates are written as many small modules, so that the kernel checks build in parallel and start as soon
-# as the checkers are built (`leanSphincs/Proof/Checkers/*.lean`, through `Certificates/BuildLevels.lean`), not after the proofs.
-# `H34.lean` is the text of `emit` (its header and its declarations) cut into modules by name: for a kept subtree
-# with tag T (`h34_b34`, `h34_b21`: tag_of), in `H34/<T'>/` (T' = `B34`, `B21`):
-#   * Data.lean: every definition (tables, options and their thresholds and bounds, near certificates, rates,
-#     covers), no check;
-#   * Small.lean: the checks of the tables and of the small route (`tab*_ok`, `rate_ok`, `small_ok`, `near_ok`,
-#     `check_ok`);
-#   * Checks<i>.lean: the checks of the cover options (`large*_ok`), cut where the estimated kernel time of a
-#     module would pass OPT_CHUNK seconds (OPT_COST: an option of the split by big indices, `.J`, takes about 2.2 s,
-#     an option of one Chernoff factor, `.F`, about 0.7 s);
-#   * H34/<T'>.lean: the checks of the covers (`cover*_ok`, `covers_ok`), importing the modules above.
-# `H34.lean` keeps the header's documentation and imports the kept subtrees. A module imports the modules that
-# declare the names it uses. With single=True each kept subtree is one module H34/<T'>.lean.
+# The certificates are written as small modules, so that the kernel checks build in parallel. `H34.lean` is the text
+# of `emit` cut into modules by name: for a kept subtree with tag T (`h34_b34`, `h34_b21`), in `H34/<T'>/`
+# (T' = `B34`, `B21`):
+#   * Data.lean: every definition, no check;
+#   * Small.lean: the checks of the tables and of the small route;
+#   * Checks<i>.lean: the checks of the cover options (`large*_ok`), cut where the estimated kernel time of a module
+#     would pass OPT_CHUNK seconds (OPT_COST: about 2.2 s for an option `.J`, 0.7 s for an option `.F`);
+#   * H34/<T'>.lean: the checks of the covers, importing the modules above.
+# A module imports the modules that declare the names it uses.
 OPT_COST = {'J': 2.2, 'F': 0.7}
 OPT_CHUNK = 9.0
 
@@ -1401,13 +1196,13 @@ def item_name(p):
     m = re.search(r'^(def|theorem) (\S+)', p, re.M)
     return (m.group(1), m.group(2)) if m else (None, None)
 
-def write_layout(path, text, single=False):
+def write_layout(path, text):
     """write the text of a certificate file (`emit`) at `path` as its modules"""
     import shutil
     head, items = cert_items(text)
     d = path[:-len('.lean')]
     parts = d.split(os.sep)
-    base = '.'.join(parts[len(parts) - 1 - parts[::-1].index('leanSphincs'):])
+    base = '.'.join(parts[len(parts) - 1 - parts[::-1].index('Proof'):])
     heads = [l.split()[1] for l in head.split('\n') if l.startswith('import ')]
     rest = '\n'.join(l for l in head.split('\n') if not l.startswith('import ')).lstrip('\n')
     doc, opts = rest.split('namespace leanSphincs.Security.H0\n', 1)
@@ -1426,9 +1221,7 @@ def write_layout(path, text, single=False):
             configs.append(tag)
             mods[tag] = {}
         sub = upper1(tag.split('_', 1)[1])
-        if single:
-            part = ''
-        elif kind == 'def':
+        if kind == 'def':
             part = 'Data'
             if pre.startswith('large') and not suf.endswith('_cB'):
                 kind_of[name] = 'J' if ':= .J' in p else 'F'
@@ -1452,7 +1245,7 @@ def write_layout(path, text, single=False):
     assert not pending
     ident = re.compile(r"[A-Za-z_][A-Za-z0-9_']*")
     files = {}
-    def module_text(mod, ps, imports, what):
+    def module_text(ps, imports, what):
         out = ['module', '', '\n'.join('public import %s' % i for i in imports), '', '@[expose] public section', '',
                '/-! %s -/' % what, '', 'namespace leanSphincs.Security.H0\n' + opts.rstrip('\n'), '']
         out.append('\n\n'.join(ps))
@@ -1468,23 +1261,21 @@ def write_layout(path, text, single=False):
             part = mod[len(top) + 1:]
             if mod == top:
                 deps = sorted(set(deps) | {m for m in mods[tag] if m != top})
-            if part == 'Data' or single:
+            if part == 'Data':
                 deps = heads + [x for x in deps if x not in heads]
             what = {
                 'Data': 'The certificate `%s` (`Certificates/%s`): its definitions, checked in the modules beside this one.',
                 'Small': 'The certificate `%s` (`Certificates/%s`): the checks of its Poisson tables and of its small route.',
-                '': 'The certificate `%s` (`Certificates/%s`): the checks of its covers.' if not single else
-                    'The certificate `%s` (`Certificates/%s`).',
+                '': 'The certificate `%s` (`Certificates/%s`): the checks of its covers.',
             }.get(part, 'The certificate `%%s` (`Certificates/%%s`): the checks of its cover options, part %s.' %
                   part[len('Checks'):]) % (tag, hname)
-            files[mod] = module_text(mod, ps, deps, what)
+            files[mod] = module_text(ps, deps, what)
     # the height: the documentation of the header, and the kept subtrees
     doc = doc.rstrip('\n')
     assert doc.endswith(' -/')
     eg = '`%s` for `%s`' % (upper1(configs[0].split('_', 1)[1]), configs[0])
-    doc = doc[:-3] + ('\n\nEach kept subtree is a module `%s/T.lean` (`T` from its tag: %s)%s; the modules build in parallel. -/' % (
-                          hname[:-len('.lean')], eg, '' if single else ', which imports the modules\n'
-                          '`Data`, `Small` and `Checks*` beside it'))
+    doc = doc[:-3] + ('\n\nEach kept subtree is a module `%s/T.lean` (`T` from its tag: %s, the tag holding `r`), '
+                      'which imports\nthe modules `Data`, `Small` and `Checks*` beside it. -/' % (hname[:-len('.lean')], eg))
     files[base] = 'module\n\n' + '\n'.join(['public import %s.%s' % (base, upper1(t.split('_', 1)[1])) for t in configs]) + '\n\n' + doc + '\n'
     if os.path.isdir(d):
         shutil.rmtree(d)
@@ -1494,75 +1285,41 @@ def write_layout(path, text, single=False):
         open(p, 'w').write(txt)
     return sorted(files)
 
-# ---------------- the limits ----------------
-
-# PINNED, by key:
-#  * `limits`: the signature limits at D - 1 = 143 bits, by kept subtree height b: (N, lx), the largest N that both
-#    routes certify, rounded down to four significant digits, and its split lx, found by `limits` (the grid of step
-#    1/32) and then `scan` on finer splits around the crossing of the routes;
-#  * `attack`: an upper bound for the searches (the lifetime at which a digest query covers an instance's FORS trees
-#    with probability 2^-(D - 1), `attack_bits`); it is not used by any certificate.
-PINNED = {
-    'leanSphincs': dict(
-        limits={
-            34: (1480000000, -7.609375),
-            21: (715800, -5.5458984375),
-        },
-        attack={34: 1604659488, 21: 1030089}),
-}
-
-def pinned_ok():
-    """every kept subtree of the key has its limits pinned"""
-    return tuple(LIMITS) == tuple(ATTACK) == KEPT
-
-set_key('leanSphincs')    # the key of this tree
-assert pinned_ok()
-
 def pname(c):
     """the name of a kept subtree's theorem (with `_bits`) in LifetimesH<H>.lean: `kept34`, `kept21`"""
     return 'kept%d' % c['b']
 
-# A key without a `Params` constructor (KEYS: params None): every lifetime is a theorem for every `Params` whose
-# fields are those of the key, as hypotheses (the arguments hD hv hH hb hk ha hK hN of det_bitsFHD, and hb0: the top
-# layer keeps a leaf), so that the kernel checks the certificates against the closing theorems now and a constructor
-# discharges the hypotheses later.
+# Every lifetime is a theorem for every `Params` whose fields are those of the key, as hypotheses (hD hv hH hb hk
+# ha hK hN, and hb0: the top layer keeps a leaf): the theorems of the two keys discharge them.
 
 LIFETIMES_PARAM_HEADER = '''module
 
-public import leanSphincs.Proof.Certificates.Closing
-public import leanSphincs.Proof.Certificates.H%(h)d
+public import Proof.Certificates.Closing
+public import Proof.Certificates.H%(h)d
 
 @[expose] public section
 
-/-! **Proofs of the lifetimes at %(level)d bits of the key of height %(h)d** (generated by `scripts/certificates.py`,
-key `%(key)s`): hash values of %(n)d bytes (digests of `D = %(D)d` bits), WOTS+C of %(v)d chains of length %(w)d
-(key generation makes `Prefix.leafCost` = %(leaf)d hash calls per leaf of the top layer), a hypertree of layers
-%(layers)s (top first), FORS with %(k)d trees of height %(a)d. Each theorem holds for every `Params` with the key's
-fields (`Statements/Security.lean` applies them to `Params.%(params)s`): the digest size, the chain bound, the total height, the kept
-subtree height `b` (`subtreeHeight`: the top layer keeps `2^(b - %(below)d)` of its `2^%(t)d` leaves, the layers below
-are whole), the FORS shape, the keygen credit `K` (`Prefix.keygenHashCost` = `%(leaf)d · 2^(b - %(below)d) + (%(t)d - (b - %(below)d))`, and one more
-for the derivation of the surrogates when the top layer is pruned, `b - %(below)d < %(t)d`)
-and the limit `N`, and a kept top layer that is not empty (`0 < keptHeight topLayer`). Each is
-`ForsPotential.det_bitsFLHD` (the small route at graded rates) at the chain bound `v = %(v)d`, applied to the certificates of the kept subtree
-(`Certificates/H%(h)d.lean`). -/
+/-! Proofs of the lifetimes at %(level)d bits of the key of height %(h)d (generated by `scripts/certificates.py`,
+key `%(key)s`). Each theorem holds for every `Params` with the key's fields: the digest size, the chain bound, the
+total height, `r = subtreeHeight` (the top layer keeps `2^(r - %(below)d)` of its `2^%(t)d` leaves), the FORS
+shape, the keygen credit `K = Prefix.keygenHashCost` (`%(leaf)d · 2^(r - %(below)d) + (%(t)d - (r - %(below)d))`,
+and one more when the top layer is pruned) and the limit `N`. Each applies the closing theorem of
+`Certificates/Closing.lean` to the certificates of the kept subtree (`Certificates/H%(h)d.lean`). -/
 
 namespace leanSphincs.LifetimesH%(h)d
 
 open Security ForsPotential
 '''
 
-def param_binders(b, N, K=None):
+def param_binders(b, N, K):
     """the hypotheses of a lifetime stated for every `Params` with the key's fields"""
     out = ('(P : Params) (hb0 : 0 < keptHeight topLayer) (hD : digestBits = %d)\n    (hv : numChains ≤ %d) '
            '(hH : totalHeight = %d) (hb : subtreeHeight = %d) (hk : forsTrees = %d) (ha : forsHeight = %d)\n    '
            % (D, VC, TOTAL, b, FK, FA))
-    if K is not None:
-        out += '(hK : Prefix.keygenHashCost = %d) ' % K
-    return out + '(hN : signatureLimit = %d)' % N
+    return out + '(hK : Prefix.keygenHashCost = %d) (hN : signatureLimit = %d)' % (K, N)
 
 def emit_lifetimes_param(certs, path):
-    out = [LIFETIMES_PARAM_HEADER % words(key=KEY, layers=' + '.join(map(str, LAYERS)), below=TOTAL - TOP, t=TOP,
-                                          params=KEYS[KEY]['family'])]
+    out = [LIFETIMES_PARAM_HEADER % words(key=KEY, below=TOTAL - TOP, t=TOP)]
     for c in certs:
         b, N, K = c['b'], c['N'], c['K']
         tag = tag_of(c)
@@ -1570,52 +1327,20 @@ def emit_lifetimes_param(certs, path):
         names = ', '.join('H0.' + n for n in c['cover_names'][''])
         hnames = ', '.join('H0.' + n for n in c['cover_names']['h'])
         out.append('theorem %s_bits %s :\n    SecurityBits P %d :=' % (pname(c), param_binders(b, N, K), LEVEL))
-        out.append(('  @' + ('det_bitsFLHD' if c.get('segs') is not None else 'det_bitsFHD') + ' P hb0 %d %d %d %d %d %d %d %d hD hv hH hb hk ha hK hN\n    %d\n'
-                   '    H0.' + ('segs' if c.get('segs') is not None else 'rho') + '_%s H0.tab_%s H0.small_%s H0.near_%s H0.cut_%s H0.tab_%s_ok H0.rate_%s_ok H0.small_%s_ok\n'
-                   '    H0.near_%s_ok H0.check_%s_ok [%s] [%s] H0.covers_%s_ok\n')
+        out.append(('  @det_bitsFLHD P hb0 %d %d %d %d %d %d %d %d hD hv hH hb hk ha hK hN\n    %d\n'
+                    '    H0.segs_%s H0.tab_%s H0.small_%s H0.near_%s H0.cut_%s H0.tab_%s_ok H0.rate_%s_ok H0.small_%s_ok\n'
+                    '    H0.near_%s_ok H0.check_%s_ok [%s] [%s] H0.covers_%s_ok\n')
                    % (D, VC, TOTAL, b, FK, FA, K, N, c['qh'], tag, tag, tag, tag, tag, tag, tag, tag, tag, tag, names,
                       hnames, tag))
     out.append('end leanSphincs.LifetimesH%d\n' % TOTAL)
     open(path, 'w').write('\n'.join(out))
 
-# ---------------- the cover attack's lifetimes (an upper bound for the limit searches) ----------------
-
-def attack_bits(b, bits):
-    """the cover attack's lifetime at `bits` bits of the key that keeps 2^b leaves: E[Y] = 2^-bits per digest query,
-    exact binomial loads (floats: within a few units of `attack` of `scripts/scheme.py`, ../scripts)"""
-    from scipy.stats import binom
-    import numpy as np
-    r = np.arange(0, 2000)
-    cov = (1 - (1 - 2.0 ** -FA) ** r) ** FK
-    def log2EY(N):
-        return (b - TOTAL) + math.log2((binom.pmf(r, N, 2.0 ** -b) * cov).sum() + 1e-300)
-    lo, hi = 1, 2
-    while log2EY(hi) <= -bits: lo, hi = hi, 2 * hi
-    while hi - lo > max(1, lo >> 30):
-        mid = (lo + hi) // 2
-        lo, hi = (mid, hi) if log2EY(mid) <= -bits else (lo, mid)
-    return lo
-
-def sig4(n):
-    """n rounded down to four significant digits"""
-    e = max(0, len(str(n)) - 4)
-    return n // 10 ** e * 10 ** e
-
 # ---------------- the full regeneration, in parallel ----------------
 #
-# Every kept subtree splits into independent tasks: its small route, each segment of its large route (a segment
-# starts where the previous one stops: cover_segs). Each task is
-# deterministic (a function of its arguments), so the parallel run writes the same files as the sequential one.
+# Every kept subtree splits into independent tasks: its small route and each segment of its large route. Each task
+# is a function of its arguments, so the parallel run writes the same files as the sequential one.
 
-import time
-
-def task_small(b, N, lx):
-    return small_route_L(b, N, lx, verbose=False) if GRADED else small_route(b, N, lx, verbose=False)
-
-def task_seg(b, N, qtop, hv, qstart):
-    return cover_segment(b, N, qtop, hv, qstart, verbose=False)
-
-_TASKS = dict(small=task_small, seg=task_seg)
+_TASKS = dict(small=small_route_L, seg=cover_segment)
 
 def _run(task):
     t0 = time.time()
@@ -1629,11 +1354,10 @@ def _label(task):
 
 class Engine:
     """runs tasks in a pool of forked workers (jobs > 1) or in this process; results by task"""
-    def __init__(self, jobs, verbose=True):
-        self.jobs, self.verbose, self.futs, self.res, self.t0, self.cpu = jobs, verbose, {}, {}, time.time(), 0.0
+    def __init__(self, jobs):
+        self.jobs, self.futs, self.res, self.t0, self.cpu = jobs, {}, {}, time.time(), 0.0
         if jobs > 1:
             import concurrent.futures as cf, multiprocessing as mp
-            sys.modules.setdefault('certificates', sys.modules[__name__])
             self.ex = cf.ProcessPoolExecutor(jobs, mp_context=mp.get_context('fork'))
     def submit(self, task):
         if task in self.res or task in self.futs: return
@@ -1643,9 +1367,8 @@ class Engine:
         r, dt = out
         self.cpu += dt
         self.res[task] = r
-        if self.verbose:
-            print('[%7.1fs] %6.1fs  %s%s' % (time.time() - self.t0, dt, _label(task), '' if r is not None else '  FAIL'),
-                  flush=True)
+        print('[%7.1fs] %6.1fs  %s%s' % (time.time() - self.t0, dt, _label(task), '' if r is not None else '  FAIL'),
+              flush=True)
     def get(self, task):
         self.submit(task)
         if task not in self.res: self._done(task, self.futs.pop(task).result())
@@ -1660,190 +1383,35 @@ def config_tasks(b, N, lx):
 def regen(root, jobs):
     """certify every kept subtree (parallel tasks, Engine) and write under root: Certificates/H<H>.lean and its
     modules, and LifetimesH<H>.lean"""
-    assert pinned_ok(), 'the limits of key %s are not all pinned' % KEY
     E = Engine(jobs)
     t0 = time.time()
     plan = {b: config_tasks(b, *LIMITS[b]) for b in KEPT}
-    # the longest tasks first: the large routes, the full key's before the others
+    # the longest tasks first: the large routes, those of the key that keeps every instance before the others
     segs = [t for b in KEPT for t in plan[b][1]]
     for t in sorted(segs, key=lambda t: (t[1] != TOTAL, -t[3])): E.submit(t)
     for b in KEPT: E.submit(plan[b][0])
     certs = []
     for b in KEPT:
-        (N, lx), (ts, tsegs) = LIMITS[b], plan[b]
+        N, (ts, tsegs) = LIMITS[b][0], plan[b]
         s = E.get(ts)
         assert s is not None, ('small route', b)
         r = assemble_covers(b, [(t[3], t[4], t[5]) for t in tsegs], [E.get(t) for t in tsegs])
         assert r is not None and r[2], ('large route', b)
-        certs.append(dict(K=kcredit(b), b=b, N=N, lx=lx, qh=s['qh'], rho=s.get('rho'), segs=s.get('segs'), t=s['t'],
-                          o=s['o'], on=s['on'], J=s['J'],
-                          covers=r[0], heavy=r[1], complete=r[2]))
-    d = os.path.join(root, 'leanSphincs', 'Proof', 'Certificates')
+        certs.append(dict(K=kcredit(b), b=b, N=N, qh=s['qh'], segs=s['segs'], t=s['t'], o=s['o'], on=s['on'],
+                          J=s['J'], covers=r[0], heavy=r[1]))
+    d = os.path.join(root, 'Proof', 'Certificates')
     os.makedirs(d, exist_ok=True)
     emit(certs, os.path.join(d, 'H%d.lean' % TOTAL))
-    emit_lifetimes_param(certs, os.path.join(root, 'leanSphincs', 'Proof', 'LifetimesH%d.lean' % TOTAL))
+    emit_lifetimes_param(certs, os.path.join(root, 'Proof', 'LifetimesH%d.lean' % TOTAL))
     E.close()
     print('written under %s: %.1fs wall, %.1fs in tasks' % (root, time.time() - t0, E.cpu), flush=True)
 
-# ---------------- the search of the limits (`limits`, `scan`) ----------------
-#
-# For a signature limit N, the small route passes up to a split lx_s(N), which falls as N grows, and the large route
-# from a split lx_l(N), which rises with N: at a split lx the two routes certify min(Ns(lx), Nl(lx)), Ns the largest N
-# of the small route there (falling in lx) and Nl that of the large route (rising). `limit_search` finds the split of
-# the grid where they cross: Ns by bisection (the small route alone, a few seconds per N), one run of the large route
-# at Ns per split tried, and a bisection of the large route at the split below the crossing.
-LX_GRID = [i / 32 for i in range(-448, -159)]    # the splits tried: -14, -13.96875, ..., -4.96875
-
-def limit_search(b, att, log=None):
-    """(N, lx): the largest signature limit that the two routes certify on LX_GRID for the kept subtree of height b,
-    rounded down to four significant digits, and its split; (None, None) if nothing is certified. `att`: the cover
-    attack's lifetime (the search stays below 1.02 att)."""
-    say = log or (lambda *x: None)
-    top, tol = int(1.02 * att), lambda n: max(1, n // 20000)
-    def small(N, lx):
-        try: return (small_route_L(b, N, lx, verbose=False) if GRADED else small_route(b, N, lx, verbose=False)) is not None
-        except Exception: return False
-    def large(N, lx):
-        qh = int(fpow2(D + lx))
-        try: r = large_covers(b, N, qh, qh + 1, verbose=False)
-        except Exception: return False
-        return r is not None and r[2]
-    memo = {}
-    def Ns(i):
-        if i not in memo:
-            lx, lo, hi = LX_GRID[i], max(1, att // 8), top
-            if not small(lo, lx): memo[i] = 0
-            elif small(hi, lx): memo[i] = hi
-            else:
-                while hi - lo > tol(lo):
-                    mid = (lo + hi) // 2
-                    lo, hi = (mid, hi) if small(mid, lx) else (lo, mid)
-                memo[i] = lo
-            say('  lx %s: small route up to N = %d' % (lx, memo[i]))
-        return memo[i]
-    pm = {}
-    def P(i):
-        if i not in pm:
-            pm[i] = Ns(i) == 0 or large(Ns(i), LX_GRID[i])
-            say('  lx %s: the large route %s at N = %d' % (LX_GRID[i], 'passes' if pm[i] else 'fails', Ns(i)))
-        return pm[i]
-    lo, hi = -1, len(LX_GRID) - 1
-    assert P(hi), 'the large route fails at the last split of the grid'
-    while hi - lo > 1:
-        mid = (lo + hi) // 2
-        lo, hi = (lo, mid) if P(mid) else (mid, hi)
-    best = (Ns(hi), LX_GRID[hi])
-    if lo >= 0:                                # the split below the crossing: the large route's limit there
-        lx, nlo, nhi = LX_GRID[lo], best[0], Ns(lo)
-        if large(nlo + tol(nlo), lx):
-            nlo += tol(nlo)
-            while nhi - nlo > tol(nlo):
-                mid = (nlo + nhi) // 2
-                nlo, nhi = (mid, nhi) if large(mid, lx) else (nlo, mid)
-            best = (nlo, lx)
-            say('  lx %s: the large route up to N = %d' % best[::-1])
-    N, lx = sig4(best[0]), best[1]
-    for _ in range(40):
-        if N == 0: return None, None
-        if small(N, lx) and large(N, lx): return N, lx
-        N = sig4(N - max(1, N // 1000))
-    return None, None
-
-def _limit_task(b):
-    t0 = time.time()
-    N, lx = limit_search(b, ATTACK.get(b) or attack_bits(b, LEVEL))
-    return b, N, lx, time.time() - t0
-
-def _scan_task(t):
-    b, N, lx = t
-    try:
-        if (small_route_L(b, N, lx, verbose=False) if GRADED else small_route(b, N, lx, verbose=False)) is None: return b, N, lx, 'small'
-        qh = int(fpow2(D + lx))
-        r = large_covers(b, N, qh, qh + 1, verbose=False)
-        return b, N, lx, 'OK' if (r is not None and r[2]) else 'large'
-    except Exception:
-        return b, N, lx, 'error'
-
-def scan_limits(jobs, b, lx0, lx1, n0, n1, step, den=32):
-    """`scan`: both routes at every N = n0, n0 + step, ..., <= n1 and every split lx of the grid of step 1/32 from
-    lx0 down to lx1, in parallel; prints each result and the largest N certified at each split. Near the crossing
-    of the routes the certified set is not monotone in N (the float searches pick the options and the covers), so
-    `limits` (a bisection) can stop below a larger certified N: the pinned limits are the
-    largest N of such a scan, checked to fail at N + step at their split and both of its neighbours. `den`: the
-    splits on the grid of step 1/den (default 32; --den N)."""
-    import concurrent.futures as cf, multiprocessing as mp
-    lxs = [lx0 - i / den for i in range(int(round((lx0 - lx1) * den)) + 1)]
-    tasks = [(b, N, lx) for lx in lxs for N in range(n0, n1 + 1, step)]
-    best = {}
-    with cf.ProcessPoolExecutor(jobs, mp_context=mp.get_context('fork')) as ex:
-        for b_, N, lx, r in ex.map(_scan_task, tasks, chunksize=4):
-            print('b %d N %d lx %r: %s' % (b_, N, lx, r), flush=True)
-            if r == 'OK': best[lx] = max(best.get(lx, 0), N)
-    for lx in lxs:
-        print('lx %r: largest N certified %s' % (lx, best.get(lx)), flush=True)
-    return best
-
-def search_limits(jobs, kept=None):
-    """`limits`: the limits (N, lx) of the kept subtrees at D - 1 bits, searched in parallel (one worker per kept
-    subtree), printed as the lines of LIMITS"""
-    kept = KEPT if kept is None else kept
-    import concurrent.futures as cf, multiprocessing as mp
-    res = {}
-    with cf.ProcessPoolExecutor(min(jobs, len(kept)), mp_context=mp.get_context('fork')) as ex:
-        for b, N, lx, dt in ex.map(_limit_task, kept):
-            res[b] = (N, lx)
-            print('b %-3d N %s lx %s  (%s of the cover attack %d)  %.0fs' % (
-                b, N, lx, 'none' if N is None else '%.1f%%' % (100.0 * N / (ATTACK.get(b) or attack_bits(b, LEVEL))),
-                ATTACK.get(b) or attack_bits(b, LEVEL), dt), flush=True)
-    print('LIMITS = {')
-    for b in kept:
-        if res[b][0] is not None:
-            print('    %d: (%d, %r),' % (b, res[b][0], res[b][1]))
-    print('}', flush=True)
-    return res
-
-def opt_jobs(argv):
-    """--jobs N (default: every core) and the remaining arguments; --leaf N sets LEAF"""
-    global LEAF
-    if '--key' in argv:
-        i = argv.index('--key')
-        set_key(argv[i + 1])
-        argv = argv[:i] + argv[i + 2:]
-    if '--leaf' in argv:
-        i = argv.index('--leaf')
-        LEAF, argv = int(argv[i + 1]), argv[:i] + argv[i + 2:]
+if __name__ == '__main__':
+    argv = sys.argv[1:]
+    jobs = os.cpu_count() or 1
     if '--jobs' in argv:
         i = argv.index('--jobs')
-        return int(argv[i + 1]), argv[:i] + argv[i + 2:]
-    return os.cpu_count() or 1, argv
-
-if __name__ == '__main__':
-    cmd = sys.argv[1] if len(sys.argv) > 1 else None
-    jobs, argv = opt_jobs(sys.argv[2:])
-    if cmd == 'check':
-        # check B N LX: the two routes of one kept subtree at the limit N and the split LX
-        b, N, lx = int(argv[0]), int(float(argv[1])), float(argv[2])
-        c = certify(b, N, lx)
-        if c is None or not c['complete']:
-            sys.exit('NOT certified')
-    elif cmd == 'regen':
-        # regen [ROOT] [--jobs N]: every generated file, under ROOT (another root: a regression copy)
-        regen(argv[0] if argv else ROOT, jobs)
-        print('written')
-    elif cmd == 'limits':
-        # limits [B] [--jobs N]: search the limits at D - 1 bits (of every kept subtree, or of one), to pin in LIMITS
-        search_limits(jobs, (int(argv[0]),) if argv else KEPT)
-    elif cmd == 'scan':
-        # scan B LX0 LX1 N0 N1 STEP [--jobs N]: both routes on the grid of N and of the splits from LX0 down to LX1
-        den = 32
-        if '--den' in argv:
-            i = argv.index('--den')
-            den, argv = int(argv[i + 1]), argv[:i] + argv[i + 2:]
-        scan_limits(jobs, int(argv[0]), float(argv[1]), float(argv[2]), int(argv[3]), int(argv[4]), int(argv[5]), den)
-    elif cmd == 'attack':
-        # attack [BITS] [--key NAME]: the cover attack's lifetimes of the kept subtrees at BITS bits (default D - 1)
-        bits = int(argv[0]) if argv else LEVEL
-        for b in KEPT:
-            print('    %d: %d,' % (b, attack_bits(b, bits)), flush=True)
-    else:
+        jobs, argv = int(argv[i + 1]), argv[:i] + argv[i + 2:]
+    if argv[:1] != ['regen'] or len(argv) > 2:
         sys.exit(__doc__)
+    regen(argv[1] if len(argv) > 1 else ROOT, jobs)

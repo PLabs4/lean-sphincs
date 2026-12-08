@@ -2,11 +2,9 @@ import leanSphincs
 /-!
 # The interface, instantiated
 
-The main theorems of the transfer applied at the readings a scheme is likely to use: Keccak-256 read
-as a little-endian number (`BitVec 256`, `digestBytesEquivBitVec`) and SHAKE256 read through any reading `R : XofReading` (a long answer in
-`R₂`, a call of kind `k` read to `R.len k` bytes by `R.rd k`, and with the random oracle cut by
-`R.cut k`). The examples check that the instances the theorems need are found
-(`SampleableType (BitVec 256)`) and show the hypotheses a scheme provides. They prove nothing new.
+The main theorems of the transfer (`Proof/Transfer/`) applied with Keccak-256 read as a little-endian
+number and SHAKE256 read through any `XofReading`. The examples show the hypotheses a scheme
+provides; they prove nothing new.
 -/
 
 open OracleComp OracleSpec leanSphincs.Model leanSphincs.Transfer
@@ -32,8 +30,8 @@ example (ε : ℕ → ℝ≥0∞)
       ε Q + (Q ^ 2 : ℝ≥0∞) / 2 ^ 509 :=
   rpm_bound digestBytesEquivBitVec R S ε hrom main Q hQ
 
-/-- A random-oracle bound at the adversary's own count, at 159 bits: the cap is `k = 159`
-(`2 · 159 + 2 + 159 ≤ 509`), and the honest parties' work at most `2^159` permutation calls. -/
+/-- A random-oracle bound at the adversary's own count, at 159 bits, with the cap `k = 159`
+(`2 · 159 + 2 + 159 ≤ 509`). -/
 example {slack maxRequests Kg s V : ℕ} (hrom : RomBoundAdv R.cut S 159 slack maxRequests)
     (hK : ∀ seed, QueryCostAtMost
       ((S.overPermutation digestBytesEquivBitVec R.len R.rd).generateKeys seed)
@@ -67,10 +65,8 @@ example {slack maxRequests Kg s V : ℕ} (hrom : RomBoundAdv R.cut S 128 slack m
   stronglyUnforgeable_of_romBoundAdv digestBytesEquivBitVec R S (k := 128)
     (by norm_num) (by norm_num) hrom hK hs hV hsmall
 
-/-- The permutation calls of an algorithm over `π` from its hash queries: an algorithm making one
-Keccak-256 call on 52 bytes and one SHAKE256 call on 84 bytes read to 300 bytes (three blocks of 136
-bytes) makes four permutation calls: one, and one for the input and two more for the blocks after
-the first. -/
+/-- One Keccak-256 call on 52 bytes and one SHAKE256 call on 84 bytes read to 300 bytes (three
+blocks) make four permutation calls. -/
 example (a b : List UInt8) (ha : a.length = 52) (hb : b.length = 84) (k : K)
     (hk : R.len k = 300) :
     QueryCostAtMost (simulateQ (twoHashOverPermutation digestBytesEquivBitVec R.len R.rd)
