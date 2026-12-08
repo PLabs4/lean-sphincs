@@ -82,6 +82,7 @@ automated users & \keptAutomated\ (the whole tree) & $2^{\lifetimeAutomated}$ si
 \end{tabular}
 \caption{The two pruning profiles. Key generation and signing in Keccak-f permutations (signing: expected), assuming a cache of tree nodes of \cacheStandard\ and \cacheAutomated\ respectively.}
 \end{table}
+\draftnote{Todo: the signing costs assume a small cache that no code implements. The signer of \texttt{spec.py} and of the Lean specification keeps the whole kept tree and costs 104{,}681 and 96{,}490 on average.}
 
 \section{Details}
 
