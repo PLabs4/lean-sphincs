@@ -2,12 +2,15 @@ module
 
 public import Proof.Rpm.Bridge
 public import Proof.Rpm.Cost
+public import Proof.Transfer.StatementGame
 
 @[expose] public section
 
 /-! From the random-oracle model to the random-permutation model. `rpm_of_bits`: `bits` bits in the library's
 game give `Q / 2^bits + Q² / 2^509` at `Q ≥ 1` calls of `π` and `π⁻¹` in all. `stronglyUnforgeable_of_bits`:
-`(q + C + 1) · 2^-bits` at the adversary's own count `q`, `C = keygenCost + N · signCost + verifierCost`. -/
+`(q + C + 1) · 2^-bits` at the adversary's own count `q`, `C = keygenCost + N · signCost + verifierCost`.
+The adversary makes at most `N = signatureLimit` signing requests on every path: the statement's game is
+then the game of `scheme` over `π`, whose winning condition has the limit (`forgeryGame_rpmScheme`). -/
 
 open OracleComp OracleSpec ENNReal leanSphincs.Model leanSphincs.Transfer
 
@@ -18,15 +21,18 @@ variable [Params]
 /-- The random-oracle bound in the random-permutation model, at the game's total of permutation calls. -/
 theorem rpm_of_bits {bits : ℕ}
     (h : Game.HasClassicalSecurityBits bits) (Q : ℕ) (hQ1 : 1 ≤ Q)
-    (adversary : PublicKey → OracleComp (RandomPermutationOracles + SigningSpec) SignedMessage)
+    (adversary : PublicKey →
+      OracleComp (RandomPermutationOracles + SigningSpec) (Message × Signature))
+    (hn : ∀ pk, QueryCostAtMost (adversary pk) signingRequestCost signatureLimit)
     (hQ : QueryCostAtMost (forgeryGame rpmScheme adversary) permutationCallCost Q) :
     Pr{let b ← runWithRandomPermutation (forgeryGame rpmScheme adversary)}[b = true] ≤
       (Q : ℝ≥0∞) / ((2 ^ bits : ℕ) : ℝ≥0∞) + (Q : ℝ≥0∞) ^ 2 / 2 ^ 509 := by
-  rw [rpmScheme_eq_overPermutation] at hQ ⊢
+  rw [forgeryGame_rpmScheme adversary hn] at hQ ⊢
   have key := rpm_bound keccakReading shakeXofReading scheme
     (fun q ↦ ((max q 1 : ℕ) : ℝ≥0∞) / ((2 ^ bits : ℕ) : ℝ≥0∞))
     (fun q main hsupp ↦ romBound_of_bits h (max q 1) (le_max_right _ _) main
-      (fun r hr ↦ (hsupp r hr).trans (le_max_left _ _))) adversary Q hQ
+      (fun r hr ↦ (hsupp r hr).trans (le_max_left _ _)))
+    (fun pk ↦ signedMessage <$> adversary pk) Q hQ
   rw [max_eq_left hQ1] at key
   exact key
 
@@ -47,14 +53,14 @@ theorem stronglyUnforgeable_of_bits {bits k : ℕ}
   · have hQ : QueryCostAtMost (forgeryGame rpmScheme main) permutationCallCost
         (keygenCost + (q + signCost * signatureLimit) + verifierCost) :=
       forgeryGame_cost rpmScheme main rpm_keygen_cost
-        (fun sk r ↦ rpm_sign_cost sk r) (fun pk f ↦ rpm_verify_cost pk f) hq hn
+        (fun sk r ↦ rpm_sign_cost sk r) (fun pk m signature ↦ rpm_verify_cost pk m signature) hq hn
     have hQeq : keygenCost + (q + signCost * signatureLimit) + verifierCost =
         q + (keygenCost + signatureLimit * signCost + verifierCost) := by ring
     rw [hQeq] at hQ
     have hQle : q + (keygenCost + signatureLimit * signCost + verifierCost) ≤ 2 ^ (k + 1) := by
       have h2 : 2 ^ (k + 1) = 2 ^ k + 2 ^ k := by ring
       omega
-    have key := rpm_of_bits h _ (by omega) main hQ
+    have key := rpm_of_bits h _ (by omega) main hn hQ
     refine key.trans ?_
     have := add_sq_le_succ (q := q) (slack := keygenCost + signatureLimit * signCost + verifierCost)
       hQle hk
@@ -68,8 +74,8 @@ theorem stronglyUnforgeable_of_bits {bits k : ℕ}
     push_cast
     ring
 
-theorem stronglyUnforgeable_mono_slack {Seed PK SK Req Resp F : Type}
-    {S : SignatureScheme Seed PK SK Req Resp F} {maxSignings slack slack' bits : ℕ}
+theorem stronglyUnforgeable_mono_slack {Seed PK SK M Sig : Type} [DecidableEq M] [DecidableEq Sig]
+    {S : SignatureScheme Seed PK SK M Sig} {maxSignings slack slack' bits : ℕ}
     (h : StronglyUnforgeable S maxSignings slack bits) (hle : slack ≤ slack') :
     StronglyUnforgeable S maxSignings slack' bits := by
   intro q main hq hn

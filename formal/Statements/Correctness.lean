@@ -18,9 +18,7 @@ namespace leanSphincs
 open Model
 
 /-- Correctness: a signature that the signer returns verifies. -/
-theorem correctness (profile : Spec.Profile) :
-    Correct (Spec.scheme profile) (fun message response ↦
-      response.map fun signature ↦ ⟨message.toList, signature⟩) :=
+theorem correctness (profile : Spec.Profile) : Correct (Spec.scheme profile) :=
   Spec.correct profile
 
 end leanSphincs

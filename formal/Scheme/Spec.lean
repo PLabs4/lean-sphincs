@@ -293,23 +293,13 @@ def verify (pk m sig : Bytes) : Perm Bool := do
 
 /-! ### The scheme in the model -/
 
-/-- A message with a signature. -/
-structure SignedMessage where
-  message : Bytes
-  signature : Bytes
-deriving DecidableEq
-
-/-- leanSphincs with a pruning profile: a uniform 32-byte seed and messages of `MSG_LEN` bytes; a
-forgery wins when the adversary asked for at most `limit` signatures and none of the answers is the
-forgery (strong unforgeability). -/
+/-- leanSphincs with a pruning profile: a uniform 32-byte seed, messages of `MSG_LEN` bytes, and
+signatures as bytes. -/
 noncomputable def scheme (profile : Profile) :
-    SignatureScheme (Vector UInt8 32) Bytes SecretKey (Vector UInt8 MSG_LEN) (Option Bytes) SignedMessage where
+    SignatureScheme (Vector UInt8 32) Bytes SecretKey (Vector UInt8 MSG_LEN) Bytes where
   sampleSeed := $ᵗ Vector UInt8 32
   generateKeys seed := keygen seed.toList profile.b
   sign secretKey message := sign secretKey message.toList
-  verify publicKey signed := verify publicKey signed.message signed.signature
-  winningCondition log forgery :=
-    decide (log.length ≤ profile.limit ∧
-      ¬∃ entry ∈ log, entry.1.toList = forgery.message ∧ entry.2 = some forgery.signature)
+  verify publicKey message signature := verify publicKey message.toList signature
 
 end leanSphincs.Spec

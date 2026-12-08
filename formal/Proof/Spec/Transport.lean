@@ -4,6 +4,7 @@ public import Model.SufCma
 public import Model.Correctness
 public import Proof.Spec.Eager
 public import Proof.Transfer.Rerun
+public import Proof.Transfer.StatementGame
 
 @[expose] public section
 
@@ -16,7 +17,7 @@ namespace leanSphincs.Model
 
 open Transfer
 
-variable {Seed PK SK Req Resp F Seed' PK' SK' Req' Resp' F' : Type}
+variable {Seed PK SK Req Resp M Sig Seed' PK' SK' Req' Resp' M' Sig' : Type}
 
 /-! ## Under a fixed permutation -/
 
@@ -34,44 +35,6 @@ theorem simulateQ_permutationImpl_liftM {α : Type} (σ : Equiv.Perm KeccakState
     rw [simulateQ_bind, simulateQ_spec_query]
     simp only [ih]
     rfl
-
-/-! ## The signing phase of the game -/
-
-/-- The signing phase: the adversary's queries answered by the model's oracles and by the signer,
-each request and answer logged. -/
-abbrev phase {α : Type} (sign : Req → OracleComp RandomPermutationOracles Resp)
-    (oa : OracleComp (RandomPermutationOracles + (Req →ₒ Resp)) α) :
-    OracleComp RandomPermutationOracles (α × QueryLog (Req →ₒ Resp)) :=
-  (simulateQ
-    (QueryImpl.ofLift RandomPermutationOracles
-      (WriterT (QueryLog (Req →ₒ Resp)) (OracleComp RandomPermutationOracles)) +
-    QueryImpl.withLogging (spec := Req →ₒ Resp) sign) oa).run
-
-theorem phase_pure {α : Type} (sign : Req → OracleComp RandomPermutationOracles Resp) (a : α) :
-    phase sign (pure a) = pure (a, []) := by
-  simp [phase]
-
-theorem phase_query_bind_inl {α : Type} (sign : Req → OracleComp RandomPermutationOracles Resp)
-    (t : RandomPermutationOracles.Domain)
-    (k : RandomPermutationOracles.Range t → OracleComp (RandomPermutationOracles + (Req →ₒ Resp)) α) :
-    phase sign (liftM ((RandomPermutationOracles + (Req →ₒ Resp)).query (.inl t)) >>= k) =
-      liftM (RandomPermutationOracles.query t) >>= fun u ↦ phase sign (k u) := by
-  have h : (liftM (RandomPermutationOracles.query t) :
-      WriterT (QueryLog (Req →ₒ Resp)) (OracleComp RandomPermutationOracles) _).run =
-      (fun u ↦ (u, [])) <$> (liftM (RandomPermutationOracles.query t) :
-        OracleComp RandomPermutationOracles _) := rfl
-  simp [phase, h]
-
-theorem phase_query_bind_inr {α : Type} (sign : Req → OracleComp RandomPermutationOracles Resp)
-    (r : Req) (k : Resp → OracleComp (RandomPermutationOracles + (Req →ₒ Resp)) α) :
-    phase sign (liftM ((RandomPermutationOracles + (Req →ₒ Resp)).query (.inr r)) >>= k) =
-      sign r >>= fun u ↦ (fun z ↦ (z.1, (⟨r, u⟩ : (_ : Req) × Resp) :: z.2)) <$> phase sign (k u) := by
-  simp [phase]
-
-theorem phase_map {α β : Type} (sign : Req → OracleComp RandomPermutationOracles Resp) (f : α → β)
-    (oa : OracleComp (RandomPermutationOracles + (Req →ₒ Resp)) α) :
-    phase sign (f <$> oa) = (fun z ↦ (f z.1, z.2)) <$> phase sign oa := by
-  simp [phase]
 
 /-! ## The reduction's translation of queries -/
 
@@ -149,45 +112,51 @@ theorem prEvent_phase_translate_le (σ : Equiv.Perm KeccakState) (request : Req'
 
 /-- `new` is `old` in another encoding: under every fixed permutation the algorithms of both return
 values, and those of `new` are the encodings of those of `old`. -/
-structure Encoding (old : SignatureScheme Seed PK SK Req Resp F)
-    (new : SignatureScheme Seed' PK' SK' Req' Resp' F') where
+structure Encoding (old : SignatureScheme Seed PK SK M Sig)
+    (new : SignatureScheme Seed' PK' SK' M' Sig') where
   seed : Seed' → Seed
   publicKey : PK → PK'
-  request : Req' → Req
-  response : Resp → Resp'
-  forgery : F' → F
+  request : M' → M
+  response : Option Sig → Option Sig'
+  forgery : M' × Sig' → M × Sig
   seed_uniform : seed <$> new.sampleSeed =ᵈ old.sampleSeed
   keysOld : Equiv.Perm KeccakState → Seed → PK × SK
-  signOld : Equiv.Perm KeccakState → SK → Req → Resp
-  verifyOld : Equiv.Perm KeccakState → PK → F → Bool
+  signOld : Equiv.Perm KeccakState → SK → M → Option Sig
+  verifyOld : Equiv.Perm KeccakState → PK → M → Sig → Bool
   keysNew : Equiv.Perm KeccakState → Seed' → PK' × SK'
-  signNew : Equiv.Perm KeccakState → SK' → Req' → Resp'
-  verifyNew : Equiv.Perm KeccakState → PK' → F' → Bool
+  signNew : Equiv.Perm KeccakState → SK' → M' → Option Sig'
+  verifyNew : Equiv.Perm KeccakState → PK' → M' → Sig' → Bool
   keysOld_eq : ∀ σ s, simulateQ (permutationImpl σ) (old.generateKeys s) = pure (keysOld σ s)
   signOld_eq : ∀ σ sk m, simulateQ (permutationImpl σ) (old.sign sk m) = pure (signOld σ sk m)
-  verifyOld_eq : ∀ σ pk f, simulateQ (permutationImpl σ) (old.verify pk f) = pure (verifyOld σ pk f)
+  verifyOld_eq : ∀ σ pk m signature,
+    simulateQ (permutationImpl σ) (old.verify pk m signature) = pure (verifyOld σ pk m signature)
   keysNew_eq : ∀ σ s, simulateQ (permutationImpl σ) (new.generateKeys s) = pure (keysNew σ s)
   signNew_eq : ∀ σ sk m, simulateQ (permutationImpl σ) (new.sign sk m) = pure (signNew σ sk m)
-  verifyNew_eq : ∀ σ pk f, simulateQ (permutationImpl σ) (new.verify pk f) = pure (verifyNew σ pk f)
+  verifyNew_eq : ∀ σ pk m signature,
+    simulateQ (permutationImpl σ) (new.verify pk m signature) = pure (verifyNew σ pk m signature)
   publicKey_eq : ∀ σ s, (keysNew σ s).1 = publicKey (keysOld σ (seed s)).1
   sign_eq : ∀ σ s m,
     signNew σ (keysNew σ s).2 m = response (signOld σ (keysOld σ (seed s)).2 (request m))
 
-variable {old : SignatureScheme Seed PK SK Req Resp F}
-  {new : SignatureScheme Seed' PK' SK' Req' Resp' F'}
+variable {old : SignatureScheme Seed PK SK M Sig} {new : SignatureScheme Seed' PK' SK' M' Sig'}
 
 /-- The adversary against `old` that runs an adversary against `new`. -/
 def Encoding.adversary (e : Encoding old new)
-    (adversary : PK' → OracleComp (RandomPermutationOracles + (Req' →ₒ Resp')) F') (pk : PK) :
-    OracleComp (RandomPermutationOracles + (Req →ₒ Resp)) F :=
+    (adversary : PK' → OracleComp (RandomPermutationOracles + (M' →ₒ Option Sig')) (M' × Sig'))
+    (pk : PK) : OracleComp (RandomPermutationOracles + (M →ₒ Option Sig)) (M × Sig) :=
   e.forgery <$> simulateQ (translate e.request e.response) (adversary (e.publicKey pk))
 
-/-- Security carries over when a forgery that wins in `new` decodes to one that wins in `old`. -/
-theorem Encoding.stronglyUnforgeable (e : Encoding old new)
-    (hwin : ∀ σ pk (f : F') (L : List (Req' × Resp)), e.verifyNew σ (e.publicKey pk) f = true →
-      new.winningCondition (L.map fun x ↦ ⟨x.1, e.response x.2⟩) f = true →
-      e.verifyOld σ pk (e.forgery f) = true ∧
-        old.winningCondition (L.map fun x ↦ ⟨e.request x.1, x.2⟩) (e.forgery f) = true)
+/-- Security carries over when a forgery that wins in `new` decodes to one that wins in `old`: it
+verifies, and the signer of `old` did not return it. -/
+theorem Encoding.stronglyUnforgeable [DecidableEq M] [DecidableEq Sig] [DecidableEq M']
+    [DecidableEq Sig'] (e : Encoding old new)
+    (hwin : ∀ σ pk (f : M' × Sig') (L : List (M' × Option Sig)),
+      e.verifyNew σ (e.publicKey pk) f.1 f.2 = true →
+      (¬∃ entry ∈ L.map fun x ↦ (⟨x.1, e.response x.2⟩ : (_ : M') × Option Sig'),
+        entry.1 = f.1 ∧ entry.2 = some f.2) →
+      e.verifyOld σ pk (e.forgery f).1 (e.forgery f).2 = true ∧
+        ¬∃ entry ∈ L.map fun x ↦ (⟨e.request x.1, x.2⟩ : (_ : M) × Option Sig),
+          entry.1 = (e.forgery f).1 ∧ entry.2 = some (e.forgery f).2)
     {maxSignings slack securityBits : ℕ}
     (h : StronglyUnforgeable old maxSignings slack securityBits) :
     StronglyUnforgeable new maxSignings slack securityBits := by
@@ -199,13 +168,15 @@ theorem Encoding.stronglyUnforgeable (e : Encoding old new)
       (translate_signingRequestCost e.request e.response) (hn _))))
   refine prEvent_runWithRandomPermutation_le _ _ _ _ fun σ ↦ ?_
   let N : Seed' → ProbComp Bool := fun s ↦
-    (fun z : F' × QueryLog (Req' →ₒ Resp') ↦
-      new.winningCondition z.2 z.1 && e.verifyNew σ (e.keysNew σ s).1 z.1) <$>
+    (fun z : (M' × Sig') × QueryLog (M' →ₒ Option Sig') ↦
+      e.verifyNew σ (e.keysNew σ s).1 z.1.1 z.1.2 &&
+        decide (¬∃ entry ∈ z.2, entry.1 = z.1.1 ∧ entry.2 = some z.1.2)) <$>
       simulateQ (permutationImpl σ)
         (phase (new.sign (e.keysNew σ s).2) (adversary (e.keysNew σ s).1))
   let O : Seed → ProbComp Bool := fun s ↦
-    (fun z : F × QueryLog (Req →ₒ Resp) ↦
-      old.winningCondition z.2 z.1 && e.verifyOld σ (e.keysOld σ s).1 z.1) <$>
+    (fun z : (M × Sig) × QueryLog (M →ₒ Option Sig) ↦
+      e.verifyOld σ (e.keysOld σ s).1 z.1.1 z.1.2 &&
+        decide (¬∃ entry ∈ z.2, entry.1 = z.1.1 ∧ entry.2 = some z.1.2)) <$>
       simulateQ (permutationImpl σ)
         (phase (old.sign (e.keysOld σ s).2) (e.adversary adversary (e.keysOld σ s).1))
   have hN : simulateQ (permutationImpl σ) (forgeryGame new adversary) = new.sampleSeed >>= N := by
@@ -224,39 +195,40 @@ theorem Encoding.stronglyUnforgeable (e : Encoding old new)
     exact prEvent_phase_translate_le σ e.request e.response (old.sign (e.keysOld σ (e.seed s)).2)
       (new.sign (e.keysNew σ s).2) (e.signOld σ (e.keysOld σ (e.seed s)).2)
       (fun m ↦ e.signOld_eq σ _ m) (fun m ↦ by rw [e.signNew_eq, e.sign_eq]) _
-      (fun a w ↦ (new.winningCondition w a &&
-        e.verifyNew σ (e.publicKey (e.keysOld σ (e.seed s)).1) a) = true)
-      (fun a w ↦ (old.winningCondition w (e.forgery a) &&
-        e.verifyOld σ (e.keysOld σ (e.seed s)).1 (e.forgery a)) = true)
+      (fun a w ↦ (e.verifyNew σ (e.publicKey (e.keysOld σ (e.seed s)).1) a.1 a.2 &&
+        decide (¬∃ entry ∈ w, entry.1 = a.1 ∧ entry.2 = some a.2)) = true)
+      (fun a w ↦ (e.verifyOld σ (e.keysOld σ (e.seed s)).1 (e.forgery a).1 (e.forgery a).2 &&
+        decide (¬∃ entry ∈ w, entry.1 = (e.forgery a).1 ∧ entry.2 = some (e.forgery a).2)) = true)
       fun a L hP ↦ by
-        rw [Bool.and_eq_true] at hP ⊢
-        exact (hwin σ _ a L hP.2 hP.1).symm
+        rw [Bool.and_eq_true, decide_eq_true_eq] at hP ⊢
+        exact hwin σ _ a L hP.1 hP.2
   calc Pr{let b ← new.sampleSeed >>= N}[b = true]
       ≤ Pr{let b ← new.sampleSeed >>= fun s ↦ O (e.seed s)}[b = true] :=
         prEvent_bind_mono_of_forall_le _ _ _ _ _ hstep
     _ = Pr{let b ← old.sampleSeed >>= O}[b = true] := by
         rw [← (e.seed_uniform.bind_left _).prEvent_eq, bind_map_left]
 
-/-- Correctness carries over when what the verifier of `new` is given is the encoding of what the
-verifier of `old` is given. -/
-theorem Encoding.correct (e : Encoding old new) (toSigned : Req → Resp → Option F)
-    (toSigned' : Req' → Resp' → Option F')
-    (hsigned : ∀ σ pk m r f', toSigned' m (e.response r) = some f' →
-      ∃ f, toSigned (e.request m) r = some f ∧
-        (e.verifyOld σ pk f = true → e.verifyNew σ (e.publicKey pk) f' = true))
-    (h : Correct old toSigned) : Correct new toSigned' := by
+/-- Correctness carries over when a signature of `new` is the encoding of a signature of `old`, and
+the verifier of `new` accepts it when the verifier of `old` accepts that one. -/
+theorem Encoding.correct (e : Encoding old new)
+    (hsigned : ∀ σ pk (m : M') (r : Option Sig) (signature' : Sig'),
+      e.response r = some signature' →
+      ∃ signature, r = some signature ∧
+        (e.verifyOld σ pk (e.request m) signature = true →
+          e.verifyNew σ (e.publicKey pk) m signature' = true))
+    (h : Correct old) : Correct new := by
   intro s m
   refine le_antisymm (prEvent_le_one _) ?_
   rw [← h (e.seed s) (e.request m)]
   refine prEvent_runWithRandomPermutation_le _ _ _ _ fun σ ↦ ?_
   simp only [roundTrip, simulateQ_bind, e.keysOld_eq, e.keysNew_eq, e.signOld_eq, e.signNew_eq,
     pure_bind, e.sign_eq, e.publicKey_eq]
-  rcases hc : toSigned' m (e.response (e.signOld σ (e.keysOld σ (e.seed s)).2 (e.request m)))
-    with _ | f'
+  rcases hc : e.response (e.signOld σ (e.keysOld σ (e.seed s)).2 (e.request m))
+    with _ | signature'
   · simp
-  · obtain ⟨f, hf, himp⟩ := hsigned σ (e.keysOld σ (e.seed s)).1 m _ f' hc
-    simp only [hf, e.verifyOld_eq, e.verifyNew_eq]
-    rcases hv : e.verifyOld σ (e.keysOld σ (e.seed s)).1 f with _ | _
+  · obtain ⟨signature, hsig, himp⟩ := hsigned σ (e.keysOld σ (e.seed s)).1 m _ signature' hc
+    simp only [hsig, e.verifyOld_eq, e.verifyNew_eq]
+    rcases hv : e.verifyOld σ (e.keysOld σ (e.seed s)).1 (e.request m) signature with _ | _
     · simp
     · simp [himp hv]
 

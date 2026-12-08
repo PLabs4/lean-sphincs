@@ -667,20 +667,20 @@ theorem simulateQ_keccakOnly_cost {α : Type} {X : OracleComp HashSpec α} {C : 
 /-- Key generation over `π` makes at most `keygenCost` permutation calls on every path. -/
 theorem rpm_keygen_cost (seed : MasterSeed) :
     QueryCostAtMost (rpmScheme.generateKeys seed) permutationCallCost keygenCost := by
-  rw [rpmScheme_eq_overPermutation]
+  rw [rpmScheme_generateKeys]
   exact simulateQ_twoHashOverPermutation_cost _ _ _ (CostAtMost.keygenFromSeed seed)
 
 /-- The signer over `π` makes at most `signCost` permutation calls per request, on every path. -/
 theorem rpm_sign_cost (sk : Seeded.SecretKey) (message : Message) :
     QueryCostAtMost (rpmScheme.sign sk message) permutationCallCost signCost := by
-  rw [rpmScheme_eq_overPermutation]
+  rw [rpmScheme_sign]
   exact simulateQ_twoHashOverPermutation_cost _ _ _ (CostAtMost.sign sk message)
 
 /-- The verifier over `π` makes at most `verifierCost` permutation calls on every path. -/
-theorem rpm_verify_cost (pk : PublicKey) (forgery : SignedMessage) :
-    QueryCostAtMost (rpmScheme.verify pk forgery) permutationCallCost verifierCost := by
-  rw [rpmScheme_eq_overPermutation]
+theorem rpm_verify_cost (pk : PublicKey) (message : Message) (signature : Signature) :
+    QueryCostAtMost (rpmScheme.verify pk message signature) permutationCallCost verifierCost := by
+  rw [rpmScheme_verify]
   exact simulateQ_twoHashOverPermutation_cost _ _ _
-    (simulateQ_keccakOnly_cost (CostAtMost.verify pk forgery.message forgery.signature))
+    (simulateQ_keccakOnly_cost (CostAtMost.verify pk message signature))
 
 end leanSphincs.Rpm.Cost

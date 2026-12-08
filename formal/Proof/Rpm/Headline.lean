@@ -13,13 +13,15 @@ namespace leanSphincs
 
 open OracleComp OracleSpec ENNReal leanSphincs.Model leanSphincs.Transfer
 
-/-- `bits` bits at the total count of the game: an adversary whose game makes at most `Q ≥ 1` calls of `π` and
-`π⁻¹`, the honest parties' included, forges with probability at most `Q / 2^bits + Q² / 2^509`. -/
+/-- `bits` bits at the total count of the game: an adversary that makes at most `signatureLimit` signing
+requests and whose game makes at most `Q ≥ 1` calls of `π` and `π⁻¹`, the honest parties' included, forges
+with probability at most `Q / 2^bits + Q² / 2^509`. -/
 def SecurityBitsRpm (P : Params) (bits : ℕ) : Prop :=
   letI := P
   ∀ Q : ℕ, 1 ≤ Q →
     ∀ adversary : PublicKey →
-        OracleComp (RandomPermutationOracles + (Message →ₒ Option Signature)) SignedMessage,
+        OracleComp (RandomPermutationOracles + (Message →ₒ Option Signature)) (Message × Signature),
+      (∀ pk, QueryCostAtMost (adversary pk) signingRequestCost signatureLimit) →
       QueryCostAtMost (forgeryGame Rpm.rpmScheme adversary) permutationCallCost Q →
         Pr{let b ← runWithRandomPermutation (forgeryGame Rpm.rpmScheme adversary)}[
           b = true] ≤
@@ -33,7 +35,7 @@ def StronglyUnforgeableRpm (P : Params) (slack bits : ℕ) : Prop :=
 
 theorem securityBitsRpm_of (P : Params) {bits : ℕ} (h : SecurityBits P bits) :
     SecurityBitsRpm P bits :=
-  fun Q hQ adversary hadv ↦ @Rpm.rpm_of_bits P bits h Q hQ adversary hadv
+  fun Q hQ adversary hn hadv ↦ @Rpm.rpm_of_bits P bits h Q hQ adversary hn hadv
 
 theorem standardUsers_rpmTotal :
     SecurityBitsRpm (.hyper18 (H := 34) (lay := 3) (low := 6) (b := 9) (k := 18) (a := 9) (N := 715_800)) 143 :=

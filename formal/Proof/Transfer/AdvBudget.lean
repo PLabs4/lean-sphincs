@@ -1,5 +1,6 @@
 module
 
+public import Model.SufCma
 public import Proof.Transfer.TwoHashes
 public import Proof.Transfer.PiOnly
 public import Proof.Transfer.Linear
@@ -9,9 +10,10 @@ section
 @[expose] public section
 
 /-!
-# The statement's SUF-CMA game is the two-hash form, the hashes over `π`
+# The game with a winning condition is the two-hash form, the hashes over `π`
 
-A two-hash scheme with its hashes over `π` is a scheme of the statement's game.
+A two-hash scheme with its hashes over `π` is a scheme of the game with a winning condition
+(`Proof/Transfer/WithWin.lean`).
 -/
 
 open OracleComp OracleSpec
@@ -23,9 +25,9 @@ open Model
 variable {R₁ R₂ K Seed PK SK Req Resp F : Type} (e₁ : DigestBytes ≃ R₁) (len : K → ℕ)
   (rd : K → List UInt8 → R₂)
 
-theorem forgeryGame_overPermutation (S : SchemeWithTwoHashes R₁ R₂ K Seed PK SK Req Resp F)
+theorem forgeryGameWithWin_overPermutation (S : SchemeWithTwoHashes R₁ R₂ K Seed PK SK Req Resp F)
     (main : PK → OracleComp (RandomPermutationOracles + (Req →ₒ Resp)) F) :
-    forgeryGame (S.overPermutation e₁ len rd) main = forgeryGameWithHash e₁ len rd S main := rfl
+    forgeryGameWithWin (S.overPermutation e₁ len rd) main = forgeryGameWithHash e₁ len rd S main := rfl
 
 /-- The permutation calls of a hash query over `π`, SHAKE256 being read to `len k` bytes. -/
 def hashPermutationCost (len : K → ℕ) : List UInt8 ⊕ (List UInt8 × K) → ℕ
@@ -57,7 +59,8 @@ section
 /-!
 # SUF-CMA security at the adversary's own count, with two hash functions
 
-A random-oracle bound at the adversary's own count (`RomBoundAdv`) gives `StronglyUnforgeable`.
+A random-oracle bound at the adversary's own count (`RomBoundAdv`) gives
+`StronglyUnforgeableWithWin`.
 -/
 
 open OracleComp OracleSpec MeasureTheory
@@ -291,17 +294,30 @@ theorem romAdvOf_requestCalls
     isWeightBound_map _ (isWeightBound_run_simulateQ _ _ _ simAdvM_requestCallsM h2 _)
   exact isWeightBound_map _ (isWeightBound_run_simulateQ _ _ _ (toNS_requestCalls e₁ R) h3 _)
 
+/-! ## Security with a winning condition -/
+
+/-- `StronglyUnforgeable` of `Model/SufCma.lean` for a scheme with a winning condition: every adversary
+that itself makes at most `q` calls of `π` and `π⁻¹` and at most `maxSignings` signing requests, on
+every path, wins with probability at most `(q + slack) · 2^-securityBits`. -/
+def StronglyUnforgeableWithWin (scheme : SchemeWithWin Seed PK SK Req Resp F)
+    (maxSignings slack securityBits : ℕ) : Prop :=
+  ∀ q : ℕ, ∀ adversary : PK → OracleComp (RandomPermutationOracles + (Req →ₒ Resp)) F,
+    (∀ pk : PK, QueryCostAtMost (adversary pk) adversaryPermutationCost q) →
+    (∀ pk : PK, QueryCostAtMost (adversary pk) signingRequestCost maxSignings) →
+      Pr{let b ← runWithRandomPermutation (forgeryGameWithWin scheme adversary)}[b = true] ≤
+        ((q : ℝ≥0∞) + slack) * (2 : ℝ≥0∞)⁻¹ ^ securityBits
+
 /-! ## The game's total permutation calls -/
 
-theorem forgeryGame_cost (scheme : SignatureScheme Seed PK SK Req Resp F)
+theorem forgeryGameWithWin_cost (scheme : SchemeWithWin Seed PK SK Req Resp F)
     (main : PK → OracleComp (RandomPermutationOracles + (Req →ₒ Resp)) F) {K s V q n : ℕ}
     (hK : ∀ seed, QueryCostAtMost (scheme.generateKeys seed) permutationCallCost K)
     (hs : ∀ sk r, QueryCostAtMost (scheme.sign sk r) permutationCallCost s)
     (hV : ∀ pk f, QueryCostAtMost (scheme.verify pk f) permutationCallCost V)
     (hq : ∀ pk, QueryCostAtMost (main pk) adversaryPermutationCost q)
     (hn : ∀ pk, QueryCostAtMost (main pk) signingRequestCost n) :
-    QueryCostAtMost (forgeryGame scheme main) permutationCallCost (K + (q + s * n) + V) := by
-  unfold forgeryGame
+    QueryCostAtMost (forgeryGameWithWin scheme main) permutationCallCost (K + (q + s * n) + V) := by
+  unfold forgeryGameWithWin
   have h0 := isWeightBound_liftM_probComp permutationCallCost (fun _ ↦ rfl) scheme.sampleSeed
   have hrest : ∀ keys : PK × SK, QueryCostAtMost (do
       let ((forgery, log) : F × QueryLog (Req →ₒ Resp)) ←
@@ -374,20 +390,20 @@ adversary `romAdvOf e₁ R main` wins the ROM game with probability at least the
 `Q² / 2^509`, and its experiment makes at most `Q` hash calls. -/
 theorem forgeryGame_le_rom (S : SchemeWithTwoHashes R₁ R₂ K Seed PK SK Req Resp F)
     (main : PK → OracleComp (RandomPermutationOracles + (Req →ₒ Resp)) F) (Q : ℕ)
-    (hQ : QueryCostAtMost (forgeryGame (S.overPermutation e₁ R.len R.rd) main) permutationCallCost Q) :
-    Pr{let b ← runWithRandomPermutation (forgeryGame (S.overPermutation e₁ R.len R.rd) main)}[b = true] ≤
+    (hQ : QueryCostAtMost (forgeryGameWithWin (S.overPermutation e₁ R.len R.rd) main) permutationCallCost Q) :
+    Pr{let b ← runWithRandomPermutation (forgeryGameWithWin (S.overPermutation e₁ R.len R.rd) main)}[b = true] ≤
         Pr{let r ← romExperiment R.cut S (romAdvOf e₁ R main)}[r.1 = true] +
           (Q ^ 2 : ℝ≥0∞) / 2 ^ 509 ∧
       ∀ r ∈ support (romExperiment R.cut S (romAdvOf e₁ R main)), r.2 ≤ Q := by
   have hQH : QueryCostAtMost (rpmGameH e₁ R.len R.rd S fun pk ↦ simulateQ embedS (main pk))
       permCallsH Q := by
     have h := hQ
-    rw [forgeryGame_overPermutation, rpmGame_eq_expand, isWeightBound_expand_iff] at h
+    rw [forgeryGameWithWin_overPermutation, rpmGame_eq_expand, isWeightBound_expand_iff] at h
     exact h
   have hprob :
-      Pr{let b ← runWithRandomPermutation (forgeryGame (S.overPermutation e₁ R.len R.rd) main)}[b = true] =
+      Pr{let b ← runWithRandomPermutation (forgeryGameWithWin (S.overPermutation e₁ R.len R.rd) main)}[b = true] =
         Pr{let b ← rpmExperimentH e₁ R.len R.rd S fun pk ↦ simulateQ embedS (main pk)}[b = true] := by
-    rw [forgeryGame_overPermutation, rpmGame_eq_expand, runK_expand]
+    rw [forgeryGameWithWin_overPermutation, rpmGame_eq_expand, runK_expand]
     rfl
   rw [hprob]
   exact rpm_le_romH e₁ R S _ Q hQH
@@ -399,13 +415,13 @@ theorem rpm_bound (S : SchemeWithTwoHashes R₁ R₂ K Seed PK SK Req Resp F) (�
       (∀ r ∈ support (romExperiment R.cut S main), r.2 ≤ q) →
         Pr{let r ← romExperiment R.cut S main}[r.1 = true] ≤ ε q)
     (main : PK → OracleComp (RandomPermutationOracles + (Req →ₒ Resp)) F) (Q : ℕ)
-    (hQ : QueryCostAtMost (forgeryGame (S.overPermutation e₁ R.len R.rd) main) permutationCallCost Q) :
-    Pr{let b ← runWithRandomPermutation (forgeryGame (S.overPermutation e₁ R.len R.rd) main)}[b = true] ≤
+    (hQ : QueryCostAtMost (forgeryGameWithWin (S.overPermutation e₁ R.len R.rd) main) permutationCallCost Q) :
+    Pr{let b ← runWithRandomPermutation (forgeryGameWithWin (S.overPermutation e₁ R.len R.rd) main)}[b = true] ≤
       ε Q + (Q ^ 2 : ℝ≥0∞) / 2 ^ 509 := by
   obtain ⟨h1, h2⟩ := forgeryGame_le_rom e₁ R S main Q hQ
   exact h1.trans (add_le_add (hrom Q _ h2) le_rfl)
 
-/-- SUF-CMA security at the adversary's own count: if `RomBoundAdv` holds with `slack`, and key
+/-- Security at the adversary's own count: if `RomBoundAdv` holds with `slack`, and key
 generation, signing and verification over `π` make at most `K`, `s` and `V` permutation calls with
 `K + maxRequests · s + V ≤ 2^k`, `bits ≤ k` and `2k + 2 + bits ≤ 509`, then the scheme is strongly
 unforgeable over `π` at `bits` bits with the constant `slack + 1`. -/
@@ -417,12 +433,12 @@ theorem stronglyUnforgeable_of_romBoundAdv (S : SchemeWithTwoHashes R₁ R₂ K 
     (hs : ∀ sk r, QueryCostAtMost ((S.overPermutation e₁ R.len R.rd).sign sk r) permutationCallCost s)
     (hV : ∀ pk f, QueryCostAtMost ((S.overPermutation e₁ R.len R.rd).verify pk f) permutationCallCost V)
     (hsmall : K + maxRequests * s + V ≤ 2 ^ k) :
-    StronglyUnforgeable (S.overPermutation e₁ R.len R.rd) maxRequests (slack + 1) bits := by
+    StronglyUnforgeableWithWin (S.overPermutation e₁ R.len R.rd) maxRequests (slack + 1) bits := by
   intro q main hq hn
   rcases le_or_gt q (2 ^ k) with hcap | hcap
   · set Q := K + (q + s * maxRequests) + V with hQdef
-    have hQ : QueryCostAtMost (forgeryGame (S.overPermutation e₁ R.len R.rd) main) permutationCallCost Q :=
-      forgeryGame_cost _ main hK hs hV hq hn
+    have hQ : QueryCostAtMost (forgeryGameWithWin (S.overPermutation e₁ R.len R.rd) main) permutationCallCost Q :=
+      forgeryGameWithWin_cost _ main hK hs hV hq hn
     have hQle : Q ≤ 2 ^ (k + 1) := by
       have h1 : s * maxRequests = maxRequests * s := Nat.mul_comm _ _
       have h2 : 2 ^ (k + 1) = 2 ^ k + 2 ^ k := by ring
@@ -434,7 +450,7 @@ theorem stronglyUnforgeable_of_romBoundAdv (S : SchemeWithTwoHashes R₁ R₂ K 
     refine (h1.trans (add_le_add hrom' le_rfl)).trans ?_
     exact add_sq_le_succ hQle hk
   · have := le_succ_mul_inv_two_pow_of_pow_lt
-      (p := Pr{let b ← runWithRandomPermutation (forgeryGame (S.overPermutation e₁ R.len R.rd) main)}[
+      (p := Pr{let b ← runWithRandomPermutation (forgeryGameWithWin (S.overPermutation e₁ R.len R.rd) main)}[
         b = true])
       (prEvent_le_one _) hbits (Q := q + slack) (by omega)
     refine this.trans (le_of_eq ?_)

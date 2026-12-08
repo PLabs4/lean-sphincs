@@ -294,9 +294,11 @@ public import Proof.Transfer.Rerun
 public import Proof.Transfer.RomComm
 public import Proof.Transfer.Signature
 public import Proof.Transfer.Sponge
+public import Proof.Transfer.StatementGame
 public import Proof.Transfer.Transfer
 public import Proof.Transfer.TwoHashes
 public import Proof.Transfer.TwoOracles
+public import Proof.Transfer.WithWin
 public import Scheme.Keccak
 public import Scheme.Shake
 public import Scheme.Spec

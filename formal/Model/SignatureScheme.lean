@@ -16,15 +16,13 @@ open OracleComp OracleSpec
 namespace leanSphincs.Model
 
 /-- A signature scheme over the model's oracles: a seed sampler, key generation from a seed, the
-signer answering a `SigningRequest` with a `SigningResponse`, the verifier of a `SignedMessage` (a message
-with its signature), and the winning condition on the signing transcript and the adversary's forgery. -/
-structure SignatureScheme (Seed PublicKey SecretKey SigningRequest SigningResponse SignedMessage : Type) where
+signer of a message, which returns a signature or nothing (it may give up), and the verifier of a
+message and a signature. -/
+structure SignatureScheme (Seed PublicKey SecretKey Message Signature : Type) where
   sampleSeed : ProbComp Seed
   generateKeys : Seed → OracleComp RandomPermutationOracles (PublicKey × SecretKey)
-  sign : SecretKey → SigningRequest → OracleComp RandomPermutationOracles SigningResponse
-  verify : PublicKey → SignedMessage → OracleComp RandomPermutationOracles Bool
-  /-- The transcript and the forgery make a win (when the forgery verifies). -/
-  winningCondition : QueryLog (SigningRequest →ₒ SigningResponse) → SignedMessage → Bool
+  sign : SecretKey → Message → OracleComp RandomPermutationOracles (Option Signature)
+  verify : PublicKey → Message → Signature → OracleComp RandomPermutationOracles Bool
 
 end leanSphincs.Model
 

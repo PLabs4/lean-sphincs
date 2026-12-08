@@ -5,8 +5,8 @@ public import Model.SignatureScheme
 /-!
 # Correctness of a signature scheme
 
-A scheme is correct in the random permutation model when, for every seed and every request, what the
-signer answers verifies under the keys of that seed.
+A scheme is correct in the random permutation model when, for every seed and every message, a
+signature that the signer returns verifies under the keys of that seed.
 -/
 
 @[expose] public section
@@ -16,28 +16,23 @@ open scoped ENNReal
 
 namespace leanSphincs.Model
 
-variable {Seed PublicKey SecretKey SigningRequest SigningResponse SignedMessage : Type}
+variable {Seed PublicKey SecretKey Message Signature : Type}
 
-/-- The round trip: key generation from a seed, the signer on a request, and the verifier on the
-signed message that `toSigned` makes of the request and the answer. It accepts when `toSigned` gives
-nothing: the signer returned no signature. -/
-def roundTrip
-    (scheme : SignatureScheme Seed PublicKey SecretKey SigningRequest SigningResponse SignedMessage)
-    (toSigned : SigningRequest → SigningResponse → Option SignedMessage) (seed : Seed)
-    (request : SigningRequest) : OracleComp RandomPermutationOracles Bool := do
+/-- The round trip: key generation from a seed, the signer on a message, and the verifier on the
+message and the signature. It accepts when the signer returned no signature. -/
+def roundTrip (scheme : SignatureScheme Seed PublicKey SecretKey Message Signature) (seed : Seed)
+    (message : Message) : OracleComp RandomPermutationOracles Bool := do
   let (publicKey, secretKey) ← scheme.generateKeys seed
-  let response ← scheme.sign secretKey request
-  match toSigned request response with
-  | some signed => scheme.verify publicKey signed
+  let response ← scheme.sign secretKey message
+  match response with
+  | some signature => scheme.verify publicKey message signature
   | none => pure true
 
-/-- Correctness: for every seed and every request, the round trip run against the lazily sampled
+/-- Correctness: for every seed and every message, the round trip run against the lazily sampled
 random permutation accepts with probability one. -/
-def Correct
-    (scheme : SignatureScheme Seed PublicKey SecretKey SigningRequest SigningResponse SignedMessage)
-    (toSigned : SigningRequest → SigningResponse → Option SignedMessage) : Prop :=
-  ∀ (seed : Seed) (request : SigningRequest),
-    Pr{let accepted ← runWithRandomPermutation (roundTrip scheme toSigned seed request)}[
+def Correct (scheme : SignatureScheme Seed PublicKey SecretKey Message Signature) : Prop :=
+  ∀ (seed : Seed) (message : Message),
+    Pr{let accepted ← runWithRandomPermutation (roundTrip scheme seed message)}[
       accepted = true] = 1
 
 end leanSphincs.Model

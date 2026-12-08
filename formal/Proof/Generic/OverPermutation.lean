@@ -40,15 +40,12 @@ instance shakeOverPermutation : HasQuery ShakeCallSpec (OracleComp RandomPermuta
     (fun bytes ↦ shakeReading bytes.toList) <$> shake256OverPermutation x read.bytes
 
 /-- leanSphincs over the random permutation: the uniform seed, key generation, the deterministic
-signer and the verifier with their hash calls computed over `π`, and the winning condition: at most
-`signatureLimit` requests, and a forgery that the signer did not return. -/
+signer and the verifier with their hash calls computed over `π`. -/
 noncomputable def rpmScheme :
-    SignatureScheme MasterSeed PublicKey Seeded.SecretKey Message (Option Signature) SignedMessage where
+    SignatureScheme MasterSeed PublicKey Seeded.SecretKey Message Signature where
   sampleSeed := sampleMasterSeed
   generateKeys seed := Seeded.keygenFromSeed seed
   sign secretKey message := Seeded.sign secretKey message
-  verify publicKey signed := Concrete.verify publicKey signed.message signed.signature
-  winningCondition log forgery :=
-    decide (SigningTranscript.Valid log ∧ ¬SigningTranscript.Contains log forgery)
+  verify publicKey message signature := Concrete.verify publicKey message signature
 
 end leanSphincs.Rpm
