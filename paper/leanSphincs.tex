@@ -66,6 +66,7 @@ hash & Keccak-256 (secrets derived with SHAKE256) \\
 \end{tabular}
 \caption{The parameter set.}
 \end{table}
+\draftnote{Todo: the estimate of 71 bits in the QRPM has no support in the repository: the Lean theorems are classical. Give its source or remove it.}
 
 A signer keeps the first $2^b$ leaves of the top tree and grinds the randomizer until the signature lands in them:
 hypertree pruning~\cite{pruning}. There are two pruning profiles.
