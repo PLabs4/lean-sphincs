@@ -2,6 +2,7 @@ module
 
 public import Proof.Generic.OverPermutation
 public import Proof.Transfer.TwoHashes
+public import Proof.Transfer.StatementGame
 public import Proof.Reduction.Natural
 @[expose] public section
 
@@ -10,8 +11,9 @@ public import Proof.Reduction.Natural
 
 `scheme`: key generation and the signer over Keccak-256 and SHAKE256 as two hash oracles (`TwoHash`),
 the verifier over Keccak-256 alone. The verifier is natural in the hash oracles, as key generation
-and the signer are, so `rpmScheme` is `scheme` with the two hashes computed over `π`
-(`rpmScheme_eq_overPermutation`).
+and the signer are, so the algorithms of `rpmScheme` are those of `scheme` with the two hashes computed
+over `π` (`rpmScheme_generateKeys`, `rpmScheme_sign`, `rpmScheme_verify`), and the statement's game of
+`rpmScheme` is the game of `scheme` over `π` (`forgeryGame_rpmScheme`).
 -/
 
 open OracleComp OracleSpec ENNReal leanSphincs.Model leanSphincs.Transfer
@@ -161,17 +163,61 @@ noncomputable def keccakPermutationHom :
       show simulateQ _ (simulateQ keccakOnly (pure 0)) = pure 0
       rw [simulateQ_pure, simulateQ_pure] }
 
-/-- `rpmScheme` is `scheme` with its two hashes computed over `π`. -/
-theorem rpmScheme_eq_overPermutation :
-    rpmScheme = scheme.overPermutation keccakReading ShakeRead.bytes (fun _ ↦ shakeReading) := by
-  unfold rpmScheme SchemeWithTwoHashes.overPermutation scheme
+/-- `scheme` with its two hashes computed over `π`. -/
+noncomputable abbrev schemeOverPermutation : SchemeWithWin MasterSeed PublicKey Seeded.SecretKey
+    Message (Option Signature) SignedMessage :=
+  scheme.overPermutation keccakReading ShakeRead.bytes (fun _ ↦ shakeReading)
+
+/-- Key generation of `rpmScheme` is that of `scheme` with its two hashes computed over `π`. -/
+theorem rpmScheme_generateKeys (seed : MasterSeed) :
+    rpmScheme.generateKeys seed = schemeOverPermutation.generateKeys seed :=
+  (permutationHom.map_keygenFromSeed seed).symm
+
+/-- The signer of `rpmScheme` is that of `scheme` with its two hashes computed over `π`. -/
+theorem rpmScheme_sign (secretKey : Seeded.SecretKey) (message : Message) :
+    rpmScheme.sign secretKey message = schemeOverPermutation.sign secretKey message :=
+  (permutationHom.map_sign secretKey message).symm
+
+/-- The verifier of `rpmScheme` is that of `scheme` with its two hashes computed over `π`. -/
+theorem rpmScheme_verify (publicKey : PublicKey) (message : Message) (signature : Signature) :
+    rpmScheme.verify publicKey message signature =
+      schemeOverPermutation.verify publicKey ⟨message, signature⟩ :=
+  (@SchemeHom.map_verify _ _ _ _ _ _ (noShake _) _ (noShake _) keccakPermutationHom
+    publicKey message signature).symm
+
+theorem rpmScheme_generateKeys_eq :
+    rpmScheme.generateKeys = schemeOverPermutation.generateKeys :=
+  funext rpmScheme_generateKeys
+
+theorem rpmScheme_sign_eq : rpmScheme.sign = schemeOverPermutation.sign :=
+  funext fun secretKey ↦ funext fun message ↦ rpmScheme_sign secretKey message
+
+/-- A message with a signature, as the forgery of `scheme`. -/
+def signedMessage (forgery : Message × Signature) : SignedMessage := ⟨forgery.1, forgery.2⟩
+
+/-- `rpmScheme` with the winning condition of the statement's game and the signature limit is `scheme`
+with its two hashes computed over `π`, its forgeries read as pairs. -/
+theorem rpmScheme_withWin :
+    rpmScheme.withWin signatureLimit = schemeOverPermutation.comap signedMessage := by
+  unfold SignatureScheme.withWin SchemeWithWin.comap schemeOverPermutation
+    SchemeWithTwoHashes.overPermutation
   congr 1
   · funext seed
-    exact (permutationHom.map_keygenFromSeed seed).symm
+    exact rpmScheme_generateKeys seed
   · funext secretKey message
-    exact (permutationHom.map_sign secretKey message).symm
+    exact rpmScheme_sign secretKey message
   · funext publicKey forgery
-    exact (@SchemeHom.map_verify _ _ _ _ _ _ (noShake _) _ (noShake _) keccakPermutationHom
-      publicKey forgery.message forgery.signature).symm
+    exact rpmScheme_verify publicKey forgery.1 forgery.2
+
+/-- The statement's game of `rpmScheme`, played by an adversary that makes at most `signatureLimit`
+signing requests on every path, is the game of `scheme` with its two hashes computed over `π`. -/
+theorem forgeryGame_rpmScheme
+    (adversary : PublicKey →
+      OracleComp (RandomPermutationOracles + SigningSpec) (Message × Signature))
+    (hn : ∀ pk, QueryCostAtMost (adversary pk) signingRequestCost signatureLimit) :
+    forgeryGame rpmScheme adversary =
+      forgeryGameWithWin schemeOverPermutation fun pk ↦ signedMessage <$> adversary pk := by
+  rw [forgeryGame_eq_withWin rpmScheme signatureLimit adversary hn, rpmScheme_withWin,
+    forgeryGameWithWin_comap]
 
 end leanSphincs.Rpm

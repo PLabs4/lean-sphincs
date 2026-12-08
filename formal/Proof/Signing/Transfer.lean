@@ -72,14 +72,14 @@ theorem prEvent_bind_bind_pure_le {α β γ : Type} (A : ProbComp α) (B : α �
 
 /-- The game of `slowScheme` against the adversary that does nothing. -/
 theorem forgeryGame_slowScheme (X : ℕ) (message : Message) :
-    forgeryGame ((slowScheme X message).overPermutation keccakReading ShakeRead.bytes
+    forgeryGameWithWin ((slowScheme X message).overPermutation keccakReading ShakeRead.bytes
         (fun _ ↦ shakeReading)) (fun _ ↦ pure ()) =
       (liftM sampleMasterSeed : OracleComp RandomPermutationOracles MasterSeed) >>= fun seed ↦
         simulateQ overPi (Seeded.keygenFromSeed seed :
           OracleComp TwoHash (PublicKey × Seeded.SecretKey)) >>= fun keys ↦
         slowFlag X <$> simulateQ overPi (withQueryCost weight
           (Seeded.sign keys.2 message : OracleComp TwoHash (Option Signature))) := by
-  simp [forgeryGame, SchemeWithTwoHashes.overPermutation, slowScheme, keygenSign, overPi]
+  simp [forgeryGameWithWin, SchemeWithTwoHashes.overPermutation, slowScheme, keygenSign, overPi]
 
 /-- The signer's event over the permutation is the win of the game of `slowScheme`, at most. -/
 theorem prEvent_signing_le_game (X : ℕ) (message : Message) :
@@ -88,7 +88,7 @@ theorem prEvent_signing_le_game (X : ℕ) (message : Message) :
         let (_, secretKey) ← rpmScheme.generateKeys seed
         withQueryCost permutationCallCost (rpmScheme.sign secretKey message))}[
       out.1 = none ∨ X < out.2] ≤
-    Pr{let b ← runWithRandomPermutation (forgeryGame ((slowScheme X message).overPermutation
+    Pr{let b ← runWithRandomPermutation (forgeryGameWithWin ((slowScheme X message).overPermutation
       keccakReading ShakeRead.bytes (fun _ ↦ shakeReading)) (fun _ ↦ pure ()))}[b = true] := by
   have hL : (do
         let seed ← liftM rpmScheme.sampleSeed
@@ -99,7 +99,7 @@ theorem prEvent_signing_le_game (X : ℕ) (message : Message) :
           OracleComp TwoHash (PublicKey × Seeded.SecretKey)) >>= fun keys ↦
         withQueryCost permutationCallCost (simulateQ overPi
           (Seeded.sign keys.2 message : OracleComp TwoHash (Option Signature)))) := by
-    rw [rpmScheme_eq_overPermutation]
+    rw [rpmScheme_generateKeys_eq, rpmScheme_sign_eq]
     rfl
   rw [hL, forgeryGame_slowScheme]
   simp only [runWithRandomPermutation, StateT.run'_eq, Functor.map_map]
@@ -115,7 +115,7 @@ theorem prEvent_signing_le_game (X : ℕ) (message : Message) :
 
 /-- The game of `slowScheme` makes at most the calls of key generation and one signature. -/
 theorem forgeryGame_slowScheme_cost (X : ℕ) (message : Message) :
-    QueryCostAtMost (forgeryGame ((slowScheme X message).overPermutation keccakReading
+    QueryCostAtMost (forgeryGameWithWin ((slowScheme X message).overPermutation keccakReading
       ShakeRead.bytes (fun _ ↦ shakeReading)) (fun _ ↦ pure ())) permutationCallCost
       (keygenCost + signCost) := by
   have hK : ∀ seed, QueryCostAtMost (((slowScheme X message).overPermutation keccakReading
@@ -124,7 +124,7 @@ theorem forgeryGame_slowScheme_cost (X : ℕ) (message : Message) :
     simulateQ_twoHashOverPermutation_cost _ _ _ (isWeightBound_map _
       (QueryCostAtMost.bind (CostAtMost.keygenFromSeed seed) fun keys ↦
         queryCostAtMost_withQueryCost weight weight (CostAtMost.sign keys.2 message)))
-  have := forgeryGame_cost _ (fun _ ↦ pure ()) (K := keygenCost + signCost) (s := 0) (V := 0)
+  have := forgeryGameWithWin_cost _ (fun _ ↦ pure ()) (K := keygenCost + signCost) (s := 0) (V := 0)
     (q := 0) (n := 0) hK
     (fun _ _ ↦ simulateQ_twoHashOverPermutation_cost _ _ _ (isWeightBound_pure _ _ 0))
     (fun _ _ ↦ simulateQ_twoHashOverPermutation_cost _ _ _ (isWeightBound_pure _ _ 0))

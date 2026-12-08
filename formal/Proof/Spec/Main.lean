@@ -60,25 +60,23 @@ noncomputable def encoding (p : Profile) : Model.Encoding (@rpmScheme p.params) 
   publicKey := @encPublicKey p.params
   request := decMessage
   response := Option.map (@encSignature p.params)
-  forgery := fun f ↦
-    @leanSphincs.SignedMessage.mk p.params (decMessageBytes f.message) (decSignature p f.signature)
+  forgery := fun f ↦ (decMessage f.1, decSignature p f.2)
   seed_uniform := decSeed_uniform
   keysOld := fun σ s ↦ @Seeded.keygenFromSeed p.params Id _ (idHash (@keccakOf p.params σ))
     (@idShake p.params (@shakeOf p.params σ)) s
   signOld := fun σ sk m ↦ @Seeded.sign p.params Id _ (idHash (@keccakOf p.params σ))
     (@idShake p.params (@shakeOf p.params σ)) sk m
-  verifyOld := fun σ pk (f : @leanSphincs.SignedMessage p.params) ↦
-    @Concrete.verify p.params Id _ (idHash (@keccakOf p.params σ)) pk
-      (@leanSphincs.SignedMessage.message p.params f) (@leanSphincs.SignedMessage.signature p.params f)
+  verifyOld := fun σ pk m signature ↦
+    @Concrete.verify p.params Id _ (idHash (@keccakOf p.params σ)) pk m signature
   keysNew := fun σ s ↦ Id.run (Gen.keygen (hashesOf σ) s.toList p.b)
   signNew := fun σ sk m ↦ Id.run (Gen.sign (hashesOf σ) sk m.toList)
-  verifyNew := fun σ pk f ↦ Id.run (Gen.verify (hashesOf σ) pk f.message f.signature)
+  verifyNew := fun σ pk m signature ↦ Id.run (Gen.verify (hashesOf σ) pk m.toList signature)
   keysOld_eq := @simulateQ_rpm_keygen p.params
   signOld_eq := @simulateQ_rpm_sign p.params
   verifyOld_eq := @simulateQ_rpm_verify p.params
   keysNew_eq := fun σ s ↦ simulateQ_keygen σ s.toList p.b
   signNew_eq := fun σ sk m ↦ simulateQ_sign σ sk m.toList
-  verifyNew_eq := fun σ pk f ↦ simulateQ_verify σ pk f.message f.signature
+  verifyNew_eq := fun σ pk m signature ↦ simulateQ_verify σ pk m.toList signature
   publicKey_eq := keys_fst p
   sign_eq := sign_value p
 
@@ -90,42 +88,33 @@ theorem stronglyUnforgeable_of_rpm (p : Profile) {slack securityBits : ℕ}
   rw [hlimit] at h
   refine (encoding p).stronglyUnforgeable (fun σ pk f L hv hw ↦ ?_) h
   dsimp only [encoding] at hv hw ⊢
-  obtain ⟨hm, hsig⟩ := verify_lengths _ _ _ _ hv
+  obtain ⟨-, hsig⟩ := verify_lengths _ _ _ _ hv
   have hv' : Id.run (Gen.verify (hashesOf σ) (@encPublicKey p.params pk)
-      (encMessage (decMessageBytes f.message))
-      (@encSignature p.params (decSignature p f.signature))) = true := by
-    rw [encMessage_decMessageBytes _ hm, encSignature_decSignature p _ hsig]
+      (encMessage (decMessage f.1))
+      (@encSignature p.params (decSignature p f.2))) = true := by
+    rw [encMessage_decMessage, encSignature_decSignature p _ hsig]
     exact hv
   rw [verify_bridge p (hashesOf σ) (@keccakOf p.params σ) (@shakeOf p.params σ)
     (hashesAgree_of p σ)] at hv'
   refine ⟨hv', ?_⟩
-  simp only [scheme, decide_eq_true_eq, List.length_map] at hw
-  simp only [rpmScheme, decide_eq_true_eq, SigningTranscript.Valid, SigningTranscript.Contains,
-    List.length_map, hlimit]
-  refine ⟨hw.1, ?_⟩
   rintro ⟨entry, hentry, h1, h2⟩
   obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hentry
-  refine hw.2 ⟨_, List.mem_map.mpr ⟨x, hx, rfl⟩, ?_, ?_⟩
+  refine hw ⟨_, List.mem_map.mpr ⟨x, hx, rfl⟩, ?_, ?_⟩
   · have := congrArg encMessage h1
-    rwa [encMessage_decMessage, encMessage_decMessageBytes _ hm] at this
-  · show Option.map (@encSignature p.params) x.2 = some f.signature
-    rw [show x.2 = some (decSignature p f.signature) from h2, Option.map_some,
+    rw [encMessage_decMessage, encMessage_decMessage] at this
+    exact Vector.toList_inj.mp this
+  · show Option.map (@encSignature p.params) x.2 = some f.2
+    rw [show x.2 = some (decSignature p f.2) from h2, Option.map_some,
       encSignature_decSignature p _ hsig]
 
 /-- The scheme of `Scheme/Spec.lean` is correct: a signature that the signer returns verifies. -/
-theorem correct (p : Profile) :
-    Correct (scheme p) (fun message response ↦
-      response.map fun signature ↦ (⟨message.toList, signature⟩ : SignedMessage)) := by
-  refine (encoding p).correct
-    (fun message response ↦ response.map fun signature ↦
-      @leanSphincs.SignedMessage.mk p.params message signature)
-    _ (fun σ pk m r f' hc ↦ ?_) (@rpmScheme_correct p.params)
+theorem correct (p : Profile) : Correct (scheme p) := by
+  refine (encoding p).correct (fun σ pk m r signature' hc ↦ ?_) (@rpmScheme_correct p.params)
   dsimp only [encoding] at hc ⊢
-  rcases r with _ | sig
+  rcases r with _ | signature
   · cases hc
-  · refine ⟨@leanSphincs.SignedMessage.mk p.params (decMessage m) sig, rfl, fun hv ↦ ?_⟩
-    obtain rfl : f' = ⟨m.toList, @encSignature p.params sig⟩ := (Option.some.inj hc).symm
-    dsimp only at hv ⊢
+  · refine ⟨signature, rfl, fun hv ↦ ?_⟩
+    obtain rfl : signature' = @encSignature p.params signature := (Option.some.inj hc).symm
     rw [← encMessage_decMessage m,
       verify_bridge p (hashesOf σ) (@keccakOf p.params σ) (@shakeOf p.params σ) (hashesAgree_of p σ)]
     exact hv

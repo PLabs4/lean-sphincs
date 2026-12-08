@@ -23,9 +23,9 @@ example (ε : ℕ → ℝ≥0∞)
         Pr{let r ← romExperiment R.cut S main}[r.1 = true] ≤ ε q)
     (main : PK → OracleComp (RandomPermutationOracles + (Req →ₒ Resp)) F) (Q : ℕ)
     (hQ : QueryCostAtMost
-      (forgeryGame (S.overPermutation digestBytesEquivBitVec R.len R.rd) main)
+      (forgeryGameWithWin (S.overPermutation digestBytesEquivBitVec R.len R.rd) main)
       permutationCallCost Q) :
-    Pr{let b ← runWithRandomPermutation (forgeryGame
+    Pr{let b ← runWithRandomPermutation (forgeryGameWithWin
         (S.overPermutation digestBytesEquivBitVec R.len R.rd) main)}[b = true] ≤
       ε Q + (Q ^ 2 : ℝ≥0∞) / 2 ^ 509 :=
   rpm_bound digestBytesEquivBitVec R S ε hrom main Q hQ
@@ -44,7 +44,7 @@ example {slack maxRequests Kg s V : ℕ} (hrom : RomBoundAdv R.cut S 159 slack m
       ((S.overPermutation digestBytesEquivBitVec R.len R.rd).verify pk f)
       permutationCallCost V)
     (hsmall : Kg + maxRequests * s + V ≤ 2 ^ 159) :
-    StronglyUnforgeable (S.overPermutation digestBytesEquivBitVec R.len R.rd)
+    StronglyUnforgeableWithWin (S.overPermutation digestBytesEquivBitVec R.len R.rd)
       maxRequests (slack + 1) 159 :=
   stronglyUnforgeable_of_romBoundAdv digestBytesEquivBitVec R S (k := 159)
     (by norm_num) (by norm_num) hrom hK hs hV hsmall
@@ -61,7 +61,7 @@ example {slack maxRequests Kg s V : ℕ} (hrom : RomBoundAdv R.cut S 128 slack m
       ((S.overPermutation digestBytesEquivBitVec R.len R.rd).verify pk f)
       permutationCallCost V)
     (hsmall : Kg + maxRequests * s + V ≤ 2 ^ 128) :
-    StronglyUnforgeable (S.overPermutation digestBytesEquivBitVec R.len R.rd)
+    StronglyUnforgeableWithWin (S.overPermutation digestBytesEquivBitVec R.len R.rd)
       maxRequests (slack + 1) 128 :=
   stronglyUnforgeable_of_romBoundAdv digestBytesEquivBitVec R S (k := 128)
     (by norm_num) (by norm_num) hrom hK hs hV hsmall

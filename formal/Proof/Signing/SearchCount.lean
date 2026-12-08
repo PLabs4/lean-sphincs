@@ -101,13 +101,13 @@ noncomputable def searchScheme (T : ℕ) (message : Message) :
 
 /-- The game of `searchScheme` against the adversary that does nothing. -/
 theorem forgeryGame_searchScheme (T : ℕ) (message : Message) :
-    forgeryGame ((searchScheme T message).overPermutation keccakReading ShakeRead.bytes
+    forgeryGameWithWin ((searchScheme T message).overPermutation keccakReading ShakeRead.bytes
         (fun _ ↦ shakeReading)) (fun _ ↦ pure ()) =
       (liftM sampleMasterSeed : OracleComp RandomPermutationOracles MasterSeed) >>= fun seed ↦
         simulateQ overPi (Seeded.keygenFromSeed seed :
           OracleComp TwoHash (PublicKey × Seeded.SecretKey)) >>= fun keys ↦
         slowFlag T <$> signSearches keys.2 message := by
-  simp [forgeryGame, SchemeWithTwoHashes.overPermutation, searchScheme, keygenSearch, signSearches,
+  simp [forgeryGameWithWin, SchemeWithTwoHashes.overPermutation, searchScheme, keygenSearch, signSearches,
     overPi]
 
 /-- The signer's event over the permutation is the win of the game of `searchScheme`. -/
@@ -116,7 +116,7 @@ theorem prEvent_searches_eq_game (T : ℕ) (message : Message) :
         let seed ← liftM rpmScheme.sampleSeed
         let keys ← rpmScheme.generateKeys seed
         signSearches keys.2 message)}[out.1 = none ∨ T < out.2] =
-    Pr{let b ← runWithRandomPermutation (forgeryGame ((searchScheme T message).overPermutation
+    Pr{let b ← runWithRandomPermutation (forgeryGameWithWin ((searchScheme T message).overPermutation
       keccakReading ShakeRead.bytes (fun _ ↦ shakeReading)) (fun _ ↦ pure ()))}[b = true] := by
   have hL : (do
         let seed ← liftM rpmScheme.sampleSeed
@@ -126,9 +126,9 @@ theorem prEvent_searches_eq_game (T : ℕ) (message : Message) :
         simulateQ overPi (Seeded.keygenFromSeed seed :
           OracleComp TwoHash (PublicKey × Seeded.SecretKey)) >>= fun keys ↦
         signSearches keys.2 message) := by
-    rw [rpmScheme_eq_overPermutation]
+    rw [rpmScheme_generateKeys_eq]
     rfl
-  have hG : forgeryGame ((searchScheme T message).overPermutation keccakReading ShakeRead.bytes
+  have hG : forgeryGameWithWin ((searchScheme T message).overPermutation keccakReading ShakeRead.bytes
         (fun _ ↦ shakeReading)) (fun _ ↦ pure ()) =
       slowFlag T <$> ((liftM sampleMasterSeed : OracleComp RandomPermutationOracles MasterSeed) >>=
         fun seed ↦ simulateQ overPi (Seeded.keygenFromSeed seed :
@@ -142,7 +142,7 @@ theorem prEvent_searches_eq_game (T : ℕ) (message : Message) :
 
 /-- The game of `searchScheme` makes at most the calls of key generation and one signature. -/
 theorem forgeryGame_searchScheme_cost (T : ℕ) (message : Message) :
-    QueryCostAtMost (forgeryGame ((searchScheme T message).overPermutation keccakReading
+    QueryCostAtMost (forgeryGameWithWin ((searchScheme T message).overPermutation keccakReading
       ShakeRead.bytes (fun _ ↦ shakeReading)) (fun _ ↦ pure ())) permutationCallCost
       (keygenCost + signCost) := by
   have hK : ∀ seed, QueryCostAtMost (((searchScheme T message).overPermutation keccakReading
@@ -151,7 +151,7 @@ theorem forgeryGame_searchScheme_cost (T : ℕ) (message : Message) :
     simulateQ_twoHashOverPermutation_cost _ _ _ (isWeightBound_map _
       (QueryCostAtMost.bind (CostAtMost.keygenFromSeed seed) fun keys ↦
         queryCostAtMost_withQueryCost searchWeight weight (CostAtMost.sign keys.2 message)))
-  have := forgeryGame_cost _ (fun _ ↦ pure ()) (K := keygenCost + signCost) (s := 0) (V := 0)
+  have := forgeryGameWithWin_cost _ (fun _ ↦ pure ()) (K := keygenCost + signCost) (s := 0) (V := 0)
     (q := 0) (n := 0) hK
     (fun _ _ ↦ simulateQ_twoHashOverPermutation_cost _ _ _ (isWeightBound_pure _ _ 0))
     (fun _ _ ↦ simulateQ_twoHashOverPermutation_cost _ _ _ (isWeightBound_pure _ _ 0))

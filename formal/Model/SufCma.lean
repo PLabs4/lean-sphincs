@@ -16,34 +16,36 @@ open scoped ENNReal
 
 namespace leanSphincs.Model
 
-variable {Seed PublicKey SecretKey SigningRequest SigningResponse SignedMessage : Type}
+variable {Seed PublicKey SecretKey Message Signature : Type}
 
 /-- The game: key generation, then the adversary, which queries coins, `π`, `π⁻¹` and the signing
-oracle (each request and answer logged), then the verification of its forgery. -/
-noncomputable def forgeryGame
-    (scheme : SignatureScheme Seed PublicKey SecretKey SigningRequest SigningResponse SignedMessage)
+oracle (each message and answer logged) and returns a message and a signature. It wins when the
+verifier accepts them and the signing oracle never answered that message with that signature. -/
+noncomputable def forgeryGame [DecidableEq Message] [DecidableEq Signature]
+    (scheme : SignatureScheme Seed PublicKey SecretKey Message Signature)
     (adversary : PublicKey →
-      OracleComp (RandomPermutationOracles + (SigningRequest →ₒ SigningResponse)) SignedMessage) :
+      OracleComp (RandomPermutationOracles + (Message →ₒ Option Signature)) (Message × Signature)) :
       OracleComp RandomPermutationOracles Bool := do
   let seed ← liftM scheme.sampleSeed
   let (pk, secretKey) ← scheme.generateKeys seed
-  let ((forgery, log) : SignedMessage × QueryLog (SigningRequest →ₒ SigningResponse)) ←
+  let (((message, signature), log) :
+      (Message × Signature) × QueryLog (Message →ₒ Option Signature)) ←
     (simulateQ
       (QueryImpl.ofLift RandomPermutationOracles
-        (WriterT (QueryLog (SigningRequest →ₒ SigningResponse))
+        (WriterT (QueryLog (Message →ₒ Option Signature))
           (OracleComp RandomPermutationOracles)) +
-      QueryImpl.withLogging (spec := SigningRequest →ₒ SigningResponse) (scheme.sign secretKey))
+      QueryImpl.withLogging (spec := Message →ₒ Option Signature) (scheme.sign secretKey))
         (adversary pk)).run
-  let verified ← scheme.verify pk forgery
-  return scheme.winningCondition log forgery && verified
+  let verified ← scheme.verify pk message signature
+  return verified && decide (¬∃ entry ∈ log, entry.1 = message ∧ entry.2 = some signature)
 
 /-- The adversary's cost in permutation calls: one for each of its calls of `π` or `π⁻¹`. -/
-def adversaryPermutationCost : RandomPermutationOracles.Domain ⊕ SigningRequest → ℕ
+def adversaryPermutationCost : RandomPermutationOracles.Domain ⊕ Message → ℕ
   | .inl t => permutationCallCost t
   | .inr _ => 0
 
 /-- The adversary's cost in signing requests: one for each. -/
-def signingRequestCost : RandomPermutationOracles.Domain ⊕ SigningRequest → ℕ
+def signingRequestCost : RandomPermutationOracles.Domain ⊕ Message → ℕ
   | .inl _ => 0
   | .inr _ => 1
 
@@ -51,11 +53,11 @@ def signingRequestCost : RandomPermutationOracles.Domain ⊕ SigningRequest → 
 itself makes at most `q` calls of `π` and `π⁻¹` and at most `maxSignings` signing requests, on every
 path, wins with probability at most `(q + slack) · 2^-securityBits`. The calls of key generation, of
 the signer and of the final verification are not charged to `q`. -/
-def StronglyUnforgeable
-    (scheme : SignatureScheme Seed PublicKey SecretKey SigningRequest SigningResponse SignedMessage)
+def StronglyUnforgeable [DecidableEq Message] [DecidableEq Signature]
+    (scheme : SignatureScheme Seed PublicKey SecretKey Message Signature)
     (maxSignings slack securityBits : ℕ) : Prop :=
   ∀ q : ℕ, ∀ adversary : PublicKey →
-      OracleComp (RandomPermutationOracles + (SigningRequest →ₒ SigningResponse)) SignedMessage,
+      OracleComp (RandomPermutationOracles + (Message →ₒ Option Signature)) (Message × Signature),
     (∀ pk : PublicKey, QueryCostAtMost (adversary pk) adversaryPermutationCost q) →
     (∀ pk : PublicKey, QueryCostAtMost (adversary pk) signingRequestCost maxSignings) →
       Pr{let b ← runWithRandomPermutation (forgeryGame scheme adversary)}[b = true] ≤

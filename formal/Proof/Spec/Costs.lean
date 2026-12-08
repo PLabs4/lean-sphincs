@@ -88,7 +88,7 @@ def signCalls : ℕ := signFixed + 4 * ATTEMPTS
 /-- The honest parties' worst case for a profile. -/
 theorem costsAtMost (p : Profile) :
     CostsAtMost (scheme p) (keygenCalls p.b) signCalls verifyCalls := by
-  refine ⟨fun seed ↦ ?_, fun seed request ↦ ?_, fun pk signed ↦ ?_⟩
+  refine ⟨fun seed ↦ ?_, fun seed request ↦ ?_, fun pk message signature ↦ ?_⟩
   · refine prEvent_runWithRandomPermutation_eq_zero _ _ fun σ ↦ ?_
     simp only [scheme, simulateQ_keygen_cost]
     have h := keygen_calls (hashesOf σ) (hashesOf_sized σ) seed.toList (by simp) p.b
@@ -109,7 +109,7 @@ theorem costsAtMost (p : Profile) :
     simp [this]
   · refine prEvent_runWithRandomPermutation_eq_zero _ _ fun σ ↦ ?_
     simp only [scheme, simulateQ_verify_cost]
-    have h := verify_calls_le (hashesOf σ) (hashesOf_sized σ) pk signed.message signed.signature
+    have h := verify_calls_le (hashesOf σ) (hashesOf_sized σ) pk message.toList signature
     simp [Nat.not_lt.mpr h]
 
 end leanSphincs.Spec

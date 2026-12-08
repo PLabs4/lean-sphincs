@@ -1,6 +1,5 @@
 module
 
-public import Model.SufCma
 public import Proof.Transfer.TwoHashes
 
 /-!
