@@ -117,6 +117,8 @@ theorem rejectShare_eq : rejectShare =
     ENNReal.ofReal_div_of_pos, ENNReal.ofReal_pow, ENNReal.ofReal_ofNat]
 
 set_option exponentiation.threshold 600 in
+/-- The certificate of the standard users' bound, for a budget of 282,639 + 17,180,334,033 calls: more
+than key generation and one signature make (`Certificate.mono` lowers the budget). -/
 theorem certificate_standard :
     Certificate (1 - ((2 : ℝ≥0∞) ^ 13)⁻¹) rejectShare searchesStandard (282_639 + 17_180_334_033) := by
   have hg : (1 - ((2 : ℝ≥0∞) ^ 13)⁻¹) = ENNReal.ofReal (1 - (2 ^ 13)⁻¹) := by
@@ -142,6 +144,8 @@ theorem certificate_standard :
       (by norm_num) (by decide +kernel)
 
 set_option exponentiation.threshold 600 in
+/-- The certificate of the automated users' bound, for a budget of 2,315,255,808 + 19,495,307,215
+calls: more than key generation and one signature make. -/
 theorem certificate_automated :
     Certificate (1 - ((2 : ℝ≥0∞) ^ 0)⁻¹) rejectShare searchesAutomated
       (2_315_255_808 + 19_495_307_215) := by

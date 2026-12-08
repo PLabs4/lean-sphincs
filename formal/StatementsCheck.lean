@@ -23,18 +23,32 @@ info: leanSphincs.automatedUsers : leanSphincs.Model.StronglyUnforgeable
 #check @leanSphincs.automatedUsers
 
 /--
-info: leanSphincs.costsStandardUsers : leanSphincs.Rpm.Cost.keygenCost = 282639 ∧
-  leanSphincs.Rpm.Cost.signCost = 17180051408 ∧ leanSphincs.Rpm.Cost.verifierCost = 1891
+info: leanSphincs.costsStandardUsers : leanSphincs.Model.CostsAtMost
+  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.standard) 282639 17179960515 839
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanSphincs.costsStandardUsers
 
 /--
-info: leanSphincs.costsAutomatedUsers : leanSphincs.Rpm.Cost.keygenCost = 2315255808 ∧
-  leanSphincs.Rpm.Cost.signCost = 17180051408 ∧ leanSphincs.Rpm.Cost.verifierCost = 1891
+info: leanSphincs.costsAutomatedUsers : leanSphincs.Model.CostsAtMost
+  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.automated) 2315255808 17179960515 839
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanSphincs.costsAutomatedUsers
+
+/--
+info: leanSphincs.signingFastStandardUsers : leanSphincs.Model.SignsWithin
+  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.standard) 961084 (2⁻¹ ^ 144)
+-/
+#guard_msgs (whitespace := lax) in
+#check @leanSphincs.signingFastStandardUsers
+
+/--
+info: leanSphincs.signingFastAutomatedUsers : leanSphincs.Model.SignsWithin
+  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.automated) 286780 (2⁻¹ ^ 144)
+-/
+#guard_msgs (whitespace := lax) in
+#check @leanSphincs.signingFastAutomatedUsers
 
 /--
 info: leanSphincs.correctness : ∀ (profile : leanSphincs.Spec.Profile),
@@ -54,25 +68,14 @@ example (p : leanSphincs.Spec.Profile) :
     (leanSphincs.Spec.scheme p).verify = fun pk f ↦ leanSphincs.Spec.verify pk f.message f.signature := rfl
 example : leanSphincs.Spec.Profile.standard.b = 9 ∧ leanSphincs.Spec.Profile.automated.b = 22 := ⟨rfl, rfl⟩
 
-example : @leanSphincs.Rpm.Cost.keygenCost leanSphincs.standardUsersKey = 282639 := leanSphincs.costsStandardUsers.1
-example : @leanSphincs.Rpm.Cost.signCost leanSphincs.standardUsersKey = 17180051408 := leanSphincs.costsStandardUsers.2.1
-example : @leanSphincs.Rpm.Cost.verifierCost leanSphincs.standardUsersKey = 1891 := leanSphincs.costsStandardUsers.2.2
-example : @leanSphincs.Rpm.Cost.keygenCost leanSphincs.automatedUsersKey = 2315255808 := leanSphincs.costsAutomatedUsers.1
-example : @leanSphincs.Rpm.Cost.signCost leanSphincs.automatedUsersKey = 17180051408 := leanSphincs.costsAutomatedUsers.2.1
-example : @leanSphincs.Rpm.Cost.verifierCost leanSphincs.automatedUsersKey = 1891 := leanSphincs.costsAutomatedUsers.2.2
-
-/-- Signing is fast: for every message, the signer returns a signature within that many permutation calls,
-except with probability `2^-144`. -/
-example : @leanSphincs.Model.SignsWithin leanSphincs.MasterSeed (@leanSphincs.PublicKey leanSphincs.standardUsersKey)
-    (@leanSphincs.Seeded.SecretKey leanSphincs.standardUsersKey) leanSphincs.Message
-    (@leanSphincs.Signature leanSphincs.standardUsersKey) (@leanSphincs.SignedMessage leanSphincs.standardUsersKey)
-    (@leanSphincs.Rpm.rpmScheme leanSphincs.standardUsersKey) 1051977 ((2 : ENNReal)⁻¹ ^ 144) :=
+/-- Signing is fast: for a message fixed in advance, after key generation from a uniform seed, the signer
+returns a signature within that many permutation calls, except with probability `2^-144`. -/
+example : leanSphincs.Model.SignsWithin (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.standard) 961084
+    ((2 : ENNReal)⁻¹ ^ 144) :=
   leanSphincs.signingFastStandardUsers
 
-example : @leanSphincs.Model.SignsWithin leanSphincs.MasterSeed (@leanSphincs.PublicKey leanSphincs.automatedUsersKey)
-    (@leanSphincs.Seeded.SecretKey leanSphincs.automatedUsersKey) leanSphincs.Message
-    (@leanSphincs.Signature leanSphincs.automatedUsersKey) (@leanSphincs.SignedMessage leanSphincs.automatedUsersKey)
-    (@leanSphincs.Rpm.rpmScheme leanSphincs.automatedUsersKey) 377673 ((2 : ENNReal)⁻¹ ^ 144) :=
+example : leanSphincs.Model.SignsWithin (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.automated) 286780
+    ((2 : ENNReal)⁻¹ ^ 144) :=
   leanSphincs.signingFastAutomatedUsers
 
 /-! ## The scheme over the permutation
@@ -457,6 +460,68 @@ fun {Seed PublicKey SecretKey SigningRequest Signature SignedMessage} scheme cal
 -/
 #guard_msgs (whitespace := lax) in
 #print leanSphincs.Model.SignsWithin
+
+/-! The costs of the honest parties (`Model/Costs.lean`). -/
+
+/--
+info: structure leanSphincs.Model.CostsAtMost {Seed PublicKey SecretKey SigningRequest SigningResponse SignedMessage : Type}
+  (scheme : leanSphincs.Model.SignatureScheme Seed PublicKey SecretKey SigningRequest SigningResponse SignedMessage)
+  (keygenCalls signCalls verifyCalls : ℕ) : Prop
+number of parameters: 10
+fields:
+  leanSphincs.Model.CostsAtMost.keygen : ∀ (seed : Seed),
+      Pr{let out ←
+              leanSphincs.Model.runWithRandomPermutation
+                  (leanSphincs.Model.withQueryCost leanSphincs.Model.permutationCallCost
+                    (scheme.generateKeys seed))}[keygenCalls < out.2] =
+        0
+  leanSphincs.Model.CostsAtMost.sign : ∀ (seed : Seed) (request : SigningRequest),
+      Pr{let out ←
+              leanSphincs.Model.runWithRandomPermutation do
+                  let __x ← scheme.generateKeys seed
+                  match __x with
+                    | (fst, secretKey) =>
+                      leanSphincs.Model.withQueryCost leanSphincs.Model.permutationCallCost
+                        (scheme.sign secretKey request)}[signCalls < out.2] =
+        0
+  leanSphincs.Model.CostsAtMost.verify : ∀ (publicKey : PublicKey) (signed : SignedMessage),
+      Pr{let out ←
+              leanSphincs.Model.runWithRandomPermutation
+                  (leanSphincs.Model.withQueryCost leanSphincs.Model.permutationCallCost
+                    (scheme.verify publicKey signed))}[verifyCalls < out.2] =
+        0
+constructor:
+  leanSphincs.Model.CostsAtMost.mk {Seed PublicKey SecretKey SigningRequest SigningResponse SignedMessage : Type}
+    {scheme : leanSphincs.Model.SignatureScheme Seed PublicKey SecretKey SigningRequest SigningResponse SignedMessage}
+    {keygenCalls signCalls verifyCalls : ℕ}
+    (keygen :
+      ∀ (seed : Seed),
+        Pr{let out ←
+                leanSphincs.Model.runWithRandomPermutation
+                    (leanSphincs.Model.withQueryCost leanSphincs.Model.permutationCallCost
+                      (scheme.generateKeys seed))}[keygenCalls < out.2] =
+          0)
+    (sign :
+      ∀ (seed : Seed) (request : SigningRequest),
+        Pr{let out ←
+                leanSphincs.Model.runWithRandomPermutation do
+                    let __x ← scheme.generateKeys seed
+                    match __x with
+                      | (fst, secretKey) =>
+                        leanSphincs.Model.withQueryCost leanSphincs.Model.permutationCallCost
+                          (scheme.sign secretKey request)}[signCalls < out.2] =
+          0)
+    (verify :
+      ∀ (publicKey : PublicKey) (signed : SignedMessage),
+        Pr{let out ←
+                leanSphincs.Model.runWithRandomPermutation
+                    (leanSphincs.Model.withQueryCost leanSphincs.Model.permutationCallCost
+                      (scheme.verify publicKey signed))}[verifyCalls < out.2] =
+          0) :
+    leanSphincs.Model.CostsAtMost scheme keygenCalls signCalls verifyCalls
+-/
+#guard_msgs (whitespace := lax) in
+#print leanSphincs.Model.CostsAtMost
 
 /-! ## The parameters of the two keys -/
 

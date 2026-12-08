@@ -1,6 +1,7 @@
 module
 
 public import Model.Correctness
+public import Model.Costs
 public import Model.RandomPermutationModel
 public import Model.SignatureScheme
 public import Model.SigningCost
@@ -252,13 +253,25 @@ public import Proof.Spec.BridgeKeygen
 public import Proof.Spec.BridgeSign
 public import Proof.Spec.BridgeVerify
 public import Proof.Spec.Codec
+public import Proof.Spec.Costs
+public import Proof.Spec.CountBlocks
+public import Proof.Spec.CountFors
+public import Proof.Spec.CountKeygen
+public import Proof.Spec.CountLayer
+public import Proof.Spec.CountMerkle
+public import Proof.Spec.CountSearch
+public import Proof.Spec.CountSign
+public import Proof.Spec.CountVerify
 public import Proof.Spec.Counted
 public import Proof.Spec.Decode
 public import Proof.Spec.Eager
+public import Proof.Spec.LiftCount
 public import Proof.Spec.LiftRpm
 public import Proof.Spec.LiftSpec
 public import Proof.Spec.Main
+public import Proof.Spec.SigningCost
 public import Proof.Spec.Transport
+public import Proof.Spec.Tries
 public import Proof.Spec.Twin
 public import Proof.Transfer.AdvBudget
 public import Proof.Transfer.CostCombinators
