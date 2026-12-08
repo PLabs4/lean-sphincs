@@ -66,7 +66,7 @@ hash & Keccak-256 (secrets derived with SHAKE256) \\
 \end{tabular}
 \caption{The parameter set.}
 \end{table}
-\draftnote{Todo: the estimate of 71 bits in the QRPM has no support in the repository: the Lean theorems are classical. Give its source or remove it.}
+\draftnote{Todo: justify the QRPM estimate.}
 
 A signer keeps the first $2^b$ leaves of the top tree and grinds the randomizer until the signature lands in them:
 hypertree pruning~\cite{pruning}. There are two pruning profiles.
@@ -83,7 +83,7 @@ automated users & \keptAutomated\ (the whole tree) & $2^{\lifetimeAutomated}$ si
 \end{tabular}
 \caption{The two pruning profiles. Key generation and signing in Keccak-f permutations (signing: expected), assuming a cache of tree nodes of \cacheStandard\ and \cacheAutomated\ respectively.}
 \end{table}
-\draftnote{Todo: the signing costs assume a small cache that no code implements. The signer of \texttt{spec.py} and of the Lean specification keeps the whole kept tree and costs 104{,}681 and 96{,}490 on average.}
+\draftnote{Todo: signing costs without the cache assumption (104{,}681 and 96{,}490).}
 
 \section{Details}
 

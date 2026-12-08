@@ -16,16 +16,14 @@ The proofs run on another form of the scheme (`Proof/Generic/`); `Proof/Spec/` p
 - `standardUsers` and `automatedUsers` (`Statements/Security.lean`): strong unforgeability in the random
   permutation model. An adversary that calls the permutation `q` times and asks for at most 715,800 signatures
   (1,480,000,000 for automated users) forges with probability at most `(q + 2^54) / 2^143` (`(q + 2^65) / 2^143`).
-  **Todo:** remove the slack terms `2^54` and `2^65` from these bounds (see
-  <https://eprint.iacr.org/2026/2626.pdf>).
+  **Todo:** remove the terms `2^54` and `2^65` (<https://eprint.iacr.org/2026/2626.pdf>).
 - `costsStandardUsers` and `costsAutomatedUsers` (`Statements/Costs.lean`): key generation calls the permutation
   at most 282,639 times (2,315,255,808 for automated users), one signature at most 17,179,960,515 times (every
   search run to its limit of `2^32` attempts), one verification at most 839 times.
 - `signingFastStandardUsers` and `signingFastAutomatedUsers` (`Statements/SigningCost.lean`): for a message fixed
   in advance, one signature after key generation is returned within 961,084 permutation calls (286,780 for
   automated users), except with probability `2^-144`.
-  **Todo:** the same for every signature of a key, with messages chosen by an adversary (a union bound over
-  715,800 messages fixed in advance only gives about `2^-124`).
+  **Todo:** the same for every signature of a key.
 - `correctness` (`Statements/Correctness.lean`): a signature the signer returns is accepted.
 
 ## Check
