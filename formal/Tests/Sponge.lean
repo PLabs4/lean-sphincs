@@ -53,8 +53,8 @@ def keccakOf (msg : List UInt8) : List UInt8 := (xofBytes (.inl msg)).take 32
 #guard shakeWindows648.all fun v ↦
   ((xofBytes (.inr (ramp 82, 4))).drop v.1).take v.2.length = v.2
 
-#guard shakeWindows9216.all fun v ↦
-  ((xofBytes (.inr (ramp 82, 67))).drop v.1).take v.2.length = v.2
+#guard shakeWindows18432.all fun v ↦
+  ((xofBytes (.inr (ramp 82, 135))).drop v.1).take v.2.length = v.2
 
 /-! ## The two functions differ, and the padding's decoder tells them apart -/
 
@@ -64,7 +64,7 @@ def keccakOf (msg : List UInt8) : List UInt8 := (xofBytes (.inl msg)).take 32
 #guard [0, 3, 84, 134, 135, 136, 137, 271, 272].all fun n ↦
   xofUnpad (xofPad (.inl (ramp n))) = some (.inl (ramp n)) ∧
     (xofPad (.inl (ramp n))).length = n / 136 + 1 ∧
-      [0, 1, 4, 67].all fun i ↦
+      [0, 1, 4, 135].all fun i ↦
         xofUnpad (xofPad (.inr (ramp n, i))) = some (.inr (ramp n, i)) ∧
           xofPad (.inl (ramp n)) ≠ xofPad (.inr (ramp n, i)) ∧
             (xofPad (.inr (ramp n, i))).length = n / 136 + 1 + i

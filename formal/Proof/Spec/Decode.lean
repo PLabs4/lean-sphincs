@@ -7,7 +7,7 @@ public import Proof.Spec.Codec
 set_option backward.isDefEq.respectTransparency false
 
 /-! Decoders for the byte encoding of `Proof/Spec/Codec.lean`: every 32-byte seed, 36-byte message and
-5,826-byte signature is the encoding of one of the proofs' seeds, messages and signatures. -/
+5,646-byte signature is the encoding of one of the proofs' seeds, messages and signatures. -/
 
 open OracleComp OracleSpec
 
@@ -253,7 +253,7 @@ theorem encMessage_decMessageBytes (m : Bytes) (h : m.length = MSG_LEN) :
   rw [decMessageBytes, ite_eq_left h]
   exact bytesLE_ofBytesLE h
 
-/-- The proofs' signature of a byte string (any signature when it is not 5,826 bytes). -/
+/-- The proofs' signature of a byte string (any signature when it is not 5,646 bytes). -/
 def decSignature (p : Profile) (sig : Bytes) : @Signature p.params :=
   @deserializeSignature p.params sig
 

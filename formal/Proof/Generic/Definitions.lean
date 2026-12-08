@@ -105,8 +105,8 @@ export Params (totalHeight numLayers forsTrees forsHeight lowerHeight subtreeHei
 
 /-- The keys of the library: `H` index bits in `lay` layers, the layers below the top of height
 `low`; key generation keeps the first subtree of height `b` of the top layer; FORS with `k` trees of
-height `a`; at most `N` signatures. `Statements/Security.lean` uses `H = 34`, `lay = 3`, `low = 6`,
-`k = 18`, `a = 9`, with `b = 9` (standard users) or `b = 22` (automated users). -/
+height `a`; at most `N` signatures. `Statements/Security.lean` uses `H = 28`, `lay = 3`, `low = 5`,
+`k = 16`, `a = 10`, with `b = 10` (standard users) or `b = 18` (automated users). -/
 abbrev Params.hyper18 (H lay low b k a N : Nat) (hlay : 0 < lay := by decide)
     (hlow : 5 ≤ low := by decide) (hle : low * lay ≤ H := by decide) (hH : H ≤ 34 := by decide)
     (htop : H ≤ 32 + low * (lay - 1) := by decide)
@@ -146,7 +146,7 @@ def digestBits : Nat := 8 * hashBytes
 /-- The public parameter `P` has the size of a hash value. -/
 def publicParameterBits : Nat := digestBits
 
-/-- The bytes of the longest read of a SHAKE256 call, `n · max(v, 2^a)`: 9,216. -/
+/-- The bytes of the longest read of a SHAKE256 call, `n · max(v, 2^a)`: 18,432. -/
 def shakeBytes : Nat := hashBytes * max numChains (2 ^ forsHeight)
 
 /-- The bits of an answer of the SHAKE256 oracle. -/
@@ -221,8 +221,8 @@ inductive ShakeRead where
   | surrogates
 deriving DecidableEq
 
-/-- The bytes read: `n + 32` (50), `n v` (648), `n 2^a` (9,216) and `n (h - r)`, one hash value per
-level of the top layer above its kept part (234 for the standard users, none for the automated users). -/
+/-- The bytes read: `n + 32` (50), `n v` (648), `n 2^a` (18,432) and `n (h - r)`, one hash value per
+level of the top layer above its kept part (144 for the standard users, none for the automated users). -/
 def ShakeRead.bytes : ShakeRead → Nat
   | .keys => hashBytes + 32
   | .chains => hashBytes * numChains
@@ -236,7 +236,7 @@ def ShakeRead.blocks (read : ShakeRead) : Nat := (read.bytes - 1) / 136 + 1
 /-! ### The message digest
 
 The first `DIGEST_BYTES = MD + TB + LB ≤ 32` bytes of the digest call, in FIPS 205's order: `MD` bytes
-of FORS leaf indices, `TB` bytes of the bottom layer's tree, `LB` bytes of its leaf (21, 4 and 1 for
+of FORS leaf indices, `TB` bytes of the bottom layer's tree, `LB` bytes of its leaf (20, 3 and 1 for
 the keys of `Statements/Security.lean`). -/
 
 /-- `h_bottom`, the height of the bottom layer. -/
@@ -295,7 +295,7 @@ structure TreeOpening where
 deriving DecidableEq
 
 /-- A signature: the randomizer, the `k` FORS openings, and per layer the WOTS+C signature and the
-path. `n + n k (a + 1) + (4 + n v) d + n h` bytes: 5,826 for the keys of `Statements/Security.lean`. -/
+path. `n + n k (a + 1) + (4 + n v) d + n h` bytes: 5,646 for the keys of `Statements/Security.lean`. -/
 structure Signature where
   randomness : Randomness
   fors : FTree → TreeOpening
@@ -417,9 +417,9 @@ def tweakableHashInput (parameter : PublicParameter) (domain : HashDomain)
 context. -/
 def seedTag : HashInput := [108, 101, 97, 110, 83, 80, 72, 73, 78, 67, 83]
 
-/-- The context of a message: the 40 ASCII bytes of `leanSPHINCS:n18:h6.6.22:k18a9:w16v36T340`. -/
+/-- The context of a message: the 40 ASCII bytes of `leanSPHINCS:n18:h5.5.18:k16a10w16v36T340`. -/
 def messageContext : HashInput :=
-  seedTag ++ [58, 110, 49, 56, 58, 104, 54, 46, 54, 46, 50, 50, 58, 107, 49, 56, 97, 57, 58,
+  seedTag ++ [58, 110, 49, 56, 58, 104, 53, 46, 53, 46, 49, 56, 58, 107, 49, 54, 97, 49, 48,
     119, 49, 54, 118, 51, 54, 84, 51, 52, 48]
 
 /-- `M' = 0x00 ‖ 0x28 ‖ ctx ‖ m`, FIPS 205's framing of the message under the context:
@@ -807,7 +807,7 @@ def deriveSecrets {m : Type → Type} [HasQuery ShakeCallSpec m] (read : ShakeRe
   HasQuery.query (spec := ShakeCallSpec) (m := m) (keygenHashInput parameter domain seed, read)
 
 /-- `T`, in the place of `P` in the key derivation: the 11 bytes of `leanSPHINCS`, six zero bytes,
-then the byte `b = keptHeight topLayer` (9 or 22). From one seed, keys that keep different subtrees
+then the byte `b = keptHeight topLayer` (10 or 18). From one seed, keys that keep different subtrees
 derive different `P`, `SK.prf` and secrets. -/
 def keyTag : PublicParameter :=
   BitVec.ofNat publicParameterBits (0x53434e494850536e61656c + 2 ^ 136 * keptHeight topLayer)

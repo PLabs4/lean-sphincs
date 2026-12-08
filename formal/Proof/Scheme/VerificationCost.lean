@@ -10,7 +10,7 @@ set_option backward.isDefEq.respectTransparency false
 
 /-! Keccak-f permutations of the verifier's hash inputs. A call of Keccak-256 on `L` bytes costs
 `L / 136 + 1` permutations (`callCost`). A tweakable input `P ‖ ADRS ‖ payload` has `n + 22 + payload`
-bytes: 58 for a chain step and a FORS leaf, 62 for an encoding, 76 for a node, 364 for the FORS key,
+bytes: 58 for a chain step and a FORS leaf, 62 for an encoding, 76 for a node, 328 for the FORS key,
 688 for a one-time leaf. The digest's input has `3 n + 78 = 132` bytes. -/
 
 open OracleComp OracleSpec Finset
@@ -27,7 +27,7 @@ def callCost (n : Nat) : Nat := n / 136 + 1
 
 /-- Keccak-f permutations of a SHAKE256 call on an `n`-byte input read to `read`: those of the
 input, and one more per further block of 136 bytes read. On the scheme's inputs of 72 bytes: 1 for
-the key derivation, 5 for a WOTS+C key, 68 for a FORS tree, 2 for the surrogates of the standard users. -/
+the key derivation, 5 for a WOTS+C key, 136 for a FORS tree, 2 for the surrogates of the standard users. -/
 def shakeCallCost (n : Nat) (read : ShakeRead) : Nat := callCost n + (read.blocks - 1)
 
 /-- The hash inputs of the run under an answer function. -/
@@ -306,7 +306,7 @@ theorem compressions_verifyLayers (f : QueryImpl HashSpec Id) (parameter : Publi
 
 /-- The cost of an accepted verification, in Keccak-f permutations: the digest call, FORS (per tree
 the leaf and `a` nodes, then `T_k` over the `k` roots), at every layer the encoding, the
-`v (w - 1) - T` chain steps and the one-time leaf, and one node per level of the hypertree: 839. -/
+`v (w - 1) - T` chain steps and the one-time leaf, and one node per level of the hypertree: 829. -/
 def verifyCost : Nat :=
   digestCalls * callCost (3 * hashBytes + 78) + forsTrees * treeCost + callCost (hashBytes + 22 + hashBytes * forsTrees) +
     numLayers * callCost (hashBytes + 22 + (hashBytes + 4)) +

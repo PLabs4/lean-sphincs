@@ -65,13 +65,13 @@ theorem keygen_tree (H : Hashes Id) (hH : H.Sized) (P S : Bytes) (hP : P.length 
 /-- The secret key is well formed, and the calls are counted. -/
 theorem keygen_main (H : Hashes Id) (hH : H.Sized) (S : Bytes) (hS : S.length = 32) (b : ℕ) :
     (Gen.keygen (counted H) S b).1.2.WellFormed ∧
-      (b ≤ 22 → (Gen.keygen (counted H) S b).2 = keygenCalls b) := by
+      (b ≤ 18 → (Gen.keygen (counted H) S b).2 = keygenCalls b) := by
   unfold Gen.keygen
   have hshake : (TAG ++ List.replicate 6 0 ++ be 1 b ++ adrs 0 0 KEYS ++ S).length / 136 + 1 +
       (N + 32 - 1) / 136 = 1 := by
     simp only [List.length_append, TAG_length, List.length_replicate, be_length, adrs_length, hS, N]
   have hol := hH.shake256 (TAG ++ List.replicate 6 0 ++ be 1 b ++ adrs 0 0 KEYS ++ S) (N + 32)
-  by_cases h : b < 22
+  by_cases h : b < 18
   · simp only [h, ↓reduceIte, Counted.bind_fst, Counted.bind_snd, Counted.pure_fst, Counted.pure_snd,
       keygen_shake_fst, keygen_shake_snd, hshake]
     generalize H.shake256 (TAG ++ List.replicate 6 0 ++ be 1 b ++ adrs 0 0 KEYS ++ S) (N + 32) = o
@@ -79,7 +79,7 @@ theorem keygen_main (H : Hashes Id) (hH : H.Sized) (S : Bytes) (hS : S.length = 
     have hP : (o.take N).length = N := by rw [List.length_take, hol]; omega
     obtain ⟨hr, hl, hm⟩ := keygen_tree H hH (o.take N) S hP hS b
     obtain ⟨hs1, hs2⟩ := keygen_spine H hH (o.take N) hP b _
-      (secrets_mem_length H hH (o.take N) S (22 - b) (adrs 2 0 SURROGATE)) _ hr
+      (secrets_mem_length H hH (o.take N) S (18 - b) (adrs 2 0 SURROGATE)) _ hr
     refine ⟨⟨hS, hP, by simp only [List.length_drop, hol]; omega, hs1⟩, fun _ ↦ ?_⟩
     rw [hl, hm, hs2, secrets_length H hH, secrets_calls H _ _ _ _ hP hS (adrs_length ..)]
     simp only [keygenCalls, h, ↓reduceIte]
@@ -104,7 +104,7 @@ theorem keygen_wellFormed (H : Hashes Id) (hH : H.Sized) (S : Bytes) (hS : S.len
 
 /-- Key generation from a 32-byte seed makes `keygenCalls b` permutation calls. -/
 theorem keygen_calls (H : Hashes Id) (hH : H.Sized) (S : Bytes) (hS : S.length = 32) (b : ℕ)
-    (hb : b ≤ 22) : (Gen.keygen (counted H) S b).run.2 = keygenCalls b :=
+    (hb : b ≤ 18) : (Gen.keygen (counted H) S b).run.2 = keygenCalls b :=
   (keygen_main H hH S hS b).2 hb
 
 end leanSphincs.Spec

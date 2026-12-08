@@ -3,14 +3,14 @@ formal/Scheme/Spec.lean, which this file follows definition by definition (Lean'
 after 2^32 attempts). `python3 evm/sphincs.py` signs and verifies one message, in a few minutes."""
 
 N = 18                    # bytes of a hash value
-LAYERS = (6, 6, 22)       # tree heights, bottom layer first: 34 in all
-K, A = 18, 9              # FORS: K trees of height A
+LAYERS = (5, 5, 18)       # tree heights, bottom layer first: 28 in all
+K, A = 16, 10             # FORS: K trees of height A
 V, W, T = 36, 16, 340     # WOTS+C: V chains of W positions, digits of sum T
 MSG_LEN = 36              # bytes of a message
-STANDARD, AUTOMATED = 9, 22    # the two pruning profiles: the signer keeps the first 2^9 leaves of the top tree, or all 2^22
+STANDARD, AUTOMATED = 10, 18    # the two pruning profiles: the signer keeps the first 2^10 leaves of the top tree, or all 2^18
 SIG = N + K * (A + 1) * N + sum(4 + V * N + h * N for h in LAYERS)
 TAG = b"leanSPHINCS"
-CONTEXT = b"leanSPHINCS:n18:h6.6.22:k18a9:w16v36T340"    # 40 bytes: the parameter set
+CONTEXT = b"leanSPHINCS:n18:h5.5.18:k16a10w16v36T340"    # 40 bytes: the parameter set
 FRAME = b"\x00\x28" + CONTEXT   # FIPS 205's framing of a message under a context: 0x00 || len(CONTEXT) || CONTEXT
 
 # Address types. 0 to 6 are FIPS 205's.
@@ -188,9 +188,9 @@ def fors_pk_from_sig(P, tree, leaf, indices, sig):
 
 def digest(R, P, root, m):
     d = keccak256(R + P + root + FRAME + m)
-    bits = int.from_bytes(d[:21], "big")                                    # the K FORS indices, A bits each
-    index = (int.from_bytes(d[21:25], "big") % 2**28) << 6 | d[25] % 2**6   # 34 bits: the leaf, bottom layer lowest
-    return index, [(bits >> (168 - A * (c + 1))) & (2**A - 1) for c in range(K)]
+    bits = int.from_bytes(d[:20], "big")                                    # the K FORS indices, A bits each (160 bits)
+    index = (int.from_bytes(d[20:23], "big") % 2**23) << 5 | d[23] % 2**5   # 28 bits: the leaf, bottom layer lowest
+    return index, [(bits >> (160 - A * (c + 1))) & (2**A - 1) for c in range(K)]
 
 
 def position(index, layer):
@@ -266,6 +266,6 @@ if __name__ == "__main__":
     pk, sk = keygen(bytes(32), STANDARD)
     m = bytes(range(MSG_LEN))
     sig = sign(sk, m)
-    assert len(sig) == SIG == 5826 and verify(pk, m, sig)
+    assert len(sig) == SIG == 5646 and verify(pk, m, sig)
     assert not verify(pk, m[::-1], sig) and not verify(pk, m, sig[:-1] + bytes([sig[-1] ^ 1]))
     print("ok: public key", pk.hex())

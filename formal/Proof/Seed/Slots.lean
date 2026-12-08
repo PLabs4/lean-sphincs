@@ -13,7 +13,7 @@ namespace leanSphincs
 
 variable [Params]
 
-/-- The number of hash values of a SHAKE256 answer: `max(v, 2^a)`, 512 for the two keys. -/
+/-- The number of hash values of a SHAKE256 answer: `max(v, 2^a)`, 1,024 for the two keys. -/
 def shakeSlots : Nat := max numChains (2 ^ forsHeight)
 
 theorem shakeOutputBits_eq_slots : shakeOutputBits = digestBits * shakeSlots := by

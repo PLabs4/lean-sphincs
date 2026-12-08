@@ -143,7 +143,7 @@ end Concrete
 
 `Params.hyper18` accepts the keys of `Statements/Security.lean`. -/
 
-example : Params := Params.hyper18 (H := 34) (lay := 3) (low := 6) (b := 9) (k := 18) (a := 9) (N := 1)
-example : Params := Params.hyper18 (H := 34) (lay := 3) (low := 6) (b := 22) (k := 18) (a := 9) (N := 1)
+example : Params := Params.hyper18 (H := 28) (lay := 3) (low := 5) (b := 10) (k := 16) (a := 10) (N := 1)
+example : Params := Params.hyper18 (H := 28) (lay := 3) (low := 5) (b := 18) (k := 16) (a := 10) (N := 1)
 
 end leanSphincs

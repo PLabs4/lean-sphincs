@@ -4,7 +4,7 @@ public import Proof.Spec.Costs
 
 @[expose] public section
 
-/-! An accepting verification of the scheme of `Scheme/Spec.lean` makes exactly `verifyCalls` = 839
+/-! An accepting verification of the scheme of `Scheme/Spec.lean` makes exactly `verifyCalls` = 829
 permutation calls, under every fixed permutation: a layer is accepted only if its digits have the
 sum `T`, and its chains then make `V · (W − 1) − T` steps. A rejecting verification can stop
 earlier (`verify_calls_le` is the bound on every run). -/
@@ -137,8 +137,8 @@ theorem verify_calls_eq (hH : H.Sized) (pk m sig : Bytes) :
   have hP : (pk.take N).length = N := by rw [List.length_take, hpk]; omega
   have hroot : (pk.drop N).length = N := by rw [List.length_drop, hpk]; omega
   have hR : (sig.take N).length = N := by rw [List.length_take, hsig]; decide
-  have hn : verifyCalls = 1 + ((K * (A + 1) + 3) + ((1 + (V * (W - 1) - T) + 6 + 6) +
-      ((1 + (V * (W - 1) - T) + 6 + 6) + ((1 + (V * (W - 1) - T) + 6 + 22) + 0)))) := by decide
+  have hn : verifyCalls = 1 + ((K * (A + 1) + 3) + ((1 + (V * (W - 1) - T) + 6 + 5) +
+      ((1 + (V * (W - 1) - T) + 6 + 5) + ((1 + (V * (W - 1) - T) + 6 + 18) + 0)))) := by decide
   rw [hn]
   refine accept_bind _ _ (fun d ↦ d.2.length = K) _ _
     (digest_calls H _ _ _ _ hR hP hroot hm) ?_ ?_
@@ -155,57 +155,57 @@ theorem verify_calls_eq (hH : H.Sized) (pk m sig : Bytes) :
   refine accept_bind _ _ (fun M ↦ M.length = N) _ _ hf2 hf1 ?_
   intro M0 hM0
   have ha := accept_verifyLayer H hH (pk.take N) index 0 M0
-    ((sig.drop (N + K * (A + 1) * N)).take (4 + V * N + 6 * N)) 6 hP hM0
+    ((sig.drop (N + K * (A + 1) * N)).take (4 + V * N + 5 * N)) 5 hP hM0
     (by rw [List.length_take, List.length_drop, hsig]; decide)
   refine accept_bind_some _ _ (fun M ↦ M.length = N) _ _ ha ?_ ?_
   · rfl
   intro M1 hM1
   have hb := accept_verifyLayer H hH (pk.take N) index 1 M1
-    (((sig.drop (N + K * (A + 1) * N)).drop (4 + V * N + 6 * N)).take (4 + V * N + 6 * N)) 6 hP
+    (((sig.drop (N + K * (A + 1) * N)).drop (4 + V * N + 5 * N)).take (4 + V * N + 5 * N)) 5 hP
     hM1 (by rw [List.length_take, List.length_drop, List.length_drop, hsig]; decide)
   refine accept_bind_some _ _ (fun M ↦ M.length = N) _ _ hb ?_ ?_
   · rfl
   intro M2 hM2
   have hc := accept_verifyLayer H hH (pk.take N) index 2 M2
-    (((sig.drop (N + K * (A + 1) * N)).drop (4 + V * N + 6 * N)).drop (4 + V * N + 6 * N)) 22 hP
+    (((sig.drop (N + K * (A + 1) * N)).drop (4 + V * N + 5 * N)).drop (4 + V * N + 5 * N)) 18 hP
     hM2 (by rw [List.length_drop, List.length_drop, List.length_drop, hsig]; decide)
   refine accept_bind_some _ _ (fun _ ↦ True) _ _ (fun v h ↦ ⟨trivial, (hc v h).2⟩) ?_ ?_
   · rfl
   intro M3 _ _
   rfl
 
-/-- `verifyCalls` is 839. -/
-theorem verifyCalls_eq : verifyCalls = 839 := by decide
+/-- `verifyCalls` is 829. -/
+theorem verifyCalls_eq : verifyCalls = 829 := by decide
 
 /-! ### In the model, under a fixed permutation -/
 
 /-- The verifier of the spec on any three byte strings (a message of any length): under every fixed
-permutation, an accepting run makes exactly 839 calls of `π`. -/
+permutation, an accepting run makes exactly 829 calls of `π`. -/
 theorem verify_bytes_accept_calls_eq (σ : Equiv.Perm KeccakState) (pk m sig : Bytes) :
     ∀ out ∈ support (simulateQ (permutationImpl σ)
         (withQueryCost permutationCallCost (verify pk m sig))),
-      out.1 = true → out.2 = 839 := by
+      out.1 = true → out.2 = 829 := by
   intro out hout hacc
   rw [simulateQ_verify_cost, support_pure, Set.mem_singleton_iff] at hout
   subst hout
   exact (verify_calls_eq (hashesOf σ) (hashesOf_sized σ) pk m sig hacc).trans verifyCalls_eq
 
-/-- Under every fixed permutation, an accepting verification of the scheme makes exactly 839 calls
+/-- Under every fixed permutation, an accepting verification of the scheme makes exactly 829 calls
 of `π`. -/
 theorem verify_accept_calls_eq (p : Profile) (σ : Equiv.Perm KeccakState) (pk : Bytes)
     (message : Vector UInt8 MSG_LEN) (signature : Bytes) :
     ∀ out ∈ support (simulateQ (permutationImpl σ)
         (withQueryCost permutationCallCost ((scheme p).verify pk message signature))),
-      out.1 = true → out.2 = 839 :=
+      out.1 = true → out.2 = 829 :=
   verify_bytes_accept_calls_eq σ pk message.toList signature
 
-/-- Under every fixed permutation, an accepting verification of the scheme makes at least 839 calls
+/-- Under every fixed permutation, an accepting verification of the scheme makes at least 829 calls
 of `π`. -/
 theorem verify_accept_calls (p : Profile) (σ : Equiv.Perm KeccakState) (pk : Bytes)
     (message : Vector UInt8 MSG_LEN) (signature : Bytes) :
     ∀ out ∈ support (simulateQ (permutationImpl σ)
         (withQueryCost permutationCallCost ((scheme p).verify pk message signature))),
-      out.1 = true → 839 ≤ out.2 :=
+      out.1 = true → 829 ≤ out.2 :=
   fun out hout hacc ↦ (verify_accept_calls_eq p σ pk message signature out hout hacc).ge
 
 end leanSphincs.Spec

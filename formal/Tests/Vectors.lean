@@ -10,7 +10,7 @@ trusted base of the theorems) against known answers:
 * Keccak-256: the empty message and `"abc"` (Ethereum's values), and the byte ramps `0, 1, …, n - 1`
   around the 136-byte block boundary, from OpenSSL 3.5.5's `openssl dgst -keccak-256`.
 * SHAKE256: Python's `hashlib.shake_256(data).digest(L)`, read within the first block of output (126
-  bytes) and past it, up to 648 and 9,216 bytes (the reads of a WOTS+C key and of a FORS tree), on
+  bytes) and past it, up to 648 and 18,432 bytes (the reads of a WOTS+C key and of a FORS tree), on
   the empty message, `"abc"` and byte ramps, the 72-byte one included (the length of the scheme's
   derivation input).
 -/
@@ -217,7 +217,7 @@ def shakeLongRamps : List (ℕ × ℕ × List UInt8) := [
 -- A longer read extends a shorter one: the output is one stream.
 #guard (shake256 (ramp 82) 300).toList.take 126 = (shake256 (ramp 82) 126).toList
 
-/-- Windows of SHAKE256 of the 82-byte ramp read to 648 and to 9,216 bytes (5 and 68 blocks): the
+/-- Windows of SHAKE256 of the 82-byte ramp read to 648 and to 18,432 bytes (5 and 136 blocks): the
 offset and the bytes. -/
 def shakeWindows648 : List (ℕ × List UInt8) := [
   (0, hex (
@@ -231,25 +231,25 @@ def shakeWindows648 : List (ℕ × List UInt8) := [
   (630, hex (
     "39f47e356d691461fdd77c61cb8cf5852713"))]
 
-def shakeWindows9216 : List (ℕ × List UInt8) := [
+def shakeWindows18432 : List (ℕ × List UInt8) := [
   (0, hex (
     "e68da7ffeb261025a8ba45a8658002e8c33cf2ff4ced4b71e955bc691a56c812d634001639975b14")),
   (126, hex (
     "fe408314169e6d21c23a17329045e22e52fd3764")),
-  (4614, hex (
-    "377ea81add3f915aa7d4fa2b0028393bc6ca201c")),
-  (9102, hex (
-    "a3d0ba4dc1d3f9b94898612748fd0c9796ef7b15")),
-  (9198, hex (
-    "a31012d85aa3e009228933135bdd2e276ef4"))]
+  (9238, hex (
+    "e6c0c8b204cb2c66dc7deaef7cc813e62feacddc")),
+  (18350, hex (
+    "5c0b5a02787ef87b7fdf7b15d23f5a61a94ec24e")),
+  (18414, hex (
+    "8b8849cac95a5c11705d11cd8300f0335a46"))]
 
 #guard shakeWindows648.all fun v ↦
   ((shake256 (ramp 82) 648).toList.drop v.1).take v.2.length = v.2
 
-#guard shakeWindows9216.all fun v ↦
-  ((shake256 (ramp 82) 9216).toList.drop v.1).take v.2.length = v.2
+#guard shakeWindows18432.all fun v ↦
+  ((shake256 (ramp 82) 18432).toList.drop v.1).take v.2.length = v.2
 
-#guard (shake256 (ramp 82) 9216).toList.take 648 = (shake256 (ramp 82) 648).toList
+#guard (shake256 (ramp 82) 18432).toList.take 648 = (shake256 (ramp 82) 648).toList
 
 -- Mutations: one byte of the message changed; and SHAKE256 is not Keccak-256 on the first 32 bytes.
 #guard (shake256 [0x61, 0x62, 0x64] 126).toList ≠ shake126Abc

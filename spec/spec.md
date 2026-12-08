@@ -9,7 +9,7 @@ TBD
 | Public key  | 36 bytes                                   |
 | Private key | 32 bytes (a random seed), plus the profile |
 | Message     | 36 bytes (all messages have this length)   |
-| Signature   | 5,826 bytes                                |
+| Signature   | 5,646 bytes                                |
 
 ## Functions
 

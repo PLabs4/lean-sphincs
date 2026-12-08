@@ -16,9 +16,9 @@ namespace leanSphincs.Spec
 
 /-- The proofs' parameters of a profile. -/
 abbrev Profile.params : Profile → Params
-  | .standard => .hyper18 (H := 34) (lay := 3) (low := 6) (b := 9) (k := 18) (a := 9) (N := 715_800)
+  | .standard => .hyper18 (H := 28) (lay := 3) (low := 5) (b := 10) (k := 16) (a := 10) (N := 287_700)
   | .automated =>
-      .hyper18 (H := 34) (lay := 3) (low := 6) (b := 22) (k := 18) (a := 9) (N := 1_480_000_000)
+      .hyper18 (H := 28) (lay := 3) (low := 5) (b := 18) (k := 16) (a := 10) (N := 29_040_000)
 
 variable [Params]
 
@@ -49,7 +49,7 @@ def encSecretKey (b : ℕ) (sk : Seeded.SecretKey) : SecretKey where
   surrogates := (List.range (keptHeightTop b)).map fun j ↦ bytesLE hashBytes (sk.surrogates (b + j))
 where
   /-- The levels of the top tree above its kept part. -/
-  keptHeightTop (b : ℕ) : ℕ := 22 - b
+  keptHeightTop (b : ℕ) : ℕ := 18 - b
 
 /-- The spec's hashes, as functions, agree with the proofs' two fixed hash functions: the 32 bytes of
 the Keccak-256 answer, and the first bytes of the SHAKE256 answer for a read within its length. -/

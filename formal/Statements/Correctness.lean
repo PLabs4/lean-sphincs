@@ -30,8 +30,8 @@ theorem correctness (profile : Spec.Profile) :
   cases profile
   · let : Params := standardUsersKey
     -- key generation and one signature make fewer than `2^35` calls
-    have hcosts : keygenCost + signCost ≤ 282_639 + 17_180_334_033 := by decide +kernel
-    have hland : landFail = 1 - ((2 : ℝ≥0∞) ^ 13)⁻¹ := rfl
+    have hcosts : keygenCost + signCost ≤ 565_258 + 17_180_011_332 := by decide +kernel
+    have hland : landFail = 1 - ((2 : ℝ≥0∞) ^ 8)⁻¹ := rfl
     have henc : encodeFail = rejectShare := by simp [encodeFail, rejectShare, codeWords]
     have h := Spec.correct_of_rpm .standard
       (Correctness.rpmScheme_correct ((2 : ℝ≥0∞)⁻¹ ^ 509)
@@ -39,7 +39,7 @@ theorem correctness (profile : Spec.Profile) :
         (by rw [henc]; exact Correctness.rejectShare_pow_le))
     exact fun q adversary hq ↦ (h q adversary hq).trans (Correctness.bound_le q _ (by omega))
   · let : Params := automatedUsersKey
-    have hcosts : keygenCost + signCost ≤ 2_315_255_808 + 19_495_307_215 := by decide +kernel
+    have hcosts : keygenCost + signCost ≤ 144_703_488 + 17_180_011_332 := by decide +kernel
     have hland : landFail = 1 - ((2 : ℝ≥0∞) ^ 0)⁻¹ := rfl
     have henc : encodeFail = rejectShare := by simp [encodeFail, rejectShare, codeWords]
     have h := Spec.correct_of_rpm .automated

@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Generate the certificates of the FORS lifetimes of leanSphincs: Proof/Certificates/H34.lean (H34/) and
-Proof/LifetimesH34.lean. Exact rational arithmetic; floats only choose parameters.
+"""Generate the certificates of the FORS lifetimes of leanSphincs: Proof/Certificates/H28.lean (H28/) and
+Proof/LifetimesH28.lean. Exact rational arithmetic; floats only choose parameters.
 
 The key: hash values of 18 bytes (D = 144), WOTS+C of 36 chains of length 16 (target sum 340), a hypertree of
-three layers 22 + 6 + 6 (H = 34), FORS of 18 trees of height 9. A key keeps the instances idx < 2^r,
-r = `subtreeHeight`: r = 34 (the automated users) or r = 21 (the standard users: 2^9 leaves of the top layer). The
-variable `b` of this script and the tags `b34`, `b21` of the Lean names hold r. LIMITS pins, per r, the signature
+three layers 18 + 5 + 5 (H = 28), FORS of 16 trees of height 10. A key keeps the instances idx < 2^r,
+r = `subtreeHeight`: r = 28 (the automated users) or r = 20 (the standard users: 2^10 leaves of the top layer). The
+variable `b` of this script and the tags `b28`, `b20` of the Lean names hold r. LIMITS pins, per r, the signature
 limit N at 143 bits and the split lx of the two routes that prove it.
 
 The count: only the adversary's own hash calls and those of the final verification are charged (key generation
 and the signer are free). The checks are stated at a level x = q + VERIFY, q the adversary's own hash calls and
-VERIFY = 822 those of one verification; the target is (q + VERIFY + 2) / 2^143 (`SecurityBits`).
+VERIFY = 812 those of one verification; the target is (q + VERIFY + 2) / 2^143 (`SecurityBits`).
 
 Usage (Python 3.12 or later and numpy):
     python3 scripts/certificates.py regen [ROOT] [--jobs N]   # every generated file, under ROOT
@@ -213,19 +213,19 @@ LEVEL = D - 1
 CHAINS, CHAIN_LENGTH = 36, 16
 VC = CHAINS
 TARGET_SUM = 340
-LAYERS = (22, 6, 6)
+LAYERS = (18, 5, 5)
 TOP, TOTAL = LAYERS[0], sum(LAYERS)
 KQ = Fr(1, 2 ** TOTAL)
-FK, FA = 18, 9
+FK, FA = 16, 10
 assert CHAINS * int(math.log2(CHAIN_LENGTH)) >= D
 assert all(l >= 5 for l in LAYERS[1:]) and all(l == LAYERS[-1] for l in LAYERS[1:]) and TOP >= LAYERS[-1]
 
 # The signature limits at D - 1 = 143 bits, by kept subtree (r): (N, lx), the largest N that both routes certify,
-# rounded down to four significant digits, and its split lx. The automated users keep every instance (34), the
-# standard users 2^9 leaves of the top layer (21).
+# rounded down to four significant digits, and its split lx. The automated users keep every instance (28), the
+# standard users 2^10 leaves of the top layer (20).
 LIMITS = {
-    34: (1480000000, -7.609375),
-    21: (715800, -5.5458984375),
+    28: (29040000, -7.1484375),
+    20: (287700, -6.1875),
 }
 KEPT = tuple(LIMITS)
 assert KEPT[0] == TOTAL and all(TOTAL - TOP < b <= TOTAL for b in KEPT)
@@ -249,7 +249,7 @@ CUSHION = 1
 # constant of the lifetimes: VERIFY, the cushion and one unit for the hash calls that are not charged.
 VERIFY = (N_BYTES + 31) // 32 + FK * (1 + FA) + 1 + len(LAYERS) * (2 + CHAINS * (CHAIN_LENGTH - 1) - TARGET_SUM) + TOTAL
 SLACK = VERIFY + CUSHION + 1
-assert (VERIFY, SLACK) == (822, 824)
+assert (VERIFY, SLACK) == (812, 814)
 def betaWQ(qb): return Fr(2 * (2 ** D - qb) + 1, 2 ** (2 * D))
 
 # ---------------- the moment tables ----------------
@@ -1110,7 +1110,7 @@ def lean_tab(t):
 def upper1(s): return s[:1].upper() + s[1:]
 
 def tag_of(c):
-    """the tag of a kept subtree in the Lean names and the module paths: `h34_b34`, `h34_b21` (H and r)"""
+    """the tag of a kept subtree in the Lean names and the module paths: `h28_b28`, `h28_b20` (H and r)"""
     return 'h%d_b%d' % (TOTAL, c['b'])
 
 def describe(c):
@@ -1240,16 +1240,16 @@ def emit_one(out, c):
     out.append('  exact ⟨%s, by decide +kernel⟩\n' % lems)
 
 # ---------------- Module layout ----------------
-# The certificates are written as small modules, so that the kernel checks build in parallel. `H34.lean` is the text
-# of `emit` cut into modules by name: for a kept subtree with tag T (`h34_b34`, `h34_b21`), in `H34/<T'>/`
-# (T' = `B34`, `B21`):
+# The certificates are written as small modules, so that the kernel checks build in parallel. `H28.lean` is the text
+# of `emit` cut into modules by name: for a kept subtree with tag T (`h28_b28`, `h28_b20`), in `H28/<T'>/`
+# (T' = `B28`, `B20`):
 #   * Data.lean: every definition, no check;
 #   * Small.lean: the checks of the tables and of the small route's option and near certificate;
 #   * Levels<i>.lean: the checks of the chunks of the small route at graded rates (`check_*_<j>_ok`), cut where the
 #     estimated kernel time of a module would pass LEVEL_CHUNK seconds (LEVEL_COST: about 1.7 s for a chunk);
 #   * Checks<i>.lean: the checks of the cover options (`large*_ok`), cut where the estimated kernel time of a module
 #     would pass OPT_CHUNK seconds (OPT_COST: about 2.2 s for an option `.J`, 0.7 s for an option `.F`);
-#   * H34/<T'>.lean: the small route at graded rates from its chunks and the checks of the covers, importing the
+#   * H28/<T'>.lean: the small route at graded rates from its chunks and the checks of the covers, importing the
 #     modules above.
 # A module imports the modules that declare the names it uses.
 OPT_COST = {'J': 2.2, 'F': 0.7}
@@ -1365,7 +1365,7 @@ def write_layout(path, text):
     return sorted(files)
 
 def pname(c):
-    """the name of a kept subtree's theorem (with `_bits`) in LifetimesH<H>.lean: `kept34`, `kept21`"""
+    """the name of a kept subtree's theorem (with `_bits`) in LifetimesH<H>.lean: `kept28`, `kept20`"""
     return 'kept%d' % c['b']
 
 # Every lifetime is a theorem for every `Params` whose fields are those of the key, as hypotheses (hD hv hH hb hk

@@ -8,7 +8,7 @@ The unit of every cost is the Keccak-f permutation: a call of l bytes to Keccak-
 floor(l / 136) + 1 of them, and SHAKE256 one more per further 136 bytes of output.
 
 A key keeps a subtree of 2^b leaves of the top layer (the nodes above it are pseudorandom surrogates) and grinds
-the randomizer of a signature until its index lands in it, 2^(22 - b) attempts on average, one permutation each; the
+the randomizer of a signature until its index lands in it, 2^(TOP - b) attempts on average, one permutation each; the
 two lower trees of a signature are rebuilt when it is made. The signing costs assume a cache of tree nodes
 (PROFILES); the lifetimes are the limits formal/ proves (LIMITS).
 """
@@ -24,13 +24,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 N = 18            # bytes of a hash value
 BITS = 8 * N - 1  # the security level: formal/Statements/Security.lean bounds a forgery by q / 2^143
-LAYERS = (22, 6, 6)  # the heights of the layers, top first
+LAYERS = (18, 5, 5)  # the heights of the layers, top first
 TOP, LOWER = LAYERS[0], LAYERS[1:]
 HEIGHT = sum(LAYERS)  # h: 2^h FORS instances
-FORS_TREES, FORS_HEIGHT = 18, 9
+FORS_TREES, FORS_HEIGHT = 16, 10
 MESSAGE = 36  # bytes of a message
 CHAINS, CHAIN_LENGTH, TARGET_SUM = 36, 16, 340
-STANDARD, AUTOMATED = 9, 22  # the two pruning profiles: the signer keeps the first 2^b leaves of the top tree
+STANDARD, AUTOMATED = 10, 18  # the two pruning profiles: the signer keeps the first 2^b leaves of the top tree
 # the fewest chains that encode a hash value: 36 chains of 16 positions (4-bit digits) are 144 bits, the first 144
 # of the 256 bits of the encoding hash
 assert CHAIN_LENGTH ** (CHAINS - 1) < 2 ** (8 * N) <= CHAIN_LENGTH**CHAINS
@@ -39,14 +39,14 @@ ADRS = 22   # bytes of FIPS 205's compressed address (ADRSc)
 RATE = 136  # bytes Keccak-256 (and SHAKE256) absorbs per Keccak-f permutation
 
 # The two pruning profiles: the height b of the subtree of the top layer a key keeps, and the cache of tree nodes its
-# signing cost assumes, in KiB (the whole top layer, 2^(TOP + 1) - 1 nodes of 18 bytes, would be 144 MiB).
+# signing cost assumes, in KiB (the whole top layer, 2^(TOP + 1) - 1 nodes of 18 bytes, is ~9 MiB).
 PROFILES = [
     dict(name="standard users", kept=STANDARD, cache_kib=16),
-    dict(name="automated users", kept=AUTOMATED, cache_kib=1024),
+    dict(name="automated users", kept=AUTOMATED, cache_kib=9 * 1024),
 ]
 # The signature limits proved in Lean at 143 bits, by profile (formal/Statements/Security.lean: the theorems
 # standardUsers and automatedUsers); formal/StatementsCheck.lean, which scripts/check.py writes, states them to Lean.
-LIMITS = {STANDARD: 715_800, AUTOMATED: 1_480_000_000}
+LIMITS = {STANDARD: 287_700, AUTOMATED: 29_040_000}
 
 
 def reach(b):
