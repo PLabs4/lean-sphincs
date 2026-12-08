@@ -43,11 +43,11 @@ theorem flatMap_digests_length (values : List Digest) :
       simp only [List.flatMap_cons, List.length_append, bytesLE_length, ih, List.length_cons]
       ring
 
-/-- A canonical input's payload is a whole number of `n`-byte values: never the `2 n + 17` bytes
+/-- A canonical input's payload is a whole number of `n`-byte values: never the `2 n + 46` bytes
 after the prefix of a digest call. -/
 theorem canonicalPayload_ne (otsSecret : Layer → TreeIndex → LeafIndex → ChainIndex → Digest)
     (ftsSecret : ForsSecrets) (labels : CanonicalGraphLabels) (position : Position) :
-    ((canonicalGraphSlots otsSecret ftsSecret labels position).flatMap (bytesLE hashBytes)).length ≠ 2 * hashBytes + 17 := by
+    ((canonicalGraphSlots otsSecret ftsSecret labels position).flatMap (bytesLE hashBytes)).length ≠ 2 * hashBytes + 46 := by
   rw [flatMap_digests_length]
   rw [hashBytes_eq]
   omega

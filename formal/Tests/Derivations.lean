@@ -19,6 +19,12 @@ outputs by Python's `hashlib.shake_256(input).digest(L)`.
 * the key derivation (`KEYS = 9`): `T = "leanSPHINCS" ‖ 0^6 ‖ 09`, read to 50 bytes;
 * the surrogates (`SURROGATE = 8`): the top layer (address layer 2), tree 0, read to
   `13 · 18 = 234` bytes.
+
+The two Keccak-256 inputs without an address follow, on the root with bytes `20 21 … 31`, the
+randomizer `R` with bytes `40 41 … 51`, `SK.prf` with bytes `60 61 … 7f` and the message with bytes
+`a0 a1 … c3`: the digest's `R ‖ P ‖ root ‖ M′` (132 bytes) and the randomizer's `SK.prf ‖ P ‖ M′`
+(128 bytes), with `M′ = 00 ‖ 28 ‖ ctx ‖ m` and `ctx` the 40 bytes of
+`leanSPHINCS:n18:h6.6.22:k18a9:w16v36T340`.
 -/
 
 namespace Tests.Derivations
@@ -134,5 +140,62 @@ def surrogatesOutput : List UInt8 := (shake256 surrogatesInput 234).toList
 #guard (surrogatesOutput.take 18) = hex "9cd1ccc6877d948f6128ad616200472e3b0b"
 
 #guard (surrogatesOutput.drop 216).take 18 = hex "db56bc710efe4f22220a9017420716e22a81"
+
+/-! ## The message's context and the two inputs without an address -/
+
+#guard messageContext = "leanSPHINCS:n18:h6.6.22:k18a9:w16v36T340".toUTF8.toList
+
+#guard messageContext = hex
+    "6c65616e535048494e43533a6e31383a68362e362e32323a6b313861393a77313676333654333430"
+
+#guard messageContext.length = 40 ∧ messageContext.take 11 = seedTag
+
+/-- The root, bytes `20 21 … 31`. -/
+def root : Digest :=
+  BitVec.ofNat _ (((ramp 18).map (· + 0x20)).foldr (fun b acc ↦ b.toNat + 256 * acc) 0)
+
+/-- The randomizer `R`, bytes `40 41 … 51` (the most significant first). -/
+def randomness : Randomness :=
+  BitVec.ofNat _ (((ramp 18).map (· + 0x40)).foldl (fun acc b ↦ 256 * acc + b.toNat) 0)
+
+/-- `SK.prf`, bytes `60 61 … 7f`. -/
+def prf : HashOutput :=
+  BitVec.ofNat _ (((ramp 32).map (· + 0x60)).foldr (fun b acc ↦ b.toNat + 256 * acc) 0)
+
+/-- The message, bytes `a0 a1 … c3`. -/
+def message : Message :=
+  BitVec.ofNat _ (((ramp 36).map (· + 0xa0)).foldr (fun b acc ↦ b.toNat + 256 * acc) 0)
+
+-- `M′ = 00 ‖ 28 ‖ ctx ‖ m`, 78 bytes.
+#guard framedMessage message = hex (
+    "00286c65616e535048494e43533a6e31383a68362e362e32323a6b313861393a77313676333654333430" ++
+    "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3")
+
+-- The digest's input `R ‖ P ‖ root ‖ M′`: 132 bytes, one block, the message from byte 96.
+def digestInput : HashInput := messageDigestInput parameter root message randomness
+
+#guard digestInput = hex (
+    "404142434445464748494a4b4c4d4e4f5051000102030405060708090a0b0c0d0e0f1011202122232425262728292a2b" ++
+    "2c2d2e2f303100286c65616e535048494e43533a6e31383a68362e362e32323a6b313861393a77313676333654333430" ++
+    "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3")
+
+#guard digestInput.length = 132 ∧ digestInput.drop 96 = bytesLE 36 message
+
+-- The randomizer's input `SK.prf ‖ P ‖ M′`: 128 bytes, one block.
+def randomizerInput : HashInput := randomizerHashInput prf parameter message
+
+#guard randomizerInput = hex (
+    "606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f000102030405060708090a0b0c0d0e0f" ++
+    "101100286c65616e535048494e43533a6e31383a68362e362e32323a6b313861393a77313676333654333430" ++
+    "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3")
+
+#guard randomizerInput.length = 128
+
+-- Their Keccak-256 digests (the Lean function's values; `R0` is the first 18 bytes of the second).
+#guard digestBytes (keccak256 digestInput) =
+  hex "7313ab045bd14b3aa2d20dba49c65d11fd11601f5f44778727e5b8ab2967a786"
+
+#guard digestBytes (keccak256 randomizerInput) =
+  hex "45524b167f7fab13617c9772cf3cbc7cebd8d6f3956c40f1620c2fc9095d84ce"
 
 end Tests.Derivations

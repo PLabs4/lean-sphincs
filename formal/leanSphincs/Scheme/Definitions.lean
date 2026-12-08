@@ -63,9 +63,10 @@ kept subtree of the top layer (`keptHeight topLayer`: 9 for the standard users, 
 `ADRS` has the type `KEYS = 9`; its answer gives `P` (its first `n` bytes) and the 32-byte secret
 `SK.prf` (the next 32). `T` binds the pruning profile: one seed gives the two profiles different
 `P`, `SK.prf` and secrets. Two Keccak-256 inputs have no
-address: the randomizer `SK.prf || P || M'` (`n + 81` bytes, 99 at 18 bytes; FIPS 205's `PRF_msg`
-with `M'` pure SLH-DSA's framing of `m` under the tag) and the digest `R || P || root || M'`
-(`3 n + 49` bytes, 103 at 18 bytes; FIPS 205's `H_msg`). Their lengths are not those of a tweakable
+address: the randomizer `SK.prf || P || M'` (`n + 110` bytes, 128 at 18 bytes; FIPS 205's `PRF_msg`
+with `M'` pure SLH-DSA's framing of `m` under the 40-byte context `messageContext`) and the digest
+`R || P || root || M'` (`3 n + 78` bytes, 132 at 18 bytes; FIPS 205's `H_msg`, the message starting
+at byte 96). Their lengths are not those of a tweakable
 input of the scheme (`n + 32 + payload`, the payloads having `n`, `n + 4`, `2 n`, 32, `n k` and `n v`
 bytes: at 18 bytes 68, 72, 86, 82, `50 + 18 k` and `50 + 18 v`, 374 and 698 for the key) nor of each
 other, which separates them. The key
@@ -595,22 +596,29 @@ def tweakableHashInput (parameter : PublicParameter) (domain : HashDomain)
 
 /-! ### The tag, the randomizer and the digest: the inputs without an address -/
 
-/-- The scheme's tag, the 11 ASCII bytes of `leanSPHINCS`: the context of the randomizer's framing,
-and the first bytes of `T` in the key derivation (`keyTag`). -/
+/-- The scheme's tag, the 11 ASCII bytes of `leanSPHINCS`: the first bytes of `T` in the key
+derivation (`keyTag`) and of the message's context (`messageContext`). -/
 def seedTag : HashInput := [108, 101, 97, 110, 83, 80, 72, 73, 78, 67, 83]
 
-/-- `M' = 0x00 || len(ctx) || ctx || m`, pure SLH-DSA's framing of the message (FIPS 205 Algorithms
-22 and 24) with the tag as the context: 2 + 11 + 36 = 49 bytes. -/
-def framedMessage (message : Message) : HashInput :=
-  [0, 11] ++ seedTag ++ bytesLE 36 message
+/-- The context of a message, the 40 ASCII bytes of `leanSPHINCS:n18:h6.6.22:k18a9:w16v36T340`: the
+tag, then the parameter set (`n = 18` bytes; layers of heights 6, 6 and 22; FORS with `k = 18` trees
+of height `a = 9`; WOTS+C with `w = 16`, `v = 36` chains and target sum `T = 340`). -/
+def messageContext : HashInput :=
+  seedTag ++ [58, 110, 49, 56, 58, 104, 54, 46, 54, 46, 50, 50, 58, 107, 49, 56, 97, 57, 58,
+    119, 49, 54, 118, 51, 54, 84, 51, 52, 48]
 
-/-- `SK.prf || P || M'` (`n + 81` bytes): the randomizer of a message, FIPS 205's `PRF_msg` with
+/-- `M' = 0x00 || len(ctx) || ctx || m`, pure SLH-DSA's framing of the message (FIPS 205 Algorithms
+22 and 24) with `messageContext` as the context: 2 + 40 + 36 = 78 bytes. -/
+def framedMessage (message : Message) : HashInput :=
+  [0, 40] ++ messageContext ++ bytesLE 36 message
+
+/-- `SK.prf || P || M'` (`n + 110` bytes): the randomizer of a message, FIPS 205's `PRF_msg` with
 `opt_rand = P`. -/
 def randomizerHashInput (prf : HashOutput) (parameter : PublicParameter)
     (message : Message) : HashInput :=
   bytesLE 32 prf ++ bytesLE hashBytes parameter ++ framedMessage message
 
-/-- `R || P || root || M'` (`3 n + 49` bytes, 103 at 18 bytes): the input of the message digest,
+/-- `R || P || root || M'` (`3 n + 78` bytes, 132 at 18 bytes): the input of the message digest,
 FIPS 205's `H_msg`, with the framing `M'` of the randomizer. The randomizer `R` is an integer below
 `2^(8 n)`, serialized on `n` bytes most significant byte first. -/
 def messageDigestInput (parameter : PublicParameter) (root : Digest) (message : Message)

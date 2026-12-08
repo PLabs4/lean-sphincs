@@ -429,7 +429,7 @@ variable (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
   (seed : MasterSeed) (labels : CanonicalGraphLabels)
 
 theorem active_hit (position : Position) (hactive : PrunedGraph.active position)
-    (payload : HashInput) (hlen : payload.length ≠ 2 * hashBytes + 17)
+    (payload : HashInput) (hlen : payload.length ≠ 2 * hashBytes + 46)
     (hne : tweakableHashInput parameter position.domain payload ≠
       canonicalGraphInput parameter (otsSecrets f parameter seed) (ftsSecrets f parameter seed)
         position labels)
@@ -485,7 +485,7 @@ theorem chainOutput_hit (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex)
 
 theorem active_hit' (position : Position) (hactive : PrunedGraph.active position)
     (input : HashInput) (hdom : ∃ payload, input = tweakableHashInput parameter position.domain payload)
-    (hlen : input.length ≠ 3 * hashBytes + 49)
+    (hlen : input.length ≠ 3 * hashBytes + 78)
     (hne : input ≠ canonicalGraphInput parameter (otsSecrets f parameter seed) (ftsSecrets f parameter seed)
         position labels)
     (hout : truncateHash (f input) = truncateHash (labels position)) :

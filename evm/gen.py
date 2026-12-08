@@ -153,10 +153,11 @@ def verifier_source():
     the sibling's is their sum minus it: 6 gas for the place, where a multiplication by 18 and an addition would
     take 14.
 
-    The digest input is R | P | root | 0x00 | 11 | "leanSPHINCS" | m at 0x00, 0x12, 0x24, 0x36 and 0x43: R (the
+    The digest input is R | P | root | 0x00 | 40 | the context | m at 0x00, 0x12, 0x24, 0x36 and 0x60: R (the
     first word of the signature), P and the root are words written in that order, each over the tail of the one
-    before, then the 13 bytes of the frame (a constant word), m1's first 4 bytes as the low bytes of a word ending
-    at 0x67, and m0 at 0x43 over the zeros between; 0x67 bytes are hashed, and P is then written back at 0. The
+    before, then the 42 bytes of the frame (two constant words, the second ending at 0x60), m0 at 0x60 and m1 at
+    0x80; 0x84 bytes are hashed, and P is then written back at 0. The input runs 4 bytes into the region of the
+    one-time key at 0x80, which is written only afterwards. The
     digest is read as spec.py's `digest` reads it: FORS index c is its bits 9c to 9c + 8 (bit 0 the most
     significant), the bottom tree the low 28 bits of its bytes 21 to 24, the leaf of that tree the low 6 bits of
     its byte 25.
@@ -178,7 +179,7 @@ def verifier_source():
     The 14 low bytes of the words P and root must be zero: those of the root because the root computed, masked to
     its 18 bytes, is compared with the whole word; those of P by one `shl` in the result. The 28 low bytes of m1
     must be zero too, by one `shl` in the result. (None enters a hash: the root's are written over by the frame,
-    P's by the root, m1's are not written, and P at 0 is followed by an address.)"""
+    P's by the root, m1's lie past the hashed length, and P at 0 is followed by an address.)"""
     AD, PL = N, N + 32                          # where the address and the payload start
     STEP, NODE = PL + N, PL + 2 * N             # the bytes hashed by a chain step or a FORS leaf, and by a node
     LEAF = 0x80                                 # P | ADRS(WOTS_PK) | the chain ends
@@ -285,14 +286,15 @@ contract LeanSphincs {{
 {paths}
             if iszero(eq(sig.length, {spec.SIG})) {fail}
             let p := sig.offset
-            // the digest: keccak256(R | P | root | 0x00 | 11 | "leanSPHINCS" | m), m the 36 bytes of m0 and m1's first 4
+            // the digest: keccak256(R | P | root | 0x00 | 40 | context | m), m the 36 bytes of m0 and m1's first 4
             mstore(0x00, calldataload(p))
             mstore({N:#x}, P)
             mstore({2 * N:#x}, root)
-            mstore({3 * N:#x}, {int.from_bytes(spec.FRAME.ljust(32, bytes(1)), "big"):#x})
-            mstore({3 * N + 17:#x}, shr(224, m1))
-            mstore({3 * N + 13:#x}, m0)
-            let d0 := keccak256(0, {3 * N + 49:#x})
+            mstore({3 * N:#x}, {int.from_bytes(spec.FRAME[:32], "big"):#x})
+            mstore({3 * N + len(spec.FRAME) - 32:#x}, {int.from_bytes(spec.FRAME[-32:], "big"):#x})
+            mstore({3 * N + len(spec.FRAME):#x}, m0)
+            mstore({3 * N + len(spec.FRAME) + 32:#x}, m1)
+            let d0 := keccak256(0, {3 * N + len(spec.FRAME) + 36:#x})
             mstore(0x00, P)
             let tree := and(shr(56, d0), 0xfffffff)
             let leaf := and(shr(48, d0), 0x3f)

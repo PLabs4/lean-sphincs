@@ -16,6 +16,7 @@
 \newcommand{\fips}{\textcolor{green!40!black}{[FIPS 205]}}
 \newcommand{\nofips}{\textcolor{red!70!black}{not FIPS 205}}
 \newcommand{\isfips}{\textcolor{green!40!black}{FIPS 205}}
+\newcommand{\draftnote}[1]{\par\smallskip\noindent{\small\textcolor{blue!70!black}{[Note, to remove before publication: #1]}}\par}
 \newcommand{\step}[2]{\medskip\noindent\textbf{#1}\hfill{\small #2}\par\nobreak\noindent\ignorespaces}
 
 \begin{document}
@@ -95,8 +96,10 @@ The byte $b = 9$ or $22$ is the pruning profile. FIPS~205 draws $P$ and $\mathit
 random.
 
 \step{2. Message}{\isfips}
-The message is framed, with the scheme's name as the context string:
-\begin{equation}\label{eq:message} M' = \mathtt{0x00} \cat \mathtt{0x0B} \cat \texttt{"leanSPHINCS"} \cat m . \end{equation}
+The message is framed, with a context string of 40 bytes that names the parameter set:
+\begin{equation}\label{eq:message} M' = \mathtt{0x00} \cat \mathtt{0x28} \cat \mathit{ctx} \cat m , \qquad
+\mathit{ctx} = \texttt{"leanSPHINCS:n18:h6.6.22:k18a9:w16v36T340"} . \end{equation}
+\draftnote{if possible, keep the length of the context at 8 mod 16 bytes (40 here), for alignment in leanVM.}
 
 \step{3. Randomizer}{$R_0$: \isfips; the search: \nofips}
 \begin{align}
@@ -145,7 +148,7 @@ chains~\cite{sphincsplusc}.
 Only the first $2^b$ leaves of the top tree are built~\cite{pruning}; above them, the siblings at heights
 $b, \dots, 21$ are the surrogates, $n$ bytes each, in order.
 
-\paragraph{Domain separation.} Keccak-256 and SHAKE256 are different functions. Calls of one function differ by their address type; (\ref{eq:r0}) and (\ref{eq:digest}) have no address, but have lengths (99 and 103 bytes) no other call has.
+\paragraph{Domain separation.} Keccak-256 and SHAKE256 are different functions. Calls of one function differ by their address type; (\ref{eq:r0}) and (\ref{eq:digest}) have no address, but have lengths (128 and 132 bytes) no other call has.
 
 \begin{thebibliography}{9}
 

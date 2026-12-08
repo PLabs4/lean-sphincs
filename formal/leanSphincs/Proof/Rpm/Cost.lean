@@ -146,10 +146,10 @@ def leafCost : ℕ := callCost (hashBytes + 32 + hashBytes * numChains)
 def rootsCost : ℕ := callCost (hashBytes + 32 + hashBytes * forsTrees)
 /-- An encoding of an `n`-byte message, `2 n + 36` bytes. -/
 def encodeCost : ℕ := callCost (hashBytes + 32 + (hashBytes + 4))
-/-- A digest call, `3 n + 49` bytes. -/
-def digestCallCost : ℕ := callCost (3 * hashBytes + 49)
-/-- The randomizer `SK.prf || P || M'`, `n + 81` bytes. -/
-def randomizerCost : ℕ := callCost (hashBytes + 81)
+/-- A digest call, `3 n + 78` bytes. -/
+def digestCallCost : ℕ := callCost (3 * hashBytes + 78)
+/-- The randomizer `SK.prf || P || M'`, `n + 110` bytes. -/
+def randomizerCost : ℕ := callCost (hashBytes + 110)
 
 /-- The `v` chains of a one-time key walked to their ends. -/
 def chainsCost : ℕ := numChains * ((chainLength - 1) * chainStepCost)

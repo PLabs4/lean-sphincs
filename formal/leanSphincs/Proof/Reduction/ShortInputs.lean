@@ -10,7 +10,7 @@ set_option backward.isDefEq.respectTransparency false
 
 /-! Every hash input of the honest algorithms and of the verifier has at most `n + 32 + n v` bytes (a
 WOTS+C leaf of `v` chains, 698 bytes, and `T_k` of the largest
-FORS, `v` trees; the inputs without an address are shorter: `3 n + 49` and `n + 81` bytes). Longer adversarial inputs never meet honest work, which lets them be simulated
+FORS, `v` trees; the inputs without an address are shorter: `3 n + 78` and `n + 110` bytes). Longer adversarial inputs never meet honest work, which lets them be simulated
 privately. -/
 
 open OracleComp OracleSpec

@@ -22,7 +22,7 @@ A hash of a tree, of FORS or of a chain is Keccak-256(P || ADRS || payload) trun
 public parameter and ADRS FIPS 205's 32-byte address (the WOTS+C encoding and the digest keep more of the 32 bytes:
 the 144 bits of the 36 digits, and every byte), and l bytes cost floor(l / 136) + 1 Keccak-f permutations, the
 unit of every cost here. The digest is one call in FIPS 205's H_msg layout, R || P || root || M' with
-M' = 0x00 || 11 || "leanSPHINCS" || m (103 bytes: the message m is 288 bits, 2n), read as FIPS 205 does: one permutation,
+M' = 0x00 || 40 || context || m (132 bytes: the context is 40 bytes, the message m 36), read as FIPS 205 does: one permutation,
 so a grinding attempt costs one permutation; so does a WOTS+C counter.
 
 The signer derives its secrets with SHAKE256 over P || ADRS || SK.seed, read as an extendable output: one call for
@@ -137,8 +137,9 @@ def derive(count):
 WOTS_DERIVE = derive(CHAINS)                         # the chain starts of a one-time key: one call
 FORS_TREE_DERIVE = derive(2**FORS_HEIGHT)            # the leaf secrets of one FORS tree: one call
 WOTS_PK = call(CHAINS * N)                           # the one-time public key, from its chain ends
-RND = cost(45 + N + MESSAGE)  # PRF_msg over SK.prf || P || M' (81 + n bytes: 32 of SK.prf, n of P, 49 of M' = 0 || 11 || tag || m): the randomizer
-DIGEST = cost(3 * N + 13 + MESSAGE)  # the digest, R || P || root || M' (103 bytes)
+FRAME = 2 + 40          # 0x00, the length of the context, the context (40 bytes): FIPS 205's framing of the message
+RND = cost(32 + N + FRAME + MESSAGE)  # PRF_msg over SK.prf || P || M' (128 bytes): the randomizer
+DIGEST = cost(3 * N + FRAME + MESSAGE)  # the digest, R || P || root || M' (132 bytes)
 KEYS = DERIVE            # P and SK.prf from SK.seed: one SHAKE256(tag || 0^6 || b || ADRS(type 9) || S), 50 bytes read; the kept subtree is the first 2^b top leaves
 ENCODING = call(N + 4)   # the WOTS+C encoding of what a one-time key signs, per counter
 ROOTS = call(FORS_TREES * N)  # T_k: the k FORS roots into the FORS key

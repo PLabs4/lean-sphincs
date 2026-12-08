@@ -19,9 +19,9 @@ With hash values of `n = hashBytes = 18` bytes, a tweakable input is `P || ADRS 
 `n`-byte `P` and the 32-byte address first), `n + 32 + payload` bytes: `2 n + 32 = 68` for a chain
 step and a FORS leaf, `2 n + 36 = 72` for an encoding, `3 n + 32 = 86` for a node, `n + 32 + n k` for
 the FORS key and `n + 32 + n v = 698` for a one-time leaf. The digest has no address
-(`R || P || root || M'`, `3 n + 49 = 103` bytes): one call, one permutation. The key derivation (SHAKE256 over `T || ADRS || S`, `n + 64` bytes, `T` the
+(`R || P || root || M'`, `3 n + 78 = 132` bytes): one call, one permutation. The key derivation (SHAKE256 over `T || ADRS || S`, `n + 64` bytes, `T` the
 tag with the kept height of the top layer as its last byte) and the other address-less input, the
-randomizer `SK.prf || P || M'` (`n + 81` bytes), are key generation's and the signer's: the
+randomizer `SK.prf || P || M'` (`n + 110` bytes), are key generation's and the signer's: the
 verifier never makes them. This is the accounting of `scripts/scheme.py`. The oracle's answers remain
 arbitrary; only the byte lengths are counted.
 -/
@@ -210,16 +210,16 @@ end Tree
 
 theorem messageDigestInput_length (parameter : PublicParameter) (root : Digest) (message : Message)
     (randomness : Randomness) :
-    (messageDigestInput parameter root message randomness).length = 3 * hashBytes + 49 := by
-  simp only [messageDigestInput, framedMessage, seedTag, List.length_append, bytesLE_length,
+    (messageDigestInput parameter root message randomness).length = 3 * hashBytes + 78 := by
+  simp only [messageDigestInput, framedMessage, messageContext, seedTag, List.length_append, bytesLE_length,
     bytesBE_length, List.length_cons, List.length_nil]
   omega
 
-/-- The digest's call hashes `3 n + 49` bytes. -/
+/-- The digest's call hashes `3 n + 78` bytes. -/
 @[simp] theorem compressions_messageDigest (f : QueryImpl HashSpec Id)
     (parameter : PublicParameter) (root : Digest) (message : Message) (randomness : Randomness) :
     compressions f (messageDigest parameter root message randomness) =
-      digestCalls * callCost (3 * hashBytes + 49) := by
+      digestCalls * callCost (3 * hashBytes + 78) := by
   simp only [messageDigest, compressions_bind, compressions_sequenceFin, messageDigestCall,
     compressions_oracleHash, messageDigestInput_length, compressions_pure, Nat.add_zero,
     Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
@@ -329,12 +329,12 @@ theorem compressions_verifyLayers (f : QueryImpl HashSpec Id) (parameter : Publi
             ring
 
 /-- The verifier's cost of an accepted signature, in Keccak-f permutations, with hash values of `n`
-bytes: the digest call of `3 n + 49` bytes, FORS (per tree the leaf of `2 n + 32` bytes and `a` nodes
+bytes: the digest call of `3 n + 78` bytes, FORS (per tree the leaf of `2 n + 32` bytes and `a` nodes
 of `3 n + 32` bytes, then `T_k` over the `k` roots, `n + 32 + n k` bytes), at every layer the encoding
 of its `n`-byte message (`2 n + 36` bytes), the `v (2^w - 1) - T` chain steps and the one-time leaf of
 `n + 32 + n v` bytes (200 steps and 698 bytes), and one node per level of the hypertree. -/
 def verifyCost : Nat :=
-  digestCalls * callCost (3 * hashBytes + 49) + forsTrees * treeCost + callCost (hashBytes + 32 + hashBytes * forsTrees) +
+  digestCalls * callCost (3 * hashBytes + 78) + forsTrees * treeCost + callCost (hashBytes + 32 + hashBytes * forsTrees) +
     numLayers * callCost (hashBytes + 32 + (hashBytes + 4)) +
     numLayers * (Completeness.verifierChainSteps * stepCost + callCost (hashBytes + 32 + hashBytes * numChains)) +
     totalHeight * nodeCost
@@ -362,7 +362,7 @@ def verifyCompressions (f : QueryImpl HashSpec Id) (pk : PublicKey) (message : M
 theorem verify_compressions_split (f : QueryImpl HashSpec Id) (pk : PublicKey)
     (message : Message) (signature : Signature) :
     verifyCompressions f pk message signature =
-      digestCalls * callCost (3 * hashBytes + 49) + (forsTrees * treeCost + callCost (hashBytes + 32 + hashBytes * forsTrees)) +
+      digestCalls * callCost (3 * hashBytes + 78) + (forsTrees * treeCost + callCost (hashBytes + 32 + hashBytes * forsTrees)) +
         compressions f (verifyLayers pk.parameter
           (digestIndex (evalWithAnswerFn f (messageDigest pk.parameter pk.root message
             signature.randomness : OracleComp HashSpec MessageDigest))) signature numLayers
