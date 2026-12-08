@@ -1,21 +1,21 @@
 module
 
-public import Model.Correctness
 public import Proof.Rpm.Bridge
 public import Proof.Scheme.Correctness
 
 @[expose] public section
 
-/-! Correctness over the random permutation (`rpmScheme_correct`). The algorithms only make forward calls of
-`π`, and a run of the lazily sampled permutation on forward calls is a run with some function in the place
-of `π` (`run_lazy_forward`), for which the library's correctness for fixed hash functions applies. -/
+/-! The algorithms with the two hashes fixed functions. The algorithms only make forward calls of `π`,
+so with a function in the place of `π` they are the library's algorithms at two fixed hash functions
+(`fixedHom`, `tableEvalHom`), for which a signature that the signer returns verifies
+(`verify_of_sign_fixed`). -/
 
 open OracleComp OracleSpec ENNReal leanSphincs.Model leanSphincs.Transfer
 open leanSphincs.Keccak leanSphincs.Model
 
 namespace leanSphincs.Rpm
 
-/-! ## Forward calls of the lazily sampled permutation are calls of a function -/
+/-! ## Forward calls of the permutation -/
 
 /-- Forward calls of the permutation, and nothing else. -/
 abbrev FwdSpec := KeccakState →ₒ KeccakState
@@ -24,67 +24,6 @@ def fwdImpl : QueryImpl FwdSpec (OracleComp RandomPermutationOracles) :=
   fun x ↦ queryPermutation x
 
 def fnImpl (g : KeccakState → KeccakState) : QueryImpl FwdSpec Id := fun x ↦ g x
-
-theorem forwardLookup_cons_of_none {E : PermutationEdges KeccakState} {x y x' y' : KeccakState}
-    (hx : forwardLookup E x = none) (h : forwardLookup E x' = some y') :
-    forwardLookup ((x, y) :: E) x' = some y' := by
-  rw [forwardLookup]
-  split
-  · next heq => rw [heq, h] at hx; cases hx
-  · exact h
-
-/-- A run of forward calls against the lazily sampled permutation keeps the edges recorded before,
-and every function that agrees with the edges recorded after gives the run's result. -/
-theorem run_lazy_forward {α : Type} (Z : OracleComp FwdSpec α) :
-    ∀ (E : PermutationEdges KeccakState) (z : α × PermutationEdges KeccakState),
-      z ∈ support ((simulateQ lazyRandomPermutationOracles (simulateQ fwdImpl Z)).run E) →
-        (∀ x y, forwardLookup E x = some y → forwardLookup z.2 x = some y) ∧
-          ∀ g : KeccakState → KeccakState, (∀ x y, forwardLookup z.2 x = some y → g x = y) →
-            simulateQ (fnImpl g) Z = z.1 := by
-  induction Z using OracleComp.inductionOn with
-  | pure a =>
-    intro E z hz
-    simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-    subst hz
-    exact ⟨fun _ _ h ↦ h, fun _ _ ↦ rfl⟩
-  | query_bind x k ih =>
-    intro E z hz
-    have hstep : (simulateQ lazyRandomPermutationOracles (simulateQ fwdImpl
-        (liftM (FwdSpec.query x) >>= k))).run E =
-        (lazyRandomPermutation (.forward x)).run E >>= fun p ↦
-          (simulateQ lazyRandomPermutationOracles (simulateQ fwdImpl (k p.1))).run p.2 := by
-      simp only [simulateQ_bind, simulateQ_spec_query, fwdImpl, queryPermutation, StateT.run_bind]
-      rfl
-    rw [hstep, mem_support_bind_iff] at hz
-    obtain ⟨⟨y, E₁⟩, hy, hz⟩ := hz
-    obtain ⟨hmono, hfn⟩ := ih y E₁ z hz
-    have hfirst : (∀ x' y', forwardLookup E x' = some y' → forwardLookup E₁ x' = some y') ∧
-        forwardLookup E₁ x = some y := by
-      simp only [lazyRandomPermutation, StateT.run_mk] at hy
-      rcases hE : forwardLookup E x with _ | y₀
-      · rw [hE] at hy
-        simp only [support_map, Set.mem_image] at hy
-        obtain ⟨y', -, hy'⟩ := hy
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj hy'
-        exact ⟨fun x' y' h ↦ forwardLookup_cons_of_none hE h, by simp [forwardLookup]⟩
-      · rw [hE] at hy
-        simp only [support_pure, Set.mem_singleton_iff] at hy
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj hy
-        exact ⟨fun _ _ h ↦ h, hE⟩
-    refine ⟨fun x' y' h ↦ hmono x' y' (hfirst.1 x' y' h), fun g hg ↦ ?_⟩
-    have hgx : g x = y := hg x y (hmono x y hfirst.2)
-    rw [simulateQ_bind, simulateQ_spec_query]
-    show simulateQ (fnImpl g) (k (g x)) = z.1
-    rw [hgx]
-    exact hfn g hg
-
-theorem exists_fn_of_mem_support {α : Type} (Z : OracleComp FwdSpec α) {a : α}
-    (ha : a ∈ support (runWithRandomPermutation (simulateQ fwdImpl Z))) :
-    ∃ g : KeccakState → KeccakState, simulateQ (fnImpl g) Z = a := by
-  rw [runWithRandomPermutation, StateT.run'_eq, support_map] at ha
-  obtain ⟨z, hz, rfl⟩ := ha
-  obtain ⟨-, hfn⟩ := run_lazy_forward Z [] z hz
-  exact ⟨fun x ↦ (forwardLookup z.2 x).getD x, hfn _ fun x y h ↦ by simp [h]⟩
 
 /-! ## The two hashes over forward calls -/
 
@@ -237,87 +176,34 @@ def tableEvalHom :
       simp [tableQuery]
       rfl }
 
-theorem simulateQ_fixed_keygen (seed : MasterSeed) :
-    simulateQ (fixedHashes f T) (Seeded.keygenFromSeed seed :
-        OracleComp TwoHash (PublicKey × Seeded.SecretKey)) =
-      evalWithAnswerFn f (@Seeded.keygenFromSeed _ (OracleComp HashSpec) _ _
-        (@shakeTableCall _ ⟨T⟩) seed) :=
-  (@Security.Natural.SchemeHom.map_keygenFromSeed _ _ _ _ _ _ _ (idHash f) (idShake T)
-    (fixedHom f T) seed).trans
-    (@Security.Natural.SchemeHom.map_keygenFromSeed _ _ _ _ _ _ (@shakeTableCall _ ⟨T⟩)
-      (idHash f) (idShake T) (tableEvalHom f T) seed).symm
-
-theorem simulateQ_fixed_sign (sk : Seeded.SecretKey) (message : Message) :
-    simulateQ (fixedHashes f T) (Seeded.sign sk message : OracleComp TwoHash (Option Signature)) =
-      evalWithAnswerFn f (@Seeded.sign _ (OracleComp HashSpec) _ _ (@shakeTableCall _ ⟨T⟩) sk
-        message) :=
-  (@Security.Natural.SchemeHom.map_sign _ _ _ _ _ _ _ (idHash f) (idShake T)
-    (fixedHom f T) sk message).trans
-    (@Security.Natural.SchemeHom.map_sign _ _ _ _ _ _ (@shakeTableCall _ ⟨T⟩)
-      (idHash f) (idShake T) (tableEvalHom f T) sk message).symm
-
 theorem simulateQ_fixed_keccakOnly {β : Type} (X : OracleComp HashSpec β) :
     simulateQ (fixedHashes f T) (simulateQ keccakOnly X) = evalWithAnswerFn f X := by
   rw [← QueryImpl.simulateQ_compose]
   rfl
 
-end Fixed
-
-/-! ## Correctness -/
-
-/-- The round trip of `scheme`: the verifier is given the message with the signature, and it accepts when
-the signer returned none. -/
-noncomputable def roundTrip (seed : MasterSeed) (message : Message) : OracleComp TwoHash Bool := do
-  let (publicKey, secretKey) ← scheme.keygen seed
-  let response ← scheme.sign secretKey message
-  match response with
-  | some signature => scheme.verify publicKey ⟨message, signature⟩
-  | none => pure true
-
-/-- With the two hashes fixed functions, a signature that the signer returns verifies. -/
-theorem roundTrip_fixed (f : QueryImpl HashSpec Id) (T : HashInput → ShakeOutput)
-    (seed : MasterSeed) (message : Message) :
-    simulateQ (fixedHashes f T) (roundTrip seed message) = true := by
-  simp only [roundTrip, scheme, simulateQ_bind, simulateQ_fixed_keygen, simulateQ_fixed_sign]
+/-- With the two hashes fixed functions, a signature that the signer returns under the keys of a
+seed verifies. -/
+theorem verify_of_sign_fixed (seed : MasterSeed) (message : Message) (signature : Signature)
+    (h : @Seeded.sign _ Id _ (idHash f) (idShake T)
+      (@Seeded.keygenFromSeed _ Id _ (idHash f) (idShake T) seed).2 message = some signature) :
+    @Concrete.verify _ Id _ (idHash f)
+      (@Seeded.keygenFromSeed _ Id _ (idHash f) (idShake T) seed).1 message signature = true := by
+  have hk : evalWithAnswerFn f (@Seeded.keygenFromSeed _ (OracleComp HashSpec) _ _
+      (@shakeTableCall _ ⟨T⟩) seed) = @Seeded.keygenFromSeed _ Id _ (idHash f) (idShake T) seed :=
+    @Security.Natural.SchemeHom.map_keygenFromSeed _ _ _ _ _ _ (@shakeTableCall _ ⟨T⟩)
+      (idHash f) (idShake T) (tableEvalHom f T) seed
+  have hs : ∀ sk, evalWithAnswerFn f (@Seeded.sign _ (OracleComp HashSpec) _ _
+      (@shakeTableCall _ ⟨T⟩) sk message) = @Seeded.sign _ Id _ (idHash f) (idShake T) sk message :=
+    fun sk ↦ @Security.Natural.SchemeHom.map_sign _ _ _ _ _ _ (@shakeTableCall _ ⟨T⟩)
+      (idHash f) (idShake T) (tableEvalHom f T) sk message
+  have hv : ∀ pk, evalWithAnswerFn f (Concrete.verify pk message signature :
+      OracleComp HashSpec Bool) = @Concrete.verify _ Id _ (idHash f) pk message signature :=
+    fun pk ↦ @Security.Natural.SchemeHom.map_verify _ _ _ _ _ _ (@shakeTableCall _ ⟨T⟩)
+      (idHash f) (idShake T) (tableEvalHom f T) pk message signature
+  rw [← hv]
   let _ : ShakeTable := ⟨T⟩
-  set keys := evalWithAnswerFn f (Seeded.keygenFromSeed seed :
-    OracleComp HashSpec (PublicKey × Seeded.SecretKey)) with hkeys
-  show simulateQ (fixedHashes f T) (match evalWithAnswerFn f
-      (Seeded.sign keys.2 message : OracleComp HashSpec (Option Signature)) with
-    | some signature => simulateQ keccakOnly
-        (Concrete.verify keys.1 message signature : OracleComp HashSpec Bool)
-    | none => pure true) = true
-  rcases hsign : evalWithAnswerFn f (Seeded.sign keys.2 message :
-      OracleComp HashSpec (Option Signature)) with _ | signature
-  · rfl
-  · show simulateQ (fixedHashes f T) (simulateQ keccakOnly
-      (Concrete.verify keys.1 message signature : OracleComp HashSpec Bool)) = true
-    rw [simulateQ_fixed_keccakOnly]
-    exact Completeness.correct f seed keys.1 keys.2 message signature rfl hsign
+  exact Completeness.correct f seed _ _ message signature hk ((hs _).trans h)
 
-/-- leanSphincs over the random permutation is correct: a signature that the signer returns verifies, with
-probability one over the lazily sampled permutation. -/
-theorem rpmScheme_correct : Correct rpmScheme := by
-  intro seed message
-  refine prEvent_eq_one_of_forall_mem_support _ _ fun accepted hacc ↦ ?_
-  have hgame : Model.roundTrip rpmScheme seed message =
-      simulateQ fwdImpl (simulateQ twoHashFwd (roundTrip seed message)) := by
-    rw [← simulateQ_twoHashOverPermutation_eq]
-    simp only [Model.roundTrip, roundTrip, simulateQ_bind, rpmScheme_generateKeys, rpmScheme_sign]
-    refine bind_congr fun keys ↦ bind_congr fun response ↦ ?_
-    rcases response with _ | signature
-    · rfl
-    · exact rpmScheme_verify keys.1 message signature
-  rw [hgame] at hacc
-  obtain ⟨g, hg⟩ := exists_fn_of_mem_support _ hacc
-  rw [← hg, ← QueryImpl.simulateQ_compose]
-  have himpl : (fnImpl g ∘ₛ twoHashFwd : QueryImpl TwoHash Id) =
-      fixedHashes (fun m ↦ twoHashFn g (.inl m)) (tableFn g) := by
-    funext t
-    rcases t with m | ⟨m, read⟩
-    · rfl
-    · exact twoHashFn_shake g m read
-  rw [himpl]
-  exact roundTrip_fixed _ _ seed message
+end Fixed
 
 end leanSphincs.Rpm

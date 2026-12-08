@@ -61,6 +61,11 @@ public import Proof.Classification.Win
 public import Proof.Classification.WinRefined
 public import Proof.Classification.Wots
 public import Proof.Configurations
+public import Proof.Correctness.Cells
+public import Proof.Correctness.Numbers
+public import Proof.Correctness.Potential
+public import Proof.Correctness.Signer
+public import Proof.Correctness.Transfer
 public import Proof.CoverBound.ClassLaw
 public import Proof.CoverBound.FirstMoment
 public import Proof.CoverBound.HTerm
