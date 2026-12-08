@@ -266,14 +266,14 @@ end Fixed
 /-! ## Correctness -/
 
 /-- What the verifier is given: the message with the signature, or nothing when the signer returned none. -/
-def claim (message : Message) (response : Option Signature) : Option Forgery :=
+def signed (message : Message) (response : Option Signature) : Option SignedMessage :=
   response.map fun signature ↦ ⟨message, signature⟩
 
 noncomputable def roundTrip (seed : MasterSeed) (message : Message) : OracleComp TwoHash Bool := do
   let (publicKey, secretKey) ← scheme.keygen seed
   let response ← scheme.sign secretKey message
-  match claim message response with
-  | some forgery => scheme.verify publicKey forgery
+  match signed message response with
+  | some pair => scheme.verify publicKey pair
   | none => pure true
 
 /-- With the two hashes fixed functions, a signature that the signer returns verifies. -/
@@ -284,10 +284,10 @@ theorem roundTrip_fixed (f : QueryImpl HashSpec Id) (T : HashInput → ShakeOutp
   let _ : ShakeTable := ⟨T⟩
   set keys := evalWithAnswerFn f (Seeded.keygenFromSeed seed :
     OracleComp HashSpec (PublicKey × Seeded.SecretKey)) with hkeys
-  show simulateQ (fixedHashes f T) (match claim message (evalWithAnswerFn f
+  show simulateQ (fixedHashes f T) (match signed message (evalWithAnswerFn f
       (Seeded.sign keys.2 message : OracleComp HashSpec (Option Signature))) with
-    | some forgery => simulateQ keccakOnly
-        (Concrete.verify keys.1 forgery.message forgery.signature : OracleComp HashSpec Bool)
+    | some pair => simulateQ keccakOnly
+        (Concrete.verify keys.1 pair.message pair.signature : OracleComp HashSpec Bool)
     | none => pure true) = true
   rcases hsign : evalWithAnswerFn f (Seeded.sign keys.2 message :
       OracleComp HashSpec (Option Signature)) with _ | signature
@@ -299,15 +299,15 @@ theorem roundTrip_fixed (f : QueryImpl HashSpec Id) (T : HashInput → ShakeOutp
 
 /-- leanSphincs over the random permutation is correct: a signature that the signer returns verifies, with
 probability one over the lazily sampled permutation. -/
-theorem rpmScheme_correct : Correct rpmScheme claim := by
+theorem rpmScheme_correct : Correct rpmScheme signed := by
   intro seed message
   refine prEvent_eq_one_of_forall_mem_support _ _ fun accepted hacc ↦ ?_
-  have hgame : Model.roundTrip rpmScheme claim seed message =
+  have hgame : Model.roundTrip rpmScheme signed seed message =
       simulateQ fwdImpl (simulateQ twoHashFwd (roundTrip seed message)) := by
     rw [← simulateQ_twoHashOverPermutation_eq, rpmScheme_eq_overPermutation]
     simp only [Model.roundTrip, roundTrip, simulateQ_bind]
     refine bind_congr fun keys ↦ bind_congr fun response ↦ ?_
-    rcases claim message response with _ | forgery <;> rfl
+    rcases signed message response with _ | pair <;> rfl
   rw [hgame] at hacc
   obtain ⟨g, hg⟩ := exists_fn_of_mem_support _ hacc
   rw [← hg, ← QueryImpl.simulateQ_compose]

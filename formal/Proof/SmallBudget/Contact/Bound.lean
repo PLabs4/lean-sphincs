@@ -103,7 +103,7 @@ variable (K : Ctx) (data : PublicData) (wbar : ℝ≥0∞) (κ : ℕ → ℝ≥0
 theorem potNF_ge_of_near (hw : wbar ≤ 1) {budget : ℕ} {s : State} {P : List Pair} {Ms : List Message}
     {d : Multiset View}
     {R : List Coordinate} (hB : BInvF K data Qtot model s P Ms d R budget) {T : Coordinate → Digest}
-    {forgery : Forgery} {L : QueryLog SigningSpec} {verified : Bool}
+    {forgery : SignedMessage} {L : QueryLog SigningSpec} {verified : Bool}
     (h : ForsNearRecorded s T K data.root (forgery, L, verified) R) :
     1 ≤ potNF K data wbar Fail s P Ms L d budget := by
   obtain ⟨hvalid, digest, hdig, hland, hunsigned, κ, -, hcov⟩ := h
@@ -253,7 +253,7 @@ theorem a4F_bound (hparse : ∀ p call, model.parse (pblk K.p data p call) = non
         out.1.1 = some none → (Lifetime.localDigestView digest).1 ∈ Fail)
     (total : ℕ) {Cmax Lmax : ℕ} (hfair : FairS wbar Cmax Lmax) (hQ : total ≤ Cmax)
     {payB : ℕ → ℝ≥0∞} (hκ : ∀ y, ν ≤ payB y + κ y * ν)
-    (M : OracleComp (OracleWorld + SigningSpec) Forgery) (hnr : NoRepeat M [])
+    (M : OracleComp (OracleWorld + SigningSpec) SignedMessage) (hnr : NoRepeat M [])
     (known : HiddenReveal.Knowledge Coordinate) (hinv : K.Inv (DebtState.start K.initial known)) :
     ∑' out, Pr{let x ← interp K.tg K.initial model (advProg K.p data M []) total (DebtState.start K.initial known)}[x = out] *
         finalA4 K data.root out.1.1 out.1.2.1 out.2 ≤

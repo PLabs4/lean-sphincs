@@ -257,7 +257,7 @@ noncomputable def gameAfterSeedDet (adversary : Adversary) (seed : MasterSeed) :
     OracleComp OracleWorld Bool := do
   let (pk, sk) ← liftM (leanSphincs.Seeded.keygenFromSeed seed :
     OracleComp HashSpec (PublicKey × leanSphincs.Seeded.SecretKey))
-  let ((forgery, log) : Forgery × QueryLog SigningSpec) ←
+  let ((forgery, log) : SignedMessage × QueryLog SigningSpec) ←
     (simulateQ (QueryImpl.ofLift OracleWorld
       (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) + signingOracle sk)
       (adversary.main pk)).run

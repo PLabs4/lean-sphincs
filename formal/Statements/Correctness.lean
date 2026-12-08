@@ -22,7 +22,7 @@ open Model
 /-- Correctness: a signature that the signer returns verifies. -/
 theorem correctness [Params] :
     Correct Rpm.rpmScheme
-      (fun message response ↦ response.map fun signature ↦ (⟨message, signature⟩ : Forgery)) :=
+      (fun message response ↦ response.map fun signature ↦ (⟨message, signature⟩ : SignedMessage)) :=
   Rpm.rpmScheme_correct
 
 end leanSphincs

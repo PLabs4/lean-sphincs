@@ -239,22 +239,22 @@ theorem Encoding.stronglyUnforgeable (e : Encoding old new)
 
 /-- Correctness carries over when what the verifier of `new` is given is the encoding of what the
 verifier of `old` is given. -/
-theorem Encoding.correct (e : Encoding old new) (claim : Req → Resp → Option F)
-    (claim' : Req' → Resp' → Option F')
-    (hclaim : ∀ σ pk m r f', claim' m (e.response r) = some f' →
-      ∃ f, claim (e.request m) r = some f ∧
+theorem Encoding.correct (e : Encoding old new) (toSigned : Req → Resp → Option F)
+    (toSigned' : Req' → Resp' → Option F')
+    (hsigned : ∀ σ pk m r f', toSigned' m (e.response r) = some f' →
+      ∃ f, toSigned (e.request m) r = some f ∧
         (e.verifyOld σ pk f = true → e.verifyNew σ (e.publicKey pk) f' = true))
-    (h : Correct old claim) : Correct new claim' := by
+    (h : Correct old toSigned) : Correct new toSigned' := by
   intro s m
   refine le_antisymm (prEvent_le_one _) ?_
   rw [← h (e.seed s) (e.request m)]
   refine prEvent_runWithRandomPermutation_le _ _ _ _ fun σ ↦ ?_
   simp only [roundTrip, simulateQ_bind, e.keysOld_eq, e.keysNew_eq, e.signOld_eq, e.signNew_eq,
     pure_bind, e.sign_eq, e.publicKey_eq]
-  rcases hc : claim' m (e.response (e.signOld σ (e.keysOld σ (e.seed s)).2 (e.request m)))
+  rcases hc : toSigned' m (e.response (e.signOld σ (e.keysOld σ (e.seed s)).2 (e.request m)))
     with _ | f'
   · simp
-  · obtain ⟨f, hf, himp⟩ := hclaim σ (e.keysOld σ (e.seed s)).1 m _ f' hc
+  · obtain ⟨f, hf, himp⟩ := hsigned σ (e.keysOld σ (e.seed s)).1 m _ f' hc
     simp only [hf, e.verifyOld_eq, e.verifyNew_eq]
     rcases hv : e.verifyOld σ (e.keysOld σ (e.seed s)).1 f with _ | _
     · simp

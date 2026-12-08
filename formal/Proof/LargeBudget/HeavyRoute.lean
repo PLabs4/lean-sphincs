@@ -76,7 +76,7 @@ theorem rest_boundH (hcompat : Compatible tg model) (htrunc : UniformTruncation 
         out.1.1 = some none → (Lifetime.localDigestView digest).1 ∈ Fail)
     (total : ℕ) (htotal : 2 * (total : ℝ) + 2 ≤ spaceReal) (Lmax : ℕ)
     (hfair : FairS wbar (total / 2) Lmax)
-    (M : OracleComp (OracleWorld + SigningSpec) Forgery) (hnr : NoRepeat M []) (known : Knowledge Coordinate) :
+    (M : OracleComp (OracleWorld + SigningSpec) SignedMessage) (hnr : NoRepeat M []) (known : Knowledge Coordinate) :
     Pr{let r ←
         interp tg initial model (advProg parameter data M []) total (DebtState.start initial known) >>= fun result =>
           (fun table => (table, result)) <$> completion result.2.known}[Hit tg initial r.1 r.2.2 ∨ CoverOf parameter data r.2] ≤

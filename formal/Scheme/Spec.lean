@@ -294,8 +294,8 @@ def verify (pk m sig : Bytes) : Perm Bool := do
 
 /-! ### The scheme in the model -/
 
-/-- A forgery: a message and a signature. -/
-structure Forgery where
+/-- A message with a signature. -/
+structure SignedMessage where
   message : Bytes
   signature : Bytes
 deriving DecidableEq
@@ -304,11 +304,11 @@ deriving DecidableEq
 forgery wins when the adversary asked for at most `limit` signatures and none of the answers is the
 forgery (strong unforgeability). -/
 noncomputable def scheme (profile : Profile) :
-    SignatureScheme (Vector UInt8 32) Bytes SecretKey (Vector UInt8 MSG_LEN) (Option Bytes) Forgery where
+    SignatureScheme (Vector UInt8 32) Bytes SecretKey (Vector UInt8 MSG_LEN) (Option Bytes) SignedMessage where
   sampleSeed := $ᵗ Vector UInt8 32
   generateKeys seed := keygen seed.toList profile.b
   sign secretKey message := sign secretKey message.toList
-  verify publicKey forgery := verify publicKey forgery.message forgery.signature
+  verify publicKey signed := verify publicKey signed.message signed.signature
   winningCondition log forgery :=
     decide (log.length ≤ profile.limit ∧
       ¬∃ entry ∈ log, entry.1.toList = forgery.message ∧ entry.2 = some forgery.signature)

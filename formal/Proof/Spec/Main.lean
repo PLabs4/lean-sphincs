@@ -61,15 +61,15 @@ noncomputable def encoding (p : Profile) : Model.Encoding (@rpmScheme p.params) 
   request := decMessage
   response := Option.map (@encSignature p.params)
   forgery := fun f ↦
-    @leanSphincs.Forgery.mk p.params (decMessageBytes f.message) (decSignature p f.signature)
+    @leanSphincs.SignedMessage.mk p.params (decMessageBytes f.message) (decSignature p f.signature)
   seed_uniform := decSeed_uniform
   keysOld := fun σ s ↦ @Seeded.keygenFromSeed p.params Id _ (idHash (@keccakOf p.params σ))
     (@idShake p.params (@shakeOf p.params σ)) s
   signOld := fun σ sk m ↦ @Seeded.sign p.params Id _ (idHash (@keccakOf p.params σ))
     (@idShake p.params (@shakeOf p.params σ)) sk m
-  verifyOld := fun σ pk (f : @leanSphincs.Forgery p.params) ↦
+  verifyOld := fun σ pk (f : @leanSphincs.SignedMessage p.params) ↦
     @Concrete.verify p.params Id _ (idHash (@keccakOf p.params σ)) pk
-      (@leanSphincs.Forgery.message p.params f) (@leanSphincs.Forgery.signature p.params f)
+      (@leanSphincs.SignedMessage.message p.params f) (@leanSphincs.SignedMessage.signature p.params f)
   keysNew := fun σ s ↦ Id.run (Gen.keygen (hashesOf σ) s.toList p.b)
   signNew := fun σ sk m ↦ Id.run (Gen.sign (hashesOf σ) sk m.toList)
   verifyNew := fun σ pk f ↦ Id.run (Gen.verify (hashesOf σ) pk f.message f.signature)
@@ -115,15 +115,15 @@ theorem stronglyUnforgeable_of_rpm (p : Profile) {slack securityBits : ℕ}
 /-- The scheme of `Scheme/Spec.lean` is correct: a signature that the signer returns verifies. -/
 theorem correct (p : Profile) :
     Correct (scheme p) (fun message response ↦
-      response.map fun signature ↦ (⟨message.toList, signature⟩ : Forgery)) := by
+      response.map fun signature ↦ (⟨message.toList, signature⟩ : SignedMessage)) := by
   refine (encoding p).correct
     (fun message response ↦ response.map fun signature ↦
-      @leanSphincs.Forgery.mk p.params message signature)
+      @leanSphincs.SignedMessage.mk p.params message signature)
     _ (fun σ pk m r f' hc ↦ ?_) (@rpmScheme_correct p.params)
   dsimp only [encoding] at hc ⊢
   rcases r with _ | sig
   · cases hc
-  · refine ⟨@leanSphincs.Forgery.mk p.params (decMessage m) sig, rfl, fun hv ↦ ?_⟩
+  · refine ⟨@leanSphincs.SignedMessage.mk p.params (decMessage m) sig, rfl, fun hv ↦ ?_⟩
     obtain rfl : f' = ⟨m.toList, @encSignature p.params sig⟩ := (Option.some.inj hc).symm
     dsimp only at hv ⊢
     rw [← encMessage_decMessage m,

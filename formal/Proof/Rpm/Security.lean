@@ -18,7 +18,7 @@ variable [Params]
 /-- The random-oracle bound in the random-permutation model, at the game's total of permutation calls. -/
 theorem rpm_of_bits {bits : ℕ}
     (h : Game.HasClassicalSecurityBits bits) (Q : ℕ) (hQ1 : 1 ≤ Q)
-    (adversary : PublicKey → OracleComp (RandomPermutationOracles + SigningSpec) Forgery)
+    (adversary : PublicKey → OracleComp (RandomPermutationOracles + SigningSpec) SignedMessage)
     (hQ : QueryCostAtMost (forgeryGame rpmScheme adversary) permutationCallCost Q) :
     Pr{let b ← runWithRandomPermutation (forgeryGame rpmScheme adversary)}[b = true] ≤
       (Q : ℝ≥0∞) / ((2 ^ bits : ℕ) : ℝ≥0∞) + (Q : ℝ≥0∞) ^ 2 / 2 ^ 509 := by

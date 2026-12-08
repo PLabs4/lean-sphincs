@@ -1,6 +1,6 @@
 module
 
-public import Proof.Generic.Forgery
+public import Proof.Generic.SignedMessage
 public import Proof.Scheme.Basic
 public import VCVio.OracleComp.QueryTracking.WriterCost
 
@@ -30,7 +30,7 @@ namespace Game
 /-- An adversary: from the public key, a computation with uniform randomness, the two hash oracles
 and the signing oracle, which outputs a forgery. -/
 structure Adversary where
-  main : PublicKey → OracleComp (HashWorld + SigningSpec) Forgery
+  main : PublicKey → OracleComp (HashWorld + SigningSpec) SignedMessage
 
 /-- The two random oracles, lazily sampled, with a cost of one per hash query to either (repeated
 queries included); uniform randomness is free. -/
@@ -51,7 +51,7 @@ verification of its forgery. The adversary wins when the forgery verifies, it as
 noncomputable def gameCore (adversary : Adversary) : OracleComp HashWorld Bool := do
   let seed ← liftM sampleMasterSeed
   let (pk, sk) ← liftM (Seeded.keygenFromSeed seed : OracleComp HashesSpec (PublicKey × Seeded.SecretKey))
-  let ((forgery, log) : Forgery × QueryLog SigningSpec) ←
+  let ((forgery, log) : SignedMessage × QueryLog SigningSpec) ←
     (simulateQ (QueryImpl.ofLift HashWorld
       (WriterT (QueryLog SigningSpec) (OracleComp HashWorld)) + signingOracle sk)
       (adversary.main pk)).run

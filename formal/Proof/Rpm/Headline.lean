@@ -19,7 +19,7 @@ def SecurityBitsRpm (P : Params) (bits : ℕ) : Prop :=
   letI := P
   ∀ Q : ℕ, 1 ≤ Q →
     ∀ adversary : PublicKey →
-        OracleComp (RandomPermutationOracles + (Message →ₒ Option Signature)) Forgery,
+        OracleComp (RandomPermutationOracles + (Message →ₒ Option Signature)) SignedMessage,
       QueryCostAtMost (forgeryGame Rpm.rpmScheme adversary) permutationCallCost Q →
         Pr{let b ← runWithRandomPermutation (forgeryGame Rpm.rpmScheme adversary)}[
           b = true] ≤

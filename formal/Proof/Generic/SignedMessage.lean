@@ -5,9 +5,9 @@ public import Proof.Generic.Definitions
 @[expose] public section
 
 /-!
-# Forgeries and signing transcripts
+# Signed messages and signing transcripts
 
-A forgery, the signing oracle, and the two conditions on its transcript that make a verifying forgery
+A signed message, the signing oracle, and the two conditions on its transcript that make a verifying forgery
 a win: at most `signatureLimit` requests, and no answer that is the forgery.
 -/
 
@@ -17,8 +17,8 @@ namespace leanSphincs
 
 variable [Params]
 
-/-- A forgery: a message and a signature. -/
-structure Forgery where
+/-- A message with a signature. -/
+structure SignedMessage where
   message : Message
   signature : Signature
 deriving DecidableEq
@@ -35,10 +35,10 @@ instance (log : QueryLog SigningSpec) : Decidable (Valid log) :=
   inferInstanceAs (Decidable (log.length ≤ signatureLimit))
 
 /-- The transcript holds the forgery: its message, answered with its signature. -/
-def Contains (log : QueryLog SigningSpec) (forgery : Forgery) : Prop :=
+def Contains (log : QueryLog SigningSpec) (forgery : SignedMessage) : Prop :=
   ∃ entry ∈ log, entry.1 = forgery.message ∧ entry.2 = some forgery.signature
 
-instance (log : QueryLog SigningSpec) (forgery : Forgery) : Decidable (Contains log forgery) :=
+instance (log : QueryLog SigningSpec) (forgery : SignedMessage) : Decidable (Contains log forgery) :=
   inferInstanceAs
     (Decidable (∃ entry ∈ log, entry.1 = forgery.message ∧ entry.2 = some forgery.signature))
 

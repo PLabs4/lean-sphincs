@@ -30,7 +30,7 @@ variable (parameter : PublicParameter) (data : PublicData) (wbar b0 : ℝ≥0∞
 theorem goodO_finish (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
     (hdigest : ∀ p call, tg.digest (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
-    {Cmax : ℕ} (hfair : FairS wbar Cmax Lmax) (hQ : Qtot ≤ Cmax) (L : QueryLog SigningSpec) (forgery : Forgery) :
+    {Cmax : ℕ} (hfair : FairS wbar Cmax Lmax) (hQ : Qtot ≤ Cmax) (L : QueryLog SigningSpec) (forgery : SignedMessage) :
     GoodO parameter data wbar b0 Fail Qtot Lmax tg initial model L (finishGame parameter data L forgery) := by
   unfold finishGame
   exact goodO_liftHash parameter data wbar b0 Fail Qtot Lmax tg initial model hparse hdigest hkind hfair hQ L _ _
@@ -44,7 +44,7 @@ theorem goodO_advProg (hparse : ∀ p call, model.parse (pblk parameter data p c
       ∀ out ∈ support (interp tg initial model (finishRest parameter data m ρ digest) budget s1),
         out.1.1 = some none → (Lifetime.localDigestView digest).1 ∈ Fail)
     {Cmax : ℕ} (hfair : FairS wbar Cmax Lmax) (hQ : Qtot ≤ Cmax) :
-    ∀ (M : OracleComp (OracleWorld + SigningSpec) Forgery) (L : QueryLog SigningSpec),
+    ∀ (M : OracleComp (OracleWorld + SigningSpec) SignedMessage) (L : QueryLog SigningSpec),
       NoRepeat M (L.map Sigma.fst) →
         GoodO parameter data wbar b0 Fail Qtot Lmax tg initial model L (advProg parameter data M L) := by
   intro M

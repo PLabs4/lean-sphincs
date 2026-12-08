@@ -1,7 +1,7 @@
 module
 
 public import Model.SignatureScheme
-public import Proof.Generic.Forgery
+public import Proof.Generic.SignedMessage
 public import Proof.Generic.DigestBytes
 @[expose] public section
 
@@ -43,11 +43,11 @@ instance shakeOverPermutation : HasQuery ShakeCallSpec (OracleComp RandomPermuta
 signer and the verifier with their hash calls computed over `π`, and the winning condition: at most
 `signatureLimit` requests, and a forgery that the signer did not return. -/
 noncomputable def rpmScheme :
-    SignatureScheme MasterSeed PublicKey Seeded.SecretKey Message (Option Signature) Forgery where
+    SignatureScheme MasterSeed PublicKey Seeded.SecretKey Message (Option Signature) SignedMessage where
   sampleSeed := sampleMasterSeed
   generateKeys seed := Seeded.keygenFromSeed seed
   sign secretKey message := Seeded.sign secretKey message
-  verify publicKey forgery := Concrete.verify publicKey forgery.message forgery.signature
+  verify publicKey signed := Concrete.verify publicKey signed.message signed.signature
   winningCondition log forgery :=
     decide (SigningTranscript.Valid log ∧ ¬SigningTranscript.Contains log forgery)
 

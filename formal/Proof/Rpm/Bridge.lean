@@ -161,13 +161,13 @@ theorem simulateQ_hashW_keccakOnly {β : Type} (X : OracleComp HashSpec β) :
     rfl
 
 theorem gameCore_eq
-    (main : PublicKey → OracleComp (World HashOutput ShakeOutput + SigningSpec) Forgery) :
+    (main : PublicKey → OracleComp (World HashOutput ShakeOutput + SigningSpec) SignedMessage) :
     Game.gameCore ⟨main⟩ = romGame shakePrefix scheme main := by
   simp only [Game.gameCore, romGame, scheme, Transfer.signingOracle, Game.signingOracle,
     simulateQ_hashW_keygen, simulateQ_hashW_sign, simulateQ_hashW_keccakOnly]
 
 theorem experiment_eq
-    (main : PublicKey → OracleComp (World HashOutput ShakeOutput + SigningSpec) Forgery) :
+    (main : PublicKey → OracleComp (World HashOutput ShakeOutput + SigningSpec) SignedMessage) :
     Game.experiment ⟨main⟩ = romExperiment shakePrefix scheme main := by
   unfold Game.experiment romExperiment
   rw [countedOracle_eq, gameCore_eq]
@@ -176,7 +176,7 @@ theorem experiment_eq
 experiment makes at most `q ≥ 1` hash calls, the honest parties' included, wins with at most `q / 2^bits`. -/
 theorem romBound_of_bits {bits : ℕ} (h : Game.HasClassicalSecurityBits bits) (q : ℕ)
     (hq : 1 ≤ q)
-    (main : PublicKey → OracleComp (World HashOutput ShakeOutput + SigningSpec) Forgery)
+    (main : PublicKey → OracleComp (World HashOutput ShakeOutput + SigningSpec) SignedMessage)
     (hsupp : ∀ r ∈ support (romExperiment shakePrefix scheme main), r.2 ≤ q) :
     Pr{let r ← romExperiment shakePrefix scheme main}[r.1 = true] ≤
       q / ((2 ^ bits : ℕ) : ℝ≥0∞) := by

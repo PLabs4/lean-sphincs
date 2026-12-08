@@ -132,8 +132,8 @@ theorem outside_stopped_map {A α β : Type}
         exact ih _ _ cache
 
 
-/-- Forgery, signing log and verifier answer of the graph-view game. -/
-abbrev Outcome := Forgery × QueryLog SigningSpec × Bool
+/-- SignedMessage, signing log and verifier answer of the graph-view game. -/
+abbrev Outcome := SignedMessage × QueryLog SigningSpec × Bool
 
 def outcomeWins (outcome : Outcome) : Bool :=
   decide (SigningTranscript.Valid outcome.2.1 ∧ ¬SigningTranscript.Contains outcome.2.1 outcome.1) &&

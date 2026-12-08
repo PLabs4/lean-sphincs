@@ -16,18 +16,18 @@ open scoped ENNReal
 
 namespace leanSphincs.Model
 
-variable {Seed PublicKey SecretKey SigningRequest SigningResponse Forgery : Type}
+variable {Seed PublicKey SecretKey SigningRequest SigningResponse SignedMessage : Type}
 
 /-- The game: key generation, then the adversary, which queries coins, `π`, `π⁻¹` and the signing
 oracle (each request and answer logged), then the verification of its forgery. -/
 noncomputable def forgeryGame
-    (scheme : SignatureScheme Seed PublicKey SecretKey SigningRequest SigningResponse Forgery)
+    (scheme : SignatureScheme Seed PublicKey SecretKey SigningRequest SigningResponse SignedMessage)
     (adversary : PublicKey →
-      OracleComp (RandomPermutationOracles + (SigningRequest →ₒ SigningResponse)) Forgery) :
+      OracleComp (RandomPermutationOracles + (SigningRequest →ₒ SigningResponse)) SignedMessage) :
       OracleComp RandomPermutationOracles Bool := do
   let seed ← liftM scheme.sampleSeed
   let (pk, secretKey) ← scheme.generateKeys seed
-  let ((forgery, log) : Forgery × QueryLog (SigningRequest →ₒ SigningResponse)) ←
+  let ((forgery, log) : SignedMessage × QueryLog (SigningRequest →ₒ SigningResponse)) ←
     (simulateQ
       (QueryImpl.ofLift RandomPermutationOracles
         (WriterT (QueryLog (SigningRequest →ₒ SigningResponse))
@@ -52,10 +52,10 @@ itself makes at most `q` calls of `π` and `π⁻¹` and at most `maxSignings` s
 path, wins with probability at most `(q + slack) · 2^-securityBits`. The calls of key generation, of
 the signer and of the final verification are not charged to `q`. -/
 def StronglyUnforgeable
-    (scheme : SignatureScheme Seed PublicKey SecretKey SigningRequest SigningResponse Forgery)
+    (scheme : SignatureScheme Seed PublicKey SecretKey SigningRequest SigningResponse SignedMessage)
     (maxSignings slack securityBits : ℕ) : Prop :=
   ∀ q : ℕ, ∀ adversary : PublicKey →
-      OracleComp (RandomPermutationOracles + (SigningRequest →ₒ SigningResponse)) Forgery,
+      OracleComp (RandomPermutationOracles + (SigningRequest →ₒ SigningResponse)) SignedMessage,
     (∀ pk : PublicKey, QueryCostAtMost (adversary pk) adversaryPermutationCost q) →
     (∀ pk : PublicKey, QueryCostAtMost (adversary pk) signingRequestCost maxSignings) →
       Pr{let b ← runWithRandomPermutation (forgeryGame scheme adversary)}[b = true] ≤

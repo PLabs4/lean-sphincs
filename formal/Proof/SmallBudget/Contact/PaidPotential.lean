@@ -111,7 +111,7 @@ def SignPaysF (Φ : PotF) : Prop :=
 def FinalPaysF (Φ : PotF) (G : FinalF) : Prop :=
   ∀ budget (s : State) (P : List Pair) (Ms : List Message) (L : QueryLog SigningSpec) (d : Multiset View)
     (R : List Coordinate),
-    BInvF K data Qtot model s P Ms d R budget → ∀ (forgery : Forgery) (verified : Bool),
+    BInvF K data Qtot model s P Ms d R budget → ∀ (forgery : SignedMessage) (verified : Bool),
       G (some (forgery, L, verified)) R s ≤ Φ s P Ms L d R budget
 
 /-- Any other ordinary query is paid, up to the weight of its entry at the budget before it. -/
@@ -371,7 +371,7 @@ theorem goodXF_ordinary (hMp : model.parse = HiddenGraph.parse K.p (candidateAct
       _ = _ := by ring
 
 theorem goodXF_pure (hfin : FinalPaysF K data Qtot model Φ G) (L : QueryLog SigningSpec)
-    (forgery : Forgery) (verified : Bool) :
+    (forgery : SignedMessage) (verified : Bool) :
     GoodXF K data Qtot model w Φ G L (pure (forgery, L, verified)) := by
   intro budget s P Ms d R hB
   rw [interp_pure, OracleComp.tsum_prEvent_pure_mul]
@@ -464,7 +464,7 @@ theorem goodXF_advProg (hMp : model.parse = HiddenGraph.parse K.p (candidateActi
     (hGstore : ∀ o R (s : State) x u, s.cache x = none → G o R s ≤ G o R (s.store x u))
     (hnewp : NewPairPaysF K data Qtot model payN Φ) (hord : OrdinaryPaysF K data Qtot model w Φ)
     (hsign : SignPaysF K data Qtot model Φ) (hfin : FinalPaysF K data Qtot model Φ G) :
-    ∀ (M : OracleComp (OracleWorld + SigningSpec) Forgery) (L : QueryLog SigningSpec),
+    ∀ (M : OracleComp (OracleWorld + SigningSpec) SignedMessage) (L : QueryLog SigningSpec),
       NoRepeat M (L.map Sigma.fst) →
         GoodXF K data Qtot model w Φ G L (advProg K.p data M L) := by
   intro M
@@ -503,7 +503,7 @@ theorem final_le_startF (hMp : model.parse = HiddenGraph.parse K.p (candidateAct
     (hGstore : ∀ o R (s : State) x u, s.cache x = none → G o R s ≤ G o R (s.store x u))
     (hnewp : NewPairPaysF K data total model payN Φ) (hord : OrdinaryPaysF K data total model w Φ)
     (hsign : SignPaysF K data total model Φ) (hfin : FinalPaysF K data total model Φ G)
-    (M : OracleComp (OracleWorld + SigningSpec) Forgery) (hnr : NoRepeat M []) (known : HiddenReveal.Knowledge Coordinate)
+    (M : OracleComp (OracleWorld + SigningSpec) SignedMessage) (hnr : NoRepeat M []) (known : HiddenReveal.Knowledge Coordinate)
     (hinv : K.Inv (DebtState.start K.initial known)) :
     ∑' out, Pr{let x ← interp K.tg K.initial model (advProg K.p data M []) total (DebtState.start K.initial known)}[x = out] *
         G out.1.1 out.1.2.1 out.2 ≤

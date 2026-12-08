@@ -115,12 +115,12 @@ def keccakOnly : QueryImpl HashSpec (OracleComp TwoHash) :=
 verifier, and the winning condition: at most `signatureLimit` requests, and a forgery that the signer
 did not return. -/
 noncomputable def scheme : SchemeWithTwoHashes HashOutput ShakeOutput ShakeRead MasterSeed PublicKey
-    Seeded.SecretKey Message (Option Signature) Forgery where
+    Seeded.SecretKey Message (Option Signature) SignedMessage where
   sample := sampleMasterSeed
   keygen seed := (Seeded.keygenFromSeed seed : OracleComp SchemeHashSpec _)
   sign sk message := (Seeded.sign sk message : OracleComp SchemeHashSpec _)
-  verify pk forgery := simulateQ keccakOnly
-    (Concrete.verify pk forgery.message forgery.signature : OracleComp HashSpec Bool)
+  verify pk signed := simulateQ keccakOnly
+    (Concrete.verify pk signed.message signed.signature : OracleComp HashSpec Bool)
   win log forgery :=
     decide (SigningTranscript.Valid log ∧ ¬SigningTranscript.Contains log forgery)
 

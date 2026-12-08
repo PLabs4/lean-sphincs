@@ -25,13 +25,13 @@ noncomputable def withQueryCost {ι : Type} {spec : OracleSpec.{0, 0} ι} {α : 
       let r ← next u
       pure (r.1, cost t + r.2)) oa
 
-variable {Seed PublicKey SecretKey SigningRequest Signature Forgery : Type}
+variable {Seed PublicKey SecretKey SigningRequest Signature SignedMessage : Type}
 
 /-- Signing within `calls` permutation calls except with probability `failure`: for every request,
 after key generation from a uniform seed, the signer returns no signature or makes more than `calls`
 calls of `π` with probability at most `failure`, over the seed and the random permutation. -/
 def SignsWithin
-    (scheme : SignatureScheme Seed PublicKey SecretKey SigningRequest (Option Signature) Forgery)
+    (scheme : SignatureScheme Seed PublicKey SecretKey SigningRequest (Option Signature) SignedMessage)
     (calls : ℕ) (failure : ℝ≥0∞) : Prop :=
   ∀ request : SigningRequest,
     Pr{let out ← runWithRandomPermutation (do

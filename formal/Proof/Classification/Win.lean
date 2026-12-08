@@ -893,7 +893,7 @@ theorem bad_of_accepted (hb : 0 < keptHeight topLayer) (keyOutput : HashOutput) 
     (hcached : CachedQueries (sampleModel keyOutput highs) table cacheF entries)
     (hguess : NoHiddenGuess (sampleModel keyOutput highs) table
       (knownOf fixed) reveals entries)
-    (forgery : Forgery) (log : QueryLog SigningSpec)
+    (forgery : SignedMessage) (log : QueryLog SigningSpec)
     (htrace : ∀ input ∈ SignatureWitness.trace f ⟨(sampleData keyOutput fixed highs remaining).root,
       truncateHash keyOutput⟩ forgery.message forgery.signature, Sum.inl input ∈ entries)
     (hgood : LogGood f (truncateHash keyOutput) seed (sampleData keyOutput fixed highs remaining)

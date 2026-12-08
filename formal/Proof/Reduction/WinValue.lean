@@ -208,20 +208,20 @@ theorem row_le {α : Type} (E : α → Prop) (parameter : PublicParameter) (data
 open Internalize ForsPotential
 
 noncomputable def finishBool (parameter : PublicParameter) (data : PublicData) (L : QueryLog SigningSpec)
-    (forgery : Forgery) : OracleComp CostSpec Bool := do
+    (forgery : SignedMessage) : OracleComp CostSpec Bool := do
   let verified ← liftM (Concrete.verify (⟨data.root, parameter⟩ : PublicKey) forgery.message
     forgery.signature : OracleComp HashSpec Bool)
   return decide (SigningTranscript.Valid L ∧ ¬SigningTranscript.Contains L forgery) && verified
 
 /-- The rest of the deterministic game from an adversary computation and a log prefix. -/
 noncomputable def advDet (parameter : PublicParameter) (data : PublicData) (rnd : Det.RTable)
-    (M : OracleComp AdvSpec Forgery) (L : QueryLog SigningSpec) : OracleComp CostSpec Bool :=
+    (M : OracleComp AdvSpec SignedMessage) (L : QueryLog SigningSpec) : OracleComp CostSpec Bool :=
   (simulateQ (Det.costInteractionDet parameter data rnd) M).run >>= fun r =>
     finishBool parameter data (L ++ r.2) r.1
 
 /-- The rest of the fresh-randomizer game from an adversary computation and a log prefix. -/
 noncomputable def advRand (parameter : PublicParameter) (data : PublicData)
-    (M : OracleComp AdvSpec Forgery) (L : QueryLog SigningSpec) : OracleComp CostSpec Bool :=
+    (M : OracleComp AdvSpec SignedMessage) (L : QueryLog SigningSpec) : OracleComp CostSpec Bool :=
   (simulateQ (costInteraction parameter data) M).run >>= fun r =>
     finishBool parameter data (L ++ r.2) r.1
 
@@ -245,7 +245,7 @@ theorem costRest_eq (parameter : PublicParameter) (data : PublicData) (adversary
 
 omit [ShakeTable] in
 theorem advDet_pure (parameter : PublicParameter) (data : PublicData) (rnd : Det.RTable)
-    (forgery : Forgery) (L : QueryLog SigningSpec) :
+    (forgery : SignedMessage) (L : QueryLog SigningSpec) :
     advDet parameter data rnd (pure forgery) L = finishBool parameter data L forgery := by
   unfold advDet
   rw [simulateQ_pure, WriterT.run_pure, pure_bind]
@@ -253,7 +253,7 @@ theorem advDet_pure (parameter : PublicParameter) (data : PublicData) (rnd : Det
 
 omit [ShakeTable] in
 theorem advRand_pure (parameter : PublicParameter) (data : PublicData)
-    (forgery : Forgery) (L : QueryLog SigningSpec) :
+    (forgery : SignedMessage) (L : QueryLog SigningSpec) :
     advRand parameter data (pure forgery) L = finishBool parameter data L forgery := by
   unfold advRand
   rw [simulateQ_pure, WriterT.run_pure, pure_bind]
@@ -261,7 +261,7 @@ theorem advRand_pure (parameter : PublicParameter) (data : PublicData)
 
 omit [ShakeTable] in
 theorem advDet_world (parameter : PublicParameter) (data : PublicData) (rnd : Det.RTable)
-    (t : OracleWorld.Domain) (next : OracleWorld.Range t → OracleComp AdvSpec Forgery)
+    (t : OracleWorld.Domain) (next : OracleWorld.Range t → OracleComp AdvSpec SignedMessage)
     (L : QueryLog SigningSpec) :
     advDet parameter data rnd (liftM (AdvSpec.query (.inl t)) >>= next) L =
       ordinaryCostSource t >>= fun v => advDet parameter data rnd (next v) L := by
@@ -273,7 +273,7 @@ theorem advDet_world (parameter : PublicParameter) (data : PublicData) (rnd : De
 
 omit [ShakeTable] in
 theorem advRand_world (parameter : PublicParameter) (data : PublicData)
-    (t : OracleWorld.Domain) (next : OracleWorld.Range t → OracleComp AdvSpec Forgery)
+    (t : OracleWorld.Domain) (next : OracleWorld.Range t → OracleComp AdvSpec SignedMessage)
     (L : QueryLog SigningSpec) :
     advRand parameter data (liftM (AdvSpec.query (.inl t)) >>= next) L =
       ordinaryCostSource t >>= fun v => advRand parameter data (next v) L := by
@@ -285,7 +285,7 @@ theorem advRand_world (parameter : PublicParameter) (data : PublicData)
 
 omit [ShakeTable] in
 theorem advDet_sign (parameter : PublicParameter) (data : PublicData) (rnd : Det.RTable)
-    (message : Message) (next : Option Signature → OracleComp AdvSpec Forgery)
+    (message : Message) (next : Option Signature → OracleComp AdvSpec SignedMessage)
     (L : QueryLog SigningSpec) :
     advDet parameter data rnd (liftM (AdvSpec.query (.inr message)) >>= next) L =
       Det.signCostDet parameter data rnd message >>= fun r =>
@@ -303,7 +303,7 @@ theorem advDet_sign (parameter : PublicParameter) (data : PublicData) (rnd : Det
 
 omit [ShakeTable] in
 theorem advRand_sign (parameter : PublicParameter) (data : PublicData)
-    (message : Message) (next : Option Signature → OracleComp AdvSpec Forgery)
+    (message : Message) (next : Option Signature → OracleComp AdvSpec SignedMessage)
     (L : QueryLog SigningSpec) :
     advRand parameter data (liftM (AdvSpec.query (.inr message)) >>= next) L =
       signCostSource parameter data message >>= fun r =>
@@ -321,7 +321,7 @@ theorem advRand_sign (parameter : PublicParameter) (data : PublicData)
 
 omit [ShakeTable] in
 theorem advDet_update (parameter : PublicParameter) (data : PublicData) :
-    ∀ (M : OracleComp AdvSpec Forgery) (S : List Message) (L : QueryLog SigningSpec) (rnd : Det.RTable)
+    ∀ (M : OracleComp AdvSpec SignedMessage) (S : List Message) (L : QueryLog SigningSpec) (rnd : Det.RTable)
       (m : Message) (row : HashOutput), NoRepeat M S → m ∈ S →
       advDet parameter data (Function.update rnd m row) M L = advDet parameter data rnd M L := by
   intro M
@@ -351,7 +351,7 @@ noncomputable instance ltableSampleable : SampleableType Det.LTable := Sampleabl
 omit [ShakeTable] in
 theorem avg_advDet (E : Bool → Prop) (parameter : PublicParameter) (data : PublicData)
     (highs : Det.LTable) :
-    ∀ (M : OracleComp AdvSpec Forgery) (S : List Message) (L : QueryLog SigningSpec), NoRepeat M S → ∀ b,
+    ∀ (M : OracleComp AdvSpec SignedMessage) (S : List Message) (L : QueryLog SigningSpec), NoRepeat M S → ∀ b,
       ∑' lows, Pr{let x ← ($ᵗ Det.LTable : ProbComp Det.LTable)}[x = lows] *
           val g c E (advDet parameter data (Det.joinTable lows highs) M L) b ≤
         val g c E (advRand parameter data M L) b := by
@@ -532,7 +532,7 @@ def MemoInv (parameter : PublicParameter) (data : PublicData) (rnd : Det.RTable)
 
 omit [ShakeTable] in
 theorem finishBool_le (parameter : PublicParameter) (data : PublicData) (L L' : QueryLog SigningSpec)
-    (forgery : Forgery) (hmem : ∀ e, e ∈ L ↔ e ∈ L') (hlen : L'.length ≤ L.length) (b : ℕ) :
+    (forgery : SignedMessage) (hmem : ∀ e, e ∈ L ↔ e ∈ L') (hlen : L'.length ≤ L.length) (b : ℕ) :
     val g c (· = true) (finishBool parameter data L forgery) b ≤
       val g c (· = true) (finishBool parameter data L' forgery) b := by
   unfold finishBool
@@ -550,7 +550,7 @@ theorem finishBool_le (parameter : PublicParameter) (data : PublicData) (L L' : 
 open Memo in
 omit [ShakeTable] in
 theorem memo_le (parameter : PublicParameter) (data : PublicData) (rnd : Det.RTable) :
-    ∀ (M : OracleComp AdvSpec Forgery) (record : Record) (L L' : QueryLog SigningSpec),
+    ∀ (M : OracleComp AdvSpec SignedMessage) (record : Record) (L L' : QueryLog SigningSpec),
       MemoInv g c parameter data rnd record L L' → ∀ b,
         val g c (· = true) (advDet parameter data rnd M L) b ≤
           val g c (· = true) (advDet parameter data rnd (Prod.fst <$> (simulateQ memoImpl M).run record) L') b := by

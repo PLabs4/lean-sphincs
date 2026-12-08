@@ -917,7 +917,7 @@ theorem goodHW_ordinary (hparse : ∀ p call, model.parse (pblk parameter data p
           · refine le_add_left (le_of_eq ?_)
             simp only [mul_left_comm _ b0, ENNReal.tsum_mul_left]
 
-theorem goodHW_pure (hw : w ≤ 1) (L : QueryLog SigningSpec) (forgery : Forgery) (verified : Bool) :
+theorem goodHW_pure (hw : w ≤ 1) (L : QueryLog SigningSpec) (forgery : SignedMessage) (verified : Bool) :
     GoodHW parameter data Qtot w b0 Fail Lmax tg initial model L (pure (forgery, L, verified)) := by
   intro budget s P Ms d R hprep hP hM hD hT
   rw [wflag_pure, mul_zero, add_zero, interp_pure, OracleComp.tsum_prEvent_pure_mul]
@@ -1073,7 +1073,7 @@ theorem goodHW_sign (hparse : ∀ p call, model.parse (pblk parameter data p cal
 theorem goodHW_finish (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     (hdigest : ∀ p call, tg.digest (pblk parameter data p call))
-    {Cmax : ℕ} (hfair : FairS w Cmax Lmax) (hQ : Qtot / 2 ≤ Cmax) (L : QueryLog SigningSpec) (forgery : Forgery) :
+    {Cmax : ℕ} (hfair : FairS w Cmax Lmax) (hQ : Qtot / 2 ≤ Cmax) (L : QueryLog SigningSpec) (forgery : SignedMessage) :
     GoodHW parameter data Qtot w b0 Fail Lmax tg initial model L (finishGame parameter data L forgery) := by
   unfold finishGame
   exact goodHW_liftHash parameter data Qtot w b0 Fail Lmax tg initial model hparse hkind hdigest hfair hQ L _ _
@@ -1087,7 +1087,7 @@ theorem goodHW_advProg (hparse : ∀ p call, model.parse (pblk parameter data p 
       ∀ out ∈ support (interp tg initial model (finishRest parameter data m ρ digest) budget s1),
         out.1.1 = some none → (Lifetime.localDigestView digest).1 ∈ Fail)
     {Cmax : ℕ} (hfair : FairS w Cmax Lmax) (hQ : Qtot / 2 ≤ Cmax) :
-    ∀ (M : OracleComp (OracleWorld + SigningSpec) Forgery) (L : QueryLog SigningSpec),
+    ∀ (M : OracleComp (OracleWorld + SigningSpec) SignedMessage) (L : QueryLog SigningSpec),
       NoRepeat M (L.map Sigma.fst) →
         GoodHW parameter data Qtot w b0 Fail Lmax tg initial model L (advProg parameter data M L) := by
   intro M

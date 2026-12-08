@@ -25,12 +25,12 @@ section Program
 
 variable (parameter : PublicParameter) (data : PublicData)
 
-noncomputable def finishGame (L : QueryLog SigningSpec) (forgery : Forgery) : OracleComp CostSpec HiddenBridge.Outcome := do
+noncomputable def finishGame (L : QueryLog SigningSpec) (forgery : SignedMessage) : OracleComp CostSpec HiddenBridge.Outcome := do
   let verified ← liftM (Concrete.verify (⟨data.root, parameter⟩ : PublicKey) forgery.message forgery.signature :
     OracleComp HashSpec Bool)
   return (forgery, L, verified)
 
-noncomputable def advProg (M : OracleComp (OracleWorld + SigningSpec) Forgery) (L : QueryLog SigningSpec) :
+noncomputable def advProg (M : OracleComp (OracleWorld + SigningSpec) SignedMessage) (L : QueryLog SigningSpec) :
     OracleComp CostSpec HiddenBridge.Outcome :=
   (simulateQ (costInteraction parameter data) M).run >>= fun r => finishGame parameter data (L ++ r.2) r.1
 
@@ -42,13 +42,13 @@ theorem costRestX_eq (adversary : Adversary) :
   rcases r with ⟨forgery, log⟩
   simp only [List.nil_append]
 
-theorem advProg_pure (forgery : Forgery) (L : QueryLog SigningSpec) :
+theorem advProg_pure (forgery : SignedMessage) (L : QueryLog SigningSpec) :
     advProg parameter data (pure forgery) L = finishGame parameter data L forgery := by
   unfold advProg
   rw [simulateQ_pure, WriterT.run_pure, pure_bind]
   simp
 
-theorem advProg_draw (draw : ℕ) (next : Fin (draw + 1) → OracleComp (OracleWorld + SigningSpec) Forgery)
+theorem advProg_draw (draw : ℕ) (next : Fin (draw + 1) → OracleComp (OracleWorld + SigningSpec) SignedMessage)
     (L : QueryLog SigningSpec) :
     advProg parameter data (liftM ((OracleWorld + SigningSpec).query (.inl (.inl draw))) >>= next) L =
       liftM (CostSpec.query (.inl (.inl draw))) >>= fun v => advProg parameter data (next v) L := by
@@ -59,7 +59,7 @@ theorem advProg_draw (draw : ℕ) (next : Fin (draw + 1) → OracleComp (OracleW
   simp only [bind_map_left, bind_assoc]
   rfl
 
-theorem advProg_hash (bytes : HashInput) (next : HashOutput → OracleComp (OracleWorld + SigningSpec) Forgery)
+theorem advProg_hash (bytes : HashInput) (next : HashOutput → OracleComp (OracleWorld + SigningSpec) SignedMessage)
     (L : QueryLog SigningSpec) :
     advProg parameter data (liftM ((OracleWorld + SigningSpec).query (.inl (.inr bytes))) >>= next) L =
       liftM (CostSpec.query (.inl (.inr (.inl bytes)))) >>= fun v => advProg parameter data (next v) L := by
@@ -70,7 +70,7 @@ theorem advProg_hash (bytes : HashInput) (next : HashOutput → OracleComp (Orac
   simp only [bind_map_left, bind_assoc]
   rfl
 
-theorem advProg_sign (message : Message) (next : Option Signature → OracleComp (OracleWorld + SigningSpec) Forgery)
+theorem advProg_sign (message : Message) (next : Option Signature → OracleComp (OracleWorld + SigningSpec) SignedMessage)
     (L : QueryLog SigningSpec) :
     advProg parameter data (liftM ((OracleWorld + SigningSpec).query (.inr message)) >>= next) L =
       signCostSource parameter data message >>= fun r => advProg parameter data (next r) (L ++ [⟨message, r⟩]) := by

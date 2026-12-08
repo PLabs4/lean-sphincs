@@ -111,15 +111,15 @@ theorem simulateQ_rpm_sign (σ : Equiv.Perm KeccakState) (sk : Seeded.SecretKey)
     (idShake (shakeOf σ)) (fixedHom (keccakOf σ) (shakeOf σ)) sk m
 
 theorem simulateQ_rpm_verify (σ : Equiv.Perm KeccakState) (pk : PublicKey)
-    (forgery : leanSphincs.Forgery) :
-    simulateQ (permutationImpl σ) (rpmScheme.verify pk forgery) =
-      pure (@Concrete.verify _ Id _ (idHash (keccakOf σ)) pk forgery.message forgery.signature) := by
+    (signed : leanSphincs.SignedMessage) :
+    simulateQ (permutationImpl σ) (rpmScheme.verify pk signed) =
+      pure (@Concrete.verify _ Id _ (idHash (keccakOf σ)) pk signed.message signed.signature) := by
   rw [rpmScheme_eq_overPermutation]
   refine (simulateQ_permutationImpl_twoHash σ _).trans (congrArg pure ?_)
   refine (simulateQ_fixed_keccakOnly (keccakOf σ) (shakeOf σ) _).trans ?_
   exact @Security.Natural.SchemeHom.map_verify _ _ _ _ _ _ (@shakeTableCall _ ⟨shakeOf σ⟩)
     (idHash (keccakOf σ)) (idShake (shakeOf σ)) (tableEvalHom (keccakOf σ) (shakeOf σ)) pk
-    forgery.message forgery.signature
+    signed.message signed.signature
 
 /-- The proofs' Keccak-256 over `σ`: the digest of the sponge over `σ`, read as a number. -/
 theorem keccakOf_eq (σ : Equiv.Perm KeccakState) (x : HashInput) :

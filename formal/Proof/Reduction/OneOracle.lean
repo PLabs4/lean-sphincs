@@ -22,7 +22,7 @@ namespace Security
 
 /-- An adversary of the one-oracle world: from the public key, it outputs a forgery. -/
 structure Adversary where
-  main : PublicKey → OracleComp (OracleWorld + SigningSpec) Forgery
+  main : PublicKey → OracleComp (OracleWorld + SigningSpec) SignedMessage
 
 /-- The lazily sampled random oracle, at a cost of one per hash query; uniform randomness is free. -/
 noncomputable def countedOracle :=
@@ -38,7 +38,7 @@ noncomputable def signingOracle [ShakeTable] (sk : Seeded.SecretKey) :
 noncomputable def gameCore [ShakeTable] (adversary : Adversary) : OracleComp OracleWorld Bool := do
   let seed ← liftM sampleMasterSeed
   let (pk, sk) ← liftM (Seeded.keygenFromSeed seed : OracleComp HashSpec (PublicKey × Seeded.SecretKey))
-  let ((forgery, log) : Forgery × QueryLog SigningSpec) ←
+  let ((forgery, log) : SignedMessage × QueryLog SigningSpec) ←
     (simulateQ (QueryImpl.ofLift OracleWorld
       (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) + signingOracle sk)
       (adversary.main pk)).run

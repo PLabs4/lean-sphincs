@@ -396,14 +396,14 @@ theorem leftRun_longQuery {input : HashInput} (h : ¬IsShort input) (cache : Que
 
 /-- The verifier and the final transcript test. -/
 noncomputable def verifyPart (publicKey : PublicKey)
-    (output : Forgery × QueryLog SigningSpec) : OracleComp OracleWorld Bool := do
+    (output : SignedMessage × QueryLog SigningSpec) : OracleComp OracleWorld Bool := do
   let verified ← liftM (Concrete.verify publicKey output.1.message output.1.signature :
     OracleComp HashSpec Bool)
   return decide (SigningTranscript.Valid output.2 ∧ ¬SigningTranscript.Contains output.2 output.1) &&
     verified
 
 omit [ShakeTable] in
-theorem OnlyW.verifyPart (publicKey : PublicKey) (output : Forgery × QueryLog SigningSpec) :
+theorem OnlyW.verifyPart (publicKey : PublicKey) (output : SignedMessage × QueryLog SigningSpec) :
     OnlyW (verifyPart publicKey output) :=
   OnlyW.bind (OnlyW.liftHash (Short.Only.verify _ _ _)) (fun _ => OnlyW.pure' _)
 

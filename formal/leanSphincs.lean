@@ -88,8 +88,8 @@ public import Proof.CoverPotential.Price
 public import Proof.CoverPotential.StartValue
 public import Proof.Generic.Definitions
 public import Proof.Generic.DigestBytes
-public import Proof.Generic.Forgery
 public import Proof.Generic.OverPermutation
+public import Proof.Generic.SignedMessage
 public import Proof.GraphView.Cache
 public import Proof.GraphView.Correctness
 public import Proof.GraphView.Cost
@@ -215,8 +215,8 @@ public import Proof.Signing.Defs
 public import Proof.Signing.Main
 public import Proof.Signing.Numbers
 public import Proof.Signing.Potential
-public import Proof.Signing.SearchRule
 public import Proof.Signing.SearchCount
+public import Proof.Signing.SearchRule
 public import Proof.Signing.Searches
 public import Proof.Signing.Sign
 public import Proof.Signing.Transfer

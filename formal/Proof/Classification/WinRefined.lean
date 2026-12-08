@@ -431,7 +431,7 @@ theorem badA_of_accepted [ShakeTable] (hb : 0 < keptHeight topLayer) (keyOutput 
     (hknown : ∀ c v, known c = some v → knownOf fixed c = some v ∨
       AboveWord results c)
     (hguess : NoHiddenGuess (sampleModel keyOutput highs) table known reveals entries)
-    (forgery : Forgery) (log : QueryLog SigningSpec)
+    (forgery : SignedMessage) (log : QueryLog SigningSpec)
     (htrace : ∀ input ∈ SignatureWitness.trace f ⟨(sampleData keyOutput fixed highs remaining).root,
       truncateHash keyOutput⟩ forgery.message forgery.signature, Sum.inl input ∈ entries)
     (hgood : LogGood f (truncateHash keyOutput) seed (sampleData keyOutput fixed highs remaining)

@@ -883,7 +883,7 @@ theorem goodO_ordinary (hparse : ∀ p call, model.parse (pblk parameter data p 
           refine le_add_left (le_of_eq ?_)
           simp only [mul_left_comm _ b0, ENNReal.tsum_mul_left]
 
-theorem goodO_pure (hw : w ≤ 1) (L : QueryLog SigningSpec) (forgery : Forgery) (verified : Bool) :
+theorem goodO_pure (hw : w ≤ 1) (L : QueryLog SigningSpec) (forgery : SignedMessage) (verified : Bool) :
     GoodO parameter data w b0 Fail Qtot Lmax tg initial model L (pure (forgery, L, verified)) := by
   intro budget s P Ms d R hprep hP hM hD hC
   rw [interp_pure, OracleComp.tsum_prEvent_pure_mul]

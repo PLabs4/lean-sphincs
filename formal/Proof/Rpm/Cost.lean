@@ -677,7 +677,7 @@ theorem rpm_sign_cost (sk : Seeded.SecretKey) (message : Message) :
   exact simulateQ_twoHashOverPermutation_cost _ _ _ (CostAtMost.sign sk message)
 
 /-- The verifier over `π` makes at most `verifierCost` permutation calls on every path. -/
-theorem rpm_verify_cost (pk : PublicKey) (forgery : Forgery) :
+theorem rpm_verify_cost (pk : PublicKey) (forgery : SignedMessage) :
     QueryCostAtMost (rpmScheme.verify pk forgery) permutationCallCost verifierCost := by
   rw [rpmScheme_eq_overPermutation]
   exact simulateQ_twoHashOverPermutation_cost _ _ _
