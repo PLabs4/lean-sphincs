@@ -13,7 +13,7 @@ spec.py is the only place the parameters are written. After a change (Python nee
 ```sh
 python3 scripts/check.py --write     # the verifier, its tests, the statements Lean checks
 python3 evm/gen.py --measure         # the gas of the verifier (needs Foundry)
-(cd paper && pdflatex leanSphincs.tex)   # the article
+(cd paper && pdflatex leanSphincs.tex && pdflatex leanSphincs.tex)   # the article
 cd formal && lake exe cache get && lake build && cd .. && python3 scripts/check.py --built
 python3 scripts/check.py             # fails if anything above is stale
 ```

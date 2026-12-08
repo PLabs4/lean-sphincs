@@ -23,6 +23,8 @@ which hashes more than the one of `Spec.lean`.
 - `signingFastStandardUsers` and `signingFastAutomatedUsers` (`Statements/SigningCost.lean`): for a message fixed
   in advance, one signature after key generation is returned within 1,051,977 permutation calls (377,673 for
   automated users), except with probability `2^-144`.
+  **Todo:** the same for every signature of a key, with messages chosen by an adversary (a union bound over
+  715,800 messages fixed in advance only gives about `2^-124`).
 - `correctness` (`Statements/Correctness.lean`): a signature the signer returns is accepted.
 
 ## Check
