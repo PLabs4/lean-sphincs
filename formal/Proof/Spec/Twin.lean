@@ -5,8 +5,8 @@ public import Scheme.Spec
 @[expose] public section
 
 /-! The scheme of `Scheme/Spec.lean` with its two hashes as parameters: the same text, in any monad.
-`Scheme/Spec.lean` is this at the two sponges over the permutation (`Proof/Spec/TwinEq.lean`); the
-proofs run it with random oracles and with fixed functions. -/
+Under a fixed permutation `Scheme/Spec.lean` returns its value at the two sponges over that
+permutation (`Proof/Spec/LiftSpec.lean`); the proofs run it with fixed functions. -/
 
 open OracleComp OracleSpec
 
@@ -16,9 +16,6 @@ namespace leanSphincs.Spec
 structure Hashes (m : Type → Type) where
   keccak256 : Bytes → m Bytes
   shake256 : Bytes → ℕ → m Bytes
-
-/-- The two sponges over the permutation. -/
-def permHashes : Hashes Perm := ⟨keccak256, shake256⟩
 
 namespace Gen
 

@@ -30,7 +30,8 @@ example (ε : ℕ → ℝ≥0∞)
       ε Q + (Q ^ 2 : ℝ≥0∞) / 2 ^ 509 :=
   rpm_bound digestBytesEquivBitVec R S ε hrom main Q hQ
 
-/-- A random-oracle bound at the adversary's own count, at 159 bits, with the cap `k = 159`
+/-- A random-oracle bound at the adversary's own count, at 159 bits (an instance of the general
+theorem; the keys of `Statements/` are at 143 bits), with the cap `k = 159`
 (`2 · 159 + 2 + 159 ≤ 509`). -/
 example {slack maxRequests Kg s V : ℕ} (hrom : RomBoundAdv R.cut S 159 slack maxRequests)
     (hK : ∀ seed, QueryCostAtMost
@@ -48,7 +49,7 @@ example {slack maxRequests Kg s V : ℕ} (hrom : RomBoundAdv R.cut S 159 slack m
   stronglyUnforgeable_of_romBoundAdv digestBytesEquivBitVec R S (k := 159)
     (by norm_num) (by norm_num) hrom hK hs hV hsmall
 
-/-- The same at 128 bits with the cap `k = 128`. -/
+/-- The same instance at 128 bits with the cap `k = 128`. -/
 example {slack maxRequests Kg s V : ℕ} (hrom : RomBoundAdv R.cut S 128 slack maxRequests)
     (hK : ∀ seed, QueryCostAtMost
       ((S.overPermutation digestBytesEquivBitVec R.len R.rd).generateKeys seed)

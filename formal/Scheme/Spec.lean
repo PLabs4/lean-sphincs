@@ -270,8 +270,7 @@ def sign (sk : SecretKey) (m : Bytes) : Perm (Option Bytes) := do
     let some (sig2, _) ← signLayer sk index 2 M | pure none
     pure (some (R ++ fors ++ sig0 ++ sig1 ++ sig2))
 
-/-- One layer of the verifier: the root that the layer's signature, at offset `at` of `sig`, reaches
-from `M`. -/
+/-- One layer of the verifier: the root that the layer's signature `sig` reaches from `M`. -/
 def verifyLayer (P : Bytes) (index layer : ℕ) (M sig : Bytes) : Perm (Option Bytes) := do
   let (tree, leaf) := position index layer
   let some pk ← wotsPkFromSig P layer tree leaf M (sig.take (4 + V * N)) | pure none

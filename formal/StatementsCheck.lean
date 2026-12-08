@@ -6,18 +6,18 @@ theorem (`Statements/`), a definition of the model (`Model/`) or a parameter of 
 one written here. `#check` and `#print` do not show instance arguments (the key): the `example`s write it.
 -/
 
-/-! ## The five headline theorems -/
+/-! ## The headline theorems -/
 
 /--
-info: leanSphincs.standardUsers : leanSphincs.Model.StronglyUnforgeable leanSphincs.Rpm.rpmScheme leanSphincs.signatureLimit
-  (2 ^ 54) 143
+info: leanSphincs.standardUsers : leanSphincs.Model.StronglyUnforgeable
+  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.standard) 715800 (2 ^ 54) 143
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanSphincs.standardUsers
 
 /--
-info: leanSphincs.automatedUsers : leanSphincs.Model.StronglyUnforgeable leanSphincs.Rpm.rpmScheme leanSphincs.signatureLimit
-  (2 ^ 65) 143
+info: leanSphincs.automatedUsers : leanSphincs.Model.StronglyUnforgeable
+  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.automated) 1480000000 (2 ^ 65) 143
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanSphincs.automatedUsers
@@ -37,35 +37,22 @@ info: leanSphincs.costsAutomatedUsers : leanSphincs.Rpm.Cost.keygenCost = 231525
 #check @leanSphincs.costsAutomatedUsers
 
 /--
-info: @leanSphincs.correctness : ∀ [inst : leanSphincs.Params],
-  leanSphincs.Model.Correct leanSphincs.Rpm.rpmScheme fun message response =>
-    Option.map (fun signature => { message := message, signature := signature }) response
+info: leanSphincs.correctness : ∀ (profile : leanSphincs.Spec.Profile),
+  leanSphincs.Model.Correct (leanSphincs.Spec.scheme profile) fun message response =>
+    Option.map (fun signature => { message := message.toList, signature := signature }) response
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanSphincs.correctness
 
-/-! The same with the key written at every place it is an argument, and the security of the two keys with
-the signature limit as a number. -/
+/-! The scheme of the security and correctness theorems is the one of `Scheme/Spec.lean`. -/
 
-example :
-    leanSphincs.Model.StronglyUnforgeable (@leanSphincs.Rpm.rpmScheme leanSphincs.standardUsersKey)
-      (@leanSphincs.Params.signatureLimit leanSphincs.standardUsersKey) (2 ^ 54) 143 :=
-  leanSphincs.standardUsers
-
-example :
-    leanSphincs.Model.StronglyUnforgeable (@leanSphincs.Rpm.rpmScheme leanSphincs.automatedUsersKey)
-      (@leanSphincs.Params.signatureLimit leanSphincs.automatedUsersKey) (2 ^ 65) 143 :=
-  leanSphincs.automatedUsers
-
-example :
-    leanSphincs.Model.StronglyUnforgeable (@leanSphincs.Rpm.rpmScheme leanSphincs.standardUsersKey)
-      715800 (2 ^ 54) 143 :=
-  leanSphincs.standardUsers
-
-example :
-    leanSphincs.Model.StronglyUnforgeable (@leanSphincs.Rpm.rpmScheme leanSphincs.automatedUsersKey)
-      1480000000 (2 ^ 65) 143 :=
-  leanSphincs.automatedUsers
+example (p : leanSphincs.Spec.Profile) :
+    (leanSphincs.Spec.scheme p).generateKeys = fun seed ↦ leanSphincs.Spec.keygen seed.toList p.b := rfl
+example (p : leanSphincs.Spec.Profile) :
+    (leanSphincs.Spec.scheme p).sign = fun sk m ↦ leanSphincs.Spec.sign sk m.toList := rfl
+example (p : leanSphincs.Spec.Profile) :
+    (leanSphincs.Spec.scheme p).verify = fun pk f ↦ leanSphincs.Spec.verify pk f.message f.signature := rfl
+example : leanSphincs.Spec.Profile.standard.b = 9 ∧ leanSphincs.Spec.Profile.automated.b = 22 := ⟨rfl, rfl⟩
 
 example : @leanSphincs.Rpm.Cost.keygenCost leanSphincs.standardUsersKey = 282639 := leanSphincs.costsStandardUsers.1
 example : @leanSphincs.Rpm.Cost.signCost leanSphincs.standardUsersKey = 17180051408 := leanSphincs.costsStandardUsers.2.1
@@ -87,12 +74,6 @@ example : @leanSphincs.Model.SignsWithin leanSphincs.MasterSeed (@leanSphincs.Pu
     (@leanSphincs.Signature leanSphincs.automatedUsersKey) (@leanSphincs.SignedMessage leanSphincs.automatedUsersKey)
     (@leanSphincs.Rpm.rpmScheme leanSphincs.automatedUsersKey) 377673 ((2 : ENNReal)⁻¹ ^ 144) :=
   leanSphincs.signingFastAutomatedUsers
-
-example (P : leanSphincs.Params) :
-    leanSphincs.Model.Correct (@leanSphincs.Rpm.rpmScheme P)
-      (fun (message : leanSphincs.Message) (response : Option (@leanSphincs.Signature P)) ↦
-        response.map fun signature ↦ (⟨message, signature⟩ : @leanSphincs.SignedMessage P)) :=
-  @leanSphincs.correctness P
 
 /-! ## The scheme over the permutation
 
@@ -441,6 +422,41 @@ fun {Seed PublicKey SecretKey SigningRequest SigningResponse SignedMessage} sche
 -/
 #guard_msgs (whitespace := lax) in
 #print leanSphincs.Model.StronglyUnforgeable
+
+/-! The cost of signing (`Model/SigningCost.lean`). -/
+
+/--
+info: def leanSphincs.Model.withQueryCost : {ι : Type} →
+  {spec : OracleSpec ι} → {α : Type} → (ι → ℕ) → OracleComp spec α → OracleComp spec (α × ℕ) :=
+fun {ι} {spec} {α} cost oa =>
+  OracleComp.construct (fun a => pure (a, 0))
+    (fun t x next => do
+      let u ← liftM (OracleSpec.query t)
+      let r ← next u
+      pure (r.1, cost t + r.2))
+    oa
+-/
+#guard_msgs (whitespace := lax) in
+#print leanSphincs.Model.withQueryCost
+
+/--
+info: def leanSphincs.Model.SignsWithin : {Seed PublicKey SecretKey SigningRequest Signature SignedMessage : Type} →
+  leanSphincs.Model.SignatureScheme Seed PublicKey SecretKey SigningRequest (Option Signature) SignedMessage →
+    ℕ → ENNReal → Prop :=
+fun {Seed PublicKey SecretKey SigningRequest Signature SignedMessage} scheme calls failure =>
+  ∀ (request : SigningRequest),
+    Pr{let out ←
+            leanSphincs.Model.runWithRandomPermutation do
+                let seed ← liftM scheme.sampleSeed
+                let __x ← scheme.generateKeys seed
+                match __x with
+                  | (fst, secretKey) =>
+                    leanSphincs.Model.withQueryCost leanSphincs.Model.permutationCallCost
+                      (scheme.sign secretKey request)}[out.1 = none ∨ calls < out.2] ≤
+      failure
+-/
+#guard_msgs (whitespace := lax) in
+#print leanSphincs.Model.SignsWithin
 
 /-! ## The parameters of the two keys -/
 

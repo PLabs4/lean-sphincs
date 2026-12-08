@@ -8,8 +8,7 @@ import Scheme.Shake
 trusted base of the theorems) against known answers:
 
 * Keccak-256: the empty message and `"abc"` (Ethereum's values), and the byte ramps `0, 1, …, n - 1`
-  around the 136-byte block boundary, from two sources: the first is in `README.md`, the second is
-  OpenSSL 3.5.5's `openssl dgst -keccak-256`.
+  around the 136-byte block boundary, from OpenSSL 3.5.5's `openssl dgst -keccak-256`.
 * SHAKE256: Python's `hashlib.shake_256(data).digest(L)`, read within the first block of output (126
   bytes) and past it, up to 648 and 9,216 bytes (the reads of a WOTS+C key and of a FORS tree), on
   the empty message, `"abc"` and byte ramps, the 72-byte one included (the length of the scheme's

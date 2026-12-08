@@ -4,14 +4,13 @@ To review the result, read three folders. `Proof/` is everything else.
 
 | Folder | Content |
 |---|---|
-| [`Model/`](Model) | The random permutation model, what a signature scheme is, correctness, strong unforgeability, the cost of signing. |
+| [`Model/`](Model) | The random permutation model, what a signature scheme is, correctness, strong unforgeability, the costs of the honest parties. |
 | [`Scheme/`](Scheme) | leanSphincs over the permutation, on bytes (`Spec.lean`), with Keccak-f, Keccak-256 and SHAKE256 (`Keccak.lean`, `Shake.lean`). |
 | [`Statements/`](Statements) | The theorems below. |
 
-**In progress.** The theorems are still stated on the proofs' form of the scheme (`Proof/Generic/`), not yet on
-`Scheme/Spec.lean`. The bridge between the two (`Proof/Spec/`) is proved for key generation and for the verifier;
-the signer is open, in files the library does not import. The cost figures below are those of the proofs' signer,
-which hashes more than the one of `Spec.lean`.
+Security and correctness are stated on the scheme of `Scheme/Spec.lean`. The proofs run on another form of the
+scheme (`Proof/Generic/`); `Proof/Spec/` proves that it is the same scheme under the byte encoding of keys,
+messages and signatures. The costs are still stated on that other form: their restatement is in progress.
 
 ## Theorems
 
@@ -21,10 +20,10 @@ which hashes more than the one of `Spec.lean`.
   **Todo:** remove the slack terms `2^54` and `2^65` from these bounds (see
   <https://eprint.iacr.org/2026/2626.pdf>).
 - `costsStandardUsers` and `costsAutomatedUsers` (`Statements/Costs.lean`): bounds on the permutation calls of key
-  generation, of a signature in the worst case and of a verification. The terms `2^54` and `2^65` cover them.
+  generation, of a signature in the worst case and of a verification. Still stated on the proofs' form.
 - `signingFastStandardUsers` and `signingFastAutomatedUsers` (`Statements/SigningCost.lean`): for a message fixed
   in advance, one signature after key generation is returned within 1,051,977 permutation calls (377,673 for
-  automated users), except with probability `2^-144`.
+  automated users), except with probability `2^-144`. Still stated on the proofs' form, whose signer hashes more.
   **Todo:** the same for every signature of a key, with messages chosen by an adversary (a union bound over
   715,800 messages fixed in advance only gives about `2^-124`).
 - `correctness` (`Statements/Correctness.lean`): a signature the signer returns is accepted.

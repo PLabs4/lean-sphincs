@@ -249,6 +249,7 @@ public import Proof.SmallBudget.SampleEvents
 public import Proof.SmallBudget.SegmentCheck
 public import Proof.SmallBudget.Slack
 public import Proof.Spec.BridgeKeygen
+public import Proof.Spec.BridgeSign
 public import Proof.Spec.BridgeVerify
 public import Proof.Spec.Codec
 public import Proof.Spec.Counted
@@ -256,6 +257,7 @@ public import Proof.Spec.Decode
 public import Proof.Spec.Eager
 public import Proof.Spec.LiftRpm
 public import Proof.Spec.LiftSpec
+public import Proof.Spec.Main
 public import Proof.Spec.Transport
 public import Proof.Spec.Twin
 public import Proof.Transfer.AdvBudget
