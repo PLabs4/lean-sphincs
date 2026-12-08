@@ -295,7 +295,7 @@ theorem card_fiber_joinTable (rnd : RTable) :
       (Finset.univ.filter fun highs : LTable => ∀ message, clipHigh (highs message) = 0).card := by
   have h : (Finset.univ.filter fun pair : LTable × LTable => joinTable pair.1 pair.2 = rnd) =
       (Finset.univ.filter fun highs : LTable => ∀ message, clipHigh (highs message) = 0).map
-        ⟨fun highs => ((fun message => truncateHash (rnd message)),
+        ⟨fun highs => ((fun message => truncateHashBE (rnd message)),
             (fun message => highs message + upperHash (rnd message))),
           fun left right heq => funext fun message => by
             have h := congrArg (· - upperHash (rnd message))
@@ -312,13 +312,13 @@ theorem card_fiber_joinTable (rnd : RTable) :
       · rw [← clipHigh_add_eq_iff _ (upperHash (rnd message)), BitVec.sub_add_cancel,
           clipHigh_upperHash, ← hjoin message, upperHash_joinHalves]
       · refine Prod.ext (funext fun message => ?_) (funext fun message => ?_)
-        · show truncateHash (rnd message) = pair.1 message
-          rw [← hjoin message, truncateHash_joinHalves]
+        · show truncateHashBE (rnd message) = pair.1 message
+          rw [← hjoin message, truncateHashBE_joinHalves]
         · show pair.2 message - upperHash (rnd message) + upperHash (rnd message) = pair.2 message
           exact BitVec.sub_add_cancel _ _
     · rintro ⟨highs, hzero, rfl⟩
       funext message
-      show joinHalves (truncateHash (rnd message)) (highs message + upperHash (rnd message)) =
+      show joinHalves (truncateHashBE (rnd message)) (highs message + upperHash (rnd message)) =
         rnd message
       rw [← joinHalves_clipHigh, (clipHigh_add_eq_iff _ _).2 (hzero message), joinHalves_clipHigh,
         joinHalves_truncate]

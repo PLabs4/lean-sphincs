@@ -25,7 +25,7 @@ def serializeLayer {lay : Layer} (part : LayerSignature lay) : List UInt8 :=
     (List.ofFn part.path).flatMap (bytesLE hashBytes)
 
 def serializeSignature (signature : Signature) : List UInt8 :=
-  bytesLE hashBytes signature.randomness ++
+  bytesBE hashBytes signature.randomness ++
   (List.ofFn fun κ : FTree => serializeTree (signature.fors κ)).flatten ++
   (List.ofFn fun k : Fin numLayers => serializeLayer (signature.layers (layerUp k.val))).flatten
 
@@ -86,7 +86,7 @@ theorem signature_size (signature : Signature) :
     (serializeSignature signature).length =
       hashBytes + hashBytes * forsTrees * (forsHeight + 1) + (4 + hashBytes * numChains) * numLayers +
         hashBytes * totalHeight := by
-  simp only [serializeSignature, List.length_append, bytesLE_length, List.length_flatten,
+  simp only [serializeSignature, List.length_append, bytesBE_length, List.length_flatten,
     List.map_ofFn, Function.comp_def, serializeTree_length, serializeLayer_length, List.sum_ofFn,
     Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
   rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul,

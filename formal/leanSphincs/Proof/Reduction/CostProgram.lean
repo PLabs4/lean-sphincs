@@ -29,10 +29,11 @@ abbrev RTable := Message → HashOutput
 `n` bytes), or the bytes after them, which the signer does not read. -/
 abbrev LTable := Message → Randomness
 
-/-- The hash output whose first `n` bytes are `low`, followed by the first `32 - n` bytes of `high`
-(the bits of `high` past the output are dropped). -/
+/-- The hash output whose first `n` bytes, read as a big-endian integer, are `low` (the base
+randomizer of the output, `truncateHashBE`), followed by the first `32 - n` bytes of `high` (the bits
+of `high` past the output are dropped). -/
 def joinHalves (low high : Digest) : HashOutput :=
-  BitVec.ofNat hashOutputBits (high.toNat * 2 ^ digestBits + low.toNat)
+  BitVec.ofNat hashOutputBits (high.toNat * 2 ^ digestBits + (reverseBytes low).toNat)
 
 /-- The part of an upper half that a hash output holds after its first `n` bytes: its low `256 - D`
 bits, zero-extended. -/
@@ -40,7 +41,8 @@ def clipHigh (high : Randomness) : Randomness := upperHash (joinHalves 0 high)
 
 omit [ShakeTable] in
 theorem joinHalves_toNat (low high : Digest) :
-    (joinHalves low high).toNat = (high.toNat * 2 ^ digestBits + low.toNat) % 2 ^ 256 := by
+    (joinHalves low high).toNat =
+      (high.toNat * 2 ^ digestBits + (reverseBytes low).toNat) % 2 ^ 256 := by
   rw [joinHalves, BitVec.toNat_ofNat]
   rfl
 
@@ -82,25 +84,29 @@ omit [ShakeTable] in
 theorem clipHigh_toNat (high : Randomness) :
     (clipHigh high).toNat = high.toNat % 2 ^ (256 - digestBits) := by
   rw [clipHigh, SeedModel.upperHash_toNat, joinHalves_toNat]
-  exact high_of_join digestBits_eq (0 : Digest).isLt
+  exact high_of_join digestBits_eq (reverseBytes (0 : Digest)).isLt
 
 omit [ShakeTable] in
-theorem truncateHash_joinHalves (low high : Digest) : truncateHash (joinHalves low high) = low := by
-  apply BitVec.eq_of_toNat_eq
-  rw [SeedModel.truncateHash_toNat, joinHalves_toNat]
-  exact low_of_join digestBits_eq low.isLt
+theorem truncateHashBE_joinHalves (low high : Digest) :
+    truncateHashBE (joinHalves low high) = low := by
+  have h : truncateHash (joinHalves low high) = reverseBytes low := by
+    apply BitVec.eq_of_toNat_eq
+    rw [SeedModel.truncateHash_toNat, joinHalves_toNat]
+    exact low_of_join digestBits_eq (reverseBytes low).isLt
+  rw [truncateHashBE_eq, h, reverseBytes_reverseBytes]
 
 omit [ShakeTable] in
 theorem upperHash_joinHalves (low high : Digest) :
     upperHash (joinHalves low high) = clipHigh high := by
   apply BitVec.eq_of_toNat_eq
   rw [clipHigh_toNat, SeedModel.upperHash_toNat, joinHalves_toNat]
-  exact high_of_join digestBits_eq low.isLt
+  exact high_of_join digestBits_eq (reverseBytes low).isLt
 
 omit [ShakeTable] in
-theorem joinHalves_truncate (x : HashOutput) : joinHalves (truncateHash x) (upperHash x) = x := by
+theorem joinHalves_truncate (x : HashOutput) : joinHalves (truncateHashBE x) (upperHash x) = x := by
   apply BitVec.eq_of_toNat_eq
-  rw [joinHalves_toNat, SeedModel.truncateHash_toNat, SeedModel.upperHash_toNat]
+  rw [joinHalves_toNat, truncateHashBE_eq, reverseBytes_reverseBytes, SeedModel.truncateHash_toNat,
+    SeedModel.upperHash_toNat]
   exact join_of_halves digestBits_eq x.isLt
 
 omit [ShakeTable] in
@@ -122,7 +128,7 @@ theorem clipHigh_add_eq_iff (high other : Randomness) :
 
 omit [ShakeTable] in
 theorem clipHigh_upperHash (x : HashOutput) : clipHigh (upperHash x) = upperHash x := by
-  have h := upperHash_joinHalves (truncateHash x) (upperHash x)
+  have h := upperHash_joinHalves (truncateHashBE x) (upperHash x)
   rw [joinHalves_truncate] at h
   exact h.symm
 
@@ -141,11 +147,12 @@ theorem joinTable_update (lows highs : LTable) (message : Message) (low : Random
 
 
 /-- The deterministic signer in the graph view: charge the one derivation call of the randomizer
-base, read it from the table (the first `n` bytes of the output), then scan. -/
+base, read it from the table (the first `n` bytes of the output, as a big-endian integer), then
+scan. -/
 noncomputable def signCostDet (parameter : PublicParameter) (data : PublicData) (rnd : RTable)
     (message : Message) : OracleComp CostSpec (Option Signature) := do
   HiddenCost.tick 1
-  signCostSourceLoop parameter data message digestAttemptLimit (truncateHash (rnd message))
+  signCostSourceLoop parameter data message digestAttemptLimit (truncateHashBE (rnd message))
 
 noncomputable def costInteractionDet (parameter : PublicParameter) (data : PublicData) (rnd : RTable) :
     QueryImpl (OracleWorld + SigningSpec) (WriterT (QueryLog SigningSpec) (OracleComp CostSpec)) :=
@@ -175,7 +182,7 @@ omit [ShakeTable] in
 theorem eval_deriveRandomizer (f : QueryImpl HashSpec Id) (prf : HashOutput) (parameter : PublicParameter)
     (message : Message) :
     evalWithAnswerFn f (deriveRandomizer prf parameter message : OracleComp HashSpec Randomness) =
-      truncateHash (f (randomizerHashInput prf parameter message)) := by
+      truncateHashBE (f (randomizerHashInput prf parameter message)) := by
   simp only [deriveRandomizer, evalWithAnswerFn_bind, evalWithAnswerFn_pure]
   rfl
 

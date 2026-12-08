@@ -396,7 +396,7 @@ theorem avg_advDet (E : Bool → Prop) (parameter : PublicParameter) (data : Pub
           intro low lows
           rw [Det.joinTable_update]
           unfold Det.signCostDet
-          rw [Function.update_self, Det.truncateHash_joinHalves]
+          rw [Function.update_self, Det.truncateHashBE_joinHalves]
           exact bind_congr fun r => advDet_update parameter data (next r) (S ++ [m]) _ _ m _ (hrest r)
             (List.mem_append_right _ (List.mem_singleton_self m))
         simp_rw [hloc]
@@ -533,7 +533,7 @@ theorem signCostDet_det (parameter : PublicParameter) (data : PublicData) (rnd :
     (message : Message) :
     ∃ x, simulateQ (fixedCostP g c) (Det.signCostDet parameter data rnd message) = pure x := by
   obtain ⟨x, hx⟩ := signCostDetLoop_det g c parameter data message
-    digestAttemptLimit (truncateHash (rnd message))
+    digestAttemptLimit (truncateHashBE (rnd message))
   exact ⟨x, by rw [Det.signCostDet, simulateQ_bind, fixedCostP_tick, pure_bind, hx]⟩
 
 /-! ### Memoizing at the cost level -/

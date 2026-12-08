@@ -25,9 +25,10 @@ unit of every cost here. The digest is one call in FIPS 205's H_msg layout, R ||
 M' = 0x00 || 11 || "leanSPHINCS" || m (103 bytes: the message m is 288 bits, 2n), read as FIPS 205 does: one permutation,
 so a grinding attempt costs one permutation; so does a WOTS+C counter.
 
-The signer derives its secrets (the chain starts and the FORS leaves) with SHAKE256 over P || ADRS || SK.seed,
-reading 126 bytes: seven secrets for one permutation, the seven chains or the seven leaves that follow the one in the
-address (the leaves tree by tree). A verifier never derives a secret: it only computes Keccak-256.
+The signer derives its secrets with SHAKE256 over P || ADRS || SK.seed, read as an extendable output: one call for
+the 36 chain starts of a one-time key, one call for the 512 leaf secrets of a FORS tree (at the address of its first
+leaf), each a permutation plus one per further 136 bytes. A verifier never derives a secret: it only computes
+Keccak-256.
 
 The lifetimes, at 143 bits (BITS), are the limits formal/ proves (LIMITS), and nothing
 else: by reachable height r, the key signing with 2^r of the 2^34 FORS instances (21 = 9 + 6 + 6 for the hardware wallet,
@@ -67,7 +68,7 @@ RATE = 136  # bytes Keccak-256 (and SHAKE256) absorbs per Keccak-f permutation
 # (the whole top layer, 2^(TOP + 1) - 1 nodes of 18 bytes, would be 144 MiB).
 DEVICES = [
     dict(name="Standard users", short="standard users", kept=9, rate=5_800, cache_kib=16),
-    dict(name="Bots", short="bots", kept=TOP, rate=2**29, cache_kib=1024),
+    dict(name="Automated users", short="automated users", kept=TOP, rate=2**29, cache_kib=1024),
 ]
 # The devices of the first profile (the page has a toggle): Keccak-f permutations per second and node cache (KiB),
 # 16 KiB for all of them, so they do the same work.
@@ -121,19 +122,24 @@ ALPHA = n_sum(CHAINS, CHAIN_LENGTH, TARGET_SUM) / CHAIN_LENGTH**CHAINS  # a coun
 TRIES = 1 / ALPHA  # expected counters per WOTS+C signature
 
 STEP, NODE = call(N), call(2 * N)  # a chain step or FORS leaf; a node
-# One derivation: SHAKE256(P || ADRS || SK.seed), which absorbs 82 bytes and gives PER_DERIVATION secrets, all
-# within the 136 bytes of one permutation.
-PER_DERIVATION = RATE // N
+# One derivation: SHAKE256(P || ADRS || SK.seed), which absorbs 82 bytes in one permutation and gives its output in
+# blocks of 136 bytes, one more permutation for each block after the first.
 SEED = 32   # bytes of SK.seed
 DERIVE = cost(N + ADRS + SEED)
-assert DERIVE == 1 and PER_DERIVATION == 7 and PER_DERIVATION * N <= RATE
-SURROGATE = call(SEED)   # a pseudorandom node above the kept subtree: Th(P, ADRS, SK.seed)
-WOTS_DERIVE = -(-CHAINS // PER_DERIVATION) * DERIVE                    # the chain starts of a one-time key
-FORS_TREE_DERIVE = -(-(2**FORS_HEIGHT) // PER_DERIVATION) * DERIVE     # the leaf secrets of one FORS tree
+assert DERIVE == 1
+
+
+def derive(count):
+    """Permutations of one SHAKE256 call that gives `count` secrets of n bytes."""
+    return DERIVE + -(-count * N // RATE) - 1
+
+
+WOTS_DERIVE = derive(CHAINS)                         # the chain starts of a one-time key: one call
+FORS_TREE_DERIVE = derive(2**FORS_HEIGHT)            # the leaf secrets of one FORS tree: one call
 WOTS_PK = call(CHAINS * N)                           # the one-time public key, from its chain ends
 RND = cost(45 + N + MESSAGE)  # PRF_msg over SK.prf || P || M' (81 + n bytes: 32 of SK.prf, n of P, 49 of M' = 0 || 11 || tag || m): the randomizer
 DIGEST = cost(3 * N + 13 + MESSAGE)  # the digest, R || P || root || M' (103 bytes)
-KEYS = DERIVE            # P and SK.prf from SK.seed: one SHAKE256(tag || 0^6 || b || ADRS(type 12) || S), 50 bytes read; the kept subtree is the first 2^b top leaves
+KEYS = DERIVE            # P and SK.prf from SK.seed: one SHAKE256(tag || 0^6 || b || ADRS(type 9) || S), 50 bytes read; the kept subtree is the first 2^b top leaves
 ENCODING = call(N + 4)   # the WOTS+C encoding of what a one-time key signs, per counter
 ROOTS = call(FORS_TREES * N)  # T_k: the k FORS roots into the FORS key
 
@@ -164,15 +170,15 @@ VERIFY_CALLS = DIGEST_CALLS + FORS_TREES * (FORS_HEIGHT + 1) + 1 + len(LAYERS) *
 def keygen(b):
     """Permutations of the key generation of a key that keeps 2^b leaves of the top layer: P and SK.prf, its
     leaves, the nodes above them, and a surrogate and a node per level above the kept subtree."""
-    return KEYS + 2**b * LEAF + (2**b - 1) * NODE + (TOP - b) * (SURROGATE + NODE)
+    return KEYS + 2**b * LEAF + (2**b - 1) * NODE + (derive(TOP - b) if b < TOP else 0) + (TOP - b) * NODE
 
 
 def keygen_calls(b):
-    """Hash calls of the same key generation: one derivation of P and SK.prf from SK.seed, per leaf one call per derivation
-    of chain starts, chain step and the one-time public key, a call per node, a surrogate and a node per level
-    above the kept subtree."""
-    leaf = -(-CHAINS // PER_DERIVATION) + CHAINS * (CHAIN_LENGTH - 1) + 1
-    return 1 + 2**b * leaf + (2**b - 1) + 2 * (TOP - b)
+    """Hash calls of the same key generation: one derivation of P and SK.prf from SK.seed, per leaf one derivation
+    of its chain starts, a call per chain step and the one-time public key, a call per node, a surrogate and a node per
+    level above the kept subtree."""
+    leaf = 1 + CHAINS * (CHAIN_LENGTH - 1) + 1
+    return 1 + 2**b * leaf + (2**b - 1) + (1 if b < TOP else 0) + (TOP - b)
 
 
 def tree_cost(height, cache_nodes):

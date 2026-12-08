@@ -231,6 +231,74 @@ theorem truncateHash_eq_of_value {u u' : HashOutput}
   refine Finset.sum_congr rfl fun j hj => ?_
   rw [key u j (Finset.mem_range.mp hj), key u' j (Finset.mem_range.mp hj), h]
 
+/-! ### The randomizer: the first `n` bytes of an output as a big-endian integer -/
+
+/-- A hash value with its `n` bytes in the reverse order. -/
+def reverseBytes (value : Digest) : Digest :=
+  BitVec.ofNat digestBits
+    (∑ k ∈ range hashBytes, (value.toNat / 256 ^ (hashBytes - 1 - k) % 256) * 256 ^ k)
+
+theorem two_pow_digestBits_eq : (2 : Nat) ^ digestBits = 256 ^ hashBytes := by
+  rw [show digestBits = 8 * hashBytes from rfl, pow_mul]
+  norm_num
+
+theorem reverseBytes_toNat (value : Digest) :
+    (reverseBytes value).toNat =
+      ∑ k ∈ range hashBytes, (value.toNat / 256 ^ (hashBytes - 1 - k) % 256) * 256 ^ k := by
+  rw [reverseBytes, BitVec.toNat_ofNat, Nat.mod_eq_of_lt]
+  rw [two_pow_digestBits_eq]
+  exact sum_digits_lt 256 (by decide) (fun k => value.toNat / 256 ^ (hashBytes - 1 - k) % 256)
+    (fun k => Nat.mod_lt _ (by decide)) hashBytes
+
+/-- Byte `k` of the reversed value is byte `n - 1 - k` of the value. -/
+theorem reverseBytes_byte (value : Digest) {k : Nat} (hk : k < hashBytes) :
+    (reverseBytes value).toNat / 256 ^ k % 256 = value.toNat / 256 ^ (hashBytes - 1 - k) % 256 := by
+  rw [reverseBytes_toNat]
+  exact digit_of_sum 256 (by decide) (fun k => value.toNat / 256 ^ (hashBytes - 1 - k) % 256)
+    (fun k => Nat.mod_lt _ (by decide)) hashBytes k hk
+
+/-- Reversing the bytes twice gives the value back. -/
+theorem reverseBytes_reverseBytes (value : Digest) : reverseBytes (reverseBytes value) = value := by
+  apply BitVec.eq_of_toNat_eq
+  rw [reverseBytes_toNat]
+  have h : ∑ k ∈ range hashBytes,
+      ((reverseBytes value).toNat / 256 ^ (hashBytes - 1 - k) % 256) * 256 ^ k =
+      ∑ k ∈ range hashBytes, (value.toNat / 256 ^ k % 256) * 256 ^ k :=
+    Finset.sum_congr rfl fun k hk => by
+      have hk' := Finset.mem_range.mp hk
+      rw [reverseBytes_byte value (by omega), show hashBytes - 1 - (hashBytes - 1 - k) = k by omega]
+  rw [h, sum_digits_eq_mod, ← two_pow_digestBits_eq, Nat.mod_eq_of_lt value.isLt]
+
+theorem reverseBytes_injective : Function.Injective (reverseBytes : Digest → Digest) :=
+  Function.LeftInverse.injective reverseBytes_reverseBytes
+
+/-- **The base randomizer is the hash value with its bytes reversed**: the first `n` bytes of an
+output read as a big-endian integer. -/
+theorem truncateHashBE_eq (u : HashOutput) : truncateHashBE u = reverseBytes (truncateHash u) := by
+  apply BitVec.eq_of_toNat_eq
+  have hn := hashBytes_eq
+  have hlt : outputValue u / 2 ^ (256 - digestBits) < 256 ^ hashBytes := by
+    rw [two_pow_sub_digestBits, Nat.div_lt_iff_lt_mul (by positivity), ← pow_add,
+      show hashBytes + (32 - hashBytes) = 32 by omega]
+    exact outputValue_lt u
+  have hT : (truncateHash u).toNat = u.toNat % 256 ^ hashBytes := by
+    show (u.extractLsb' 0 digestBits).toNat = _
+    rw [BitVec.extractLsb'_toNat, Nat.shiftRight_zero, two_pow_digestBits_eq]
+  rw [truncateHashBE, BitVec.toNat_ofNat, show hashOutputBits = 256 from rfl,
+    Nat.mod_eq_of_lt (by rw [two_pow_digestBits_eq]; exact hlt), reverseBytes_toNat]
+  refine eq_of_digits_eq 256 hlt (sum_digits_lt 256 (by decide) _
+    (fun k => Nat.mod_lt _ (by decide)) hashBytes) fun k hk => ?_
+  rw [digit_of_sum 256 (by decide)
+    (fun k => (truncateHash u).toNat / 256 ^ (hashBytes - 1 - k) % 256)
+    (fun k => Nat.mod_lt _ (by decide)) hashBytes k hk]
+  rw [two_pow_sub_digestBits, Nat.div_div_eq_div_mul, ← pow_add, outputValue_byte u (by omega),
+    show 31 - (32 - hashBytes + k) = hashBytes - 1 - k by omega, hT]
+  have hsplit : (256 : Nat) ^ hashBytes = 256 ^ (hashBytes - 1 - k) * 256 ^ (k + 1) := by
+    rw [← pow_add]
+    congr 1
+    omega
+  rw [hsplit, Nat.mod_mul_right_div_self, pow_succ, Nat.mod_mul_left_mod]
+
 /-- The digits of an output are the digits in base `2^w` of the top `v w` bits of its number, the
 first digit the most significant. -/
 theorem outputEncoding_val (u : HashOutput) (i : ChainIndex) :

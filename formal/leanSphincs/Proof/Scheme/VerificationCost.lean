@@ -205,7 +205,7 @@ theorem messageDigestInput_length (parameter : PublicParameter) (root : Digest) 
     (randomness : Randomness) :
     (messageDigestInput parameter root message randomness).length = 3 * hashBytes + 49 := by
   simp only [messageDigestInput, framedMessage, seedTag, List.length_append, bytesLE_length,
-    List.length_cons, List.length_nil]
+    bytesBE_length, List.length_cons, List.length_nil]
   omega
 
 /-- The digest's call hashes `3 n + 49` bytes. -/

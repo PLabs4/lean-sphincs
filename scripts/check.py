@@ -5,7 +5,7 @@
 
 - site/data.json is the output of `scripts/scheme.py --json`;
 - evm/gas.json measures the verifier and the tests that are committed (their hashes), of this parameter set, and
-  evm/gen.py counts the same size and hash calls as the model;
+  spec.py, whose signatures evm/gen.py tests the verifier on, is of the model's parameter set and signature size;
 - formal/ is built as this script expects: the toolchain, the build file (targets, roots, options) and the
   dependencies' revisions are the pinned ones, every file of the library is compiled, and no source has a proof
   escape (`sorry`, an `axiom`, `native_decide`, ...), an option that turns a check off, or a notation, macro or
@@ -67,11 +67,11 @@ check(gas.get("test_sha256") == sha256("evm", "test", "LeanSphincs.t.sol"), "evm
 check(gas["execution_gas"] == max(gas["execution_gas_of_each_vector"] + [gas["execution_gas_sample"]["largest"]]),
       "evm/gas.json: execution gas")
 
-gen = read("evm", "gen.py")
-ns = {}
-exec(compile(gen[gen.index("def defined("):gen.index("def configs(")], "evm/gen.py", "exec"), ns)
-check(ns["defined"](S.N, S.CHAINS, S.CHAIN_LENGTH, S.TARGET_SUM, list(S.LAYERS), S.FORS_TREES, S.FORS_HEIGHT) == (S.SIZE, S.VERIFY_CALLS),
-      "evm/gen.py's count of the size or the hash calls differs from the model")
+sys.path.insert(0, ROOT)
+import spec
+check((spec.N, spec.LAYERS[::-1], spec.K, spec.A, spec.V, spec.W, spec.T, spec.SIG)
+      == (S.N, S.LAYERS, S.FORS_TREES, S.FORS_HEIGHT, S.CHAINS, S.CHAIN_LENGTH, S.TARGET_SUM, S.SIZE),
+      "spec.py, whose signatures evm/gen.py tests the verifier on, is of another parameter set or size than the model")
 
 # ---------------------------------------------------------------- formal/: what Lean is asked to build
 

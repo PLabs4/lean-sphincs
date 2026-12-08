@@ -185,7 +185,7 @@ theorem messageDigestInput_length' (parameter : PublicParameter) (root : Digest)
     (randomness : Randomness) :
     (messageDigestInput parameter root message randomness).length = 3 * hashBytes + 49 := by
   simp only [messageDigestInput, framedMessage, seedTag, List.length_append, bytesLE_length,
-    List.length_cons, List.length_nil]
+    bytesBE_length, List.length_cons, List.length_nil]
   omega
 
 /-- A randomizer input names `SK.prf`, the parameter and the message. -/
@@ -207,12 +207,12 @@ theorem messageDigestInput_injective {parameter parameter' : PublicParameter} {r
       messageDigestInput parameter' root' message' randomness') :
     parameter = parameter' ∧ root = root' ∧ message = message' ∧ randomness = randomness' := by
   unfold messageDigestInput at h
-  obtain ⟨h, hf⟩ := List.append_inj h (by simp [bytesLE_length])
-  obtain ⟨h, hroot⟩ := List.append_inj h (by simp [bytesLE_length])
-  obtain ⟨hr, hp⟩ := List.append_inj h (by simp [bytesLE_length])
+  obtain ⟨h, hf⟩ := List.append_inj h (by simp [bytesLE_length, bytesBE_length])
+  obtain ⟨h, hroot⟩ := List.append_inj h (by simp [bytesLE_length, bytesBE_length])
+  obtain ⟨hr, hp⟩ := List.append_inj h (by simp [bytesBE_length])
   unfold framedMessage at hf
   obtain ⟨-, hm⟩ := List.append_inj' hf (by simp [bytesLE_length])
-  exact ⟨bytesLE_injective hp, bytesLE_injective hroot, bytesLE_injective hm, bytesLE_injective hr⟩
+  exact ⟨bytesLE_injective hp, bytesLE_injective hroot, bytesLE_injective hm, bytesBE_injective hr⟩
 
 /-- The digest is one call: `DIGEST_BYTES ≤ 32` (`Params.forsBits_le`). -/
 theorem digestCalls_eq_one : digestCalls = 1 := by

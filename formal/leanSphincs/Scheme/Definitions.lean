@@ -63,7 +63,7 @@ that signs the instance's key.
 The key derivation is SHAKE256 over `T || ADRS || S` (`deriveKeys`): `T` (`keyTag`), in the place of
 `P`, is the tag `leanSPHINCS`, six zero bytes and, as the last of its `n` bytes, the height of the
 kept subtree of the top layer (`keptHeight topLayer`: 9 for the hardware wallet, 22 for the bots);
-`ADRS` has the type `KEYS = 12`; its answer gives `P` (its first `n` bytes) and the 32-byte secret
+`ADRS` has the type `KEYS = 9`; its answer gives `P` (its first `n` bytes) and the 32-byte secret
 `SK.prf` (the next 32). `T` binds the pruning profile: one seed gives the two profiles different
 `P`, `SK.prf` and secrets. Two Keccak-256 inputs have no
 address: the randomizer `SK.prf || P || M'` (`n + 81` bytes, 99 at 18 bytes; FIPS 205's `PRF_msg`
@@ -83,7 +83,7 @@ before it, to derive `S` from another secret, is not in this model.
 seed of the key and of the secrets of the signer, which are SHAKE256 over `P || ADRS || S` (`T` in
 the place of `P` for the key; `n + 64` bytes), read to `s n` bytes: both within the rate of 136
 bytes, one Keccak-f permutation. Within SHAKE256 the address type separates them: `WOTS_PRF = 5`
-and `FORS_PRF = 6` for the secrets, `KEYS = 12` for the key, whose `T` also separates the pruning
+and `FORS_PRF = 6` for the secrets, `KEYS = 9` for the key, whose `T` also separates the pruning
 profiles (its last byte, the kept height of the top layer). The model has two random oracles, `HashSpec`
 for Keccak-256 (32-byte answers) and `ShakeSpec` for SHAKE256 (`s n`-byte answers): the two functions
 run the same permutation on inputs padded with different domain bytes, so they are independent random
@@ -606,10 +606,11 @@ def randomizerHashInput (prf : HashOutput) (parameter : PublicParameter)
   bytesLE 32 prf ++ bytesLE hashBytes parameter ++ framedMessage message
 
 /-- `R || P || root || M'` (`3 n + 49` bytes, 103 at 18 bytes): the input of the message digest,
-FIPS 205's `H_msg`, with the framing `M'` of the randomizer. -/
+FIPS 205's `H_msg`, with the framing `M'` of the randomizer. The randomizer `R` is an integer below
+`2^(8 n)`, serialized on `n` bytes most significant byte first. -/
 def messageDigestInput (parameter : PublicParameter) (root : Digest) (message : Message)
     (randomness : Randomness) : HashInput :=
-  bytesLE hashBytes randomness ++ bytesLE hashBytes parameter ++ bytesLE hashBytes root ++
+  bytesBE hashBytes randomness ++ bytesLE hashBytes parameter ++ bytesLE hashBytes root ++
     framedMessage message
 
 /-- The derivation of a chain of a one-time key: `c / s`. -/
@@ -639,13 +640,13 @@ deriving DecidableEq
 
 /-- The addresses of the seed derivations: `WOTS_PRF = 5` (key pair the leaf, `word2` the first
 chain of the derivation, `s g`), `FORS_PRF = 6` (the instance, `word3` the tree index of the first
-leaf of the derivation, `κ 2^a + s g`), `SURROGATE = 11` (`word2` the level), `KEYS = 12` (the key
+leaf of the derivation, `κ 2^a + s g`), `SURROGATE = 8` (`word2` the level), `KEYS = 9` (the key
 derivation: every other field 0). -/
 def keygenDomainFields : KeygenDomain → TweakFields
   | .ots lay tree leaf group => treeFields 5 lay tree leaf (secretsPerHash * group.val) 0
   | .fors index κ group => instanceFields 6 index 0 (forsTreeIndex κ 0 (secretsPerHash * group.val))
-  | .surrogate level => globalFields 11 level 0
-  | .keys => globalFields 12 0 0
+  | .surrogate level => globalFields 8 level 0
+  | .keys => globalFields 9 0 0
 
 /-- `P || ADRS || S`, FIPS 205's `PRF(PK.seed, SK.seed, ADRS)` (`n + 64` bytes). -/
 def keygenHashInput (parameter : PublicParameter) (domain : KeygenDomain)
@@ -1035,7 +1036,7 @@ def keyTag : PublicParameter :=
   BitVec.ofNat publicParameterBits (0x53434e494850536e61656c + 2 ^ 136 * keptHeight topLayer)
 
 /-- The key derivation: SHAKE256 over `T || ADRS || S` (`T = keyTag`, with the kept height of the top
-layer as its last byte; `ADRS` of type `KEYS = 12`, every other field 0), `n + 64` bytes, read as the
+layer as its last byte; `ADRS` of type `KEYS = 9`, every other field 0), `n + 64` bytes, read as the
 secrets are. -/
 def deriveKeys {m : Type → Type} [HasQuery ShakeSpec m] (seed : MasterSeed) : m ShakeOutput :=
   deriveSecrets keyTag .keys seed
@@ -1047,13 +1048,20 @@ def keyParameter (keys : ShakeOutput) : PublicParameter := keys.extractLsb' 0 pu
 randomizer. -/
 def keyPrf (keys : ShakeOutput) : HashOutput := keys.extractLsb' digestBits hashOutputBits
 
-/-- One hash per message, `PRF_msg(SK.prf, P, M')`, its first `n` bytes (FIPS 205's deterministic
-`PRF_msg`, the output truncated as the tweakable hash's): the base randomizer `R0` (leanVM's
-randomizer). The other `32 - n` bytes of the output are not read. -/
+/-- The first `n` bytes of a hash output read as a big-endian integer (FIPS 205's `toInt`): the top
+`8 n` bits of the number of the output (`TargetSum.outputValue`), byte `j` of the output with the
+weight `256^(n - 1 - j)`. Its `n` bytes, most significant first (`bytesBE`), are the first `n` bytes
+of the output. -/
+def truncateHashBE (output : HashOutput) : Digest :=
+  BitVec.ofNat digestBits (TargetSum.outputValue output / 2 ^ (hashOutputBits - digestBits))
+
+/-- One hash per message, `PRF_msg(SK.prf, P, M')`, its first `n` bytes read as a big-endian integer
+(FIPS 205's deterministic `PRF_msg`, the output truncated as the tweakable hash's): the base
+randomizer `R0` (leanVM's randomizer). The other `32 - n` bytes of the output are not read. -/
 def deriveRandomizer {m : Type → Type} [Monad m] [HasQuery HashSpec m]
     (prf : HashOutput) (parameter : PublicParameter)
     (message : Message) : m Randomness := do
-  return truncateHash (← Concrete.oracleHash (randomizerHashInput prf parameter message))
+  return truncateHashBE (← Concrete.oracleHash (randomizerHashInput prf parameter message))
 
 noncomputable def sampleMasterSeed : ProbComp MasterSeed :=
   letI := SampleableType.ofFintype MasterSeed
@@ -1253,8 +1261,8 @@ def signLayer (secretKey : SecretKey) (index : Index) (lay : Layer) : m (Option 
   return some ⟨counter, values, path⟩
 
 /-- Try `randomness, randomness + 1, randomness + 2, ...` (the `n` bytes of a randomizer read as a
-little-endian integer, the sum taken modulo `2^(8 n)`), stopping at the first that lands in the kept
-subtree. -/
+big-endian integer, the sum taken modulo `2^(8 n)`: adding one carries from the last byte towards
+the first), stopping at the first that lands in the kept subtree. -/
 def signDigestLoop (secretKey : SecretKey) (message : Message) : Nat → Randomness →
     m (Option (Randomness × Index))
   | 0, _ => pure none
@@ -1263,8 +1271,9 @@ def signDigestLoop (secretKey : SecretKey) (message : Message) : Nat → Randomn
       | some index => return some (randomness, index)
       | none => signDigestLoop secretKey message attempts (randomness + 1)
 
-/-- `Sign`: derive the randomizer base `R0` of the message (one hash of `SK.prf`), scan
-`R0, R0 + 1, R0 + 2, ...` into the kept subtree (a key that keeps every index signs with `R0`),
+/-- `Sign`: derive the randomizer base `R0` of the message (one hash of `SK.prf`, its first `n` bytes
+as a big-endian integer), scan `R0, R0 + 1, R0 + 2, ...` into the kept subtree (a key that keeps every
+index signs with `R0`),
 compute the digest, open FORS, and at every layer sign the message of the layer below (the FORS key at
 the bottom) with WOTS+C and attach the path. -/
 def sign (secretKey : SecretKey) (message : Message) : m (Option Signature) := do

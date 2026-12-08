@@ -22,9 +22,9 @@
  "gas": {
   "calldata": 6052,
   "floor": 402328,
-  "execution": 89349,
+  "execution": 89224,
   "sample": 1000,
-  "above": 184417,
+  "above": 184292,
   "base": 15000,
   "floor_byte": 64,
   "byte": 16,
@@ -37,8 +37,8 @@
    "kept": 9,
    "rate": 5800,
    "cache_kib": 16,
-   "keygen": 283162,
-   "sign": 106024,
+   "keygen": 282639,
+   "sign": 105783,
    "grind": 8192,
    "lifetime": 715800,
    "devices": [
@@ -47,39 +47,39 @@
      "rate": 5800,
      "cache_kib": 16,
      "measured": true,
-     "sign": 106024
+     "sign": 105783
     },
     {
      "name": "Trezor Safe 3",
      "rate": 14400,
      "cache_kib": 16,
      "measured": true,
-     "sign": 106024
+     "sign": 105783
     },
     {
      "name": "Phone",
      "rate": 1000000,
      "cache_kib": 16,
      "measured": false,
-     "sign": 106024
+     "sign": 105783
     },
     {
      "name": "Laptop",
      "rate": 10000000,
      "cache_kib": 16,
      "measured": false,
-     "sign": 106024
+     "sign": 105783
     }
    ]
   },
   {
-   "device": "Bots",
-   "short": "bots",
+   "device": "Automated users",
+   "short": "automated users",
    "kept": 22,
    "rate": 536870912,
    "cache_kib": 1024,
-   "keygen": 2319450112,
-   "sign": 200277,
+   "keygen": 2315255808,
+   "sign": 199910,
    "grind": 1,
    "lifetime": 1480000000
   }
