@@ -18,6 +18,8 @@ which hashes more than the one of `Spec.lean`.
 - `standardUsers` and `automatedUsers` (`Statements/Security.lean`): strong unforgeability in the random
   permutation model. An adversary that calls the permutation `q` times and asks for at most 715,800 signatures
   (1,480,000,000 for automated users) forges with probability at most `(q + 2^54) / 2^143` (`(q + 2^65) / 2^143`).
+  **Todo:** remove the slack terms `2^54` and `2^65` from these bounds (see
+  <https://eprint.iacr.org/2026/2626.pdf>).
 - `costsStandardUsers` and `costsAutomatedUsers` (`Statements/Costs.lean`): bounds on the permutation calls of key
   generation, of a signature in the worst case and of a verification. The terms `2^54` and `2^65` cover them.
 - `signingFastStandardUsers` and `signingFastAutomatedUsers` (`Statements/SigningCost.lean`): for a message fixed
