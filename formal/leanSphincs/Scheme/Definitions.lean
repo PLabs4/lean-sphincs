@@ -48,9 +48,10 @@ the tree below at a layer above. Its code is 36 chains of length 16 with target 
 derivation at `WOTS_PRF` (key pair the leaf, `word2 = word3 = 0`), read to `n v` bytes (648), gives
 chain `c` its bytes `n c .. n c + n - 1`. Layers are numbered from the
 top (`topLayer = 0`). Every tweakable hash input is FIPS 205's `PK.seed || ADRS || M`: the `n`-byte
-public parameter `P`, then the 32-byte address of the call (`fieldBytes`: the layer counted from the
-bottom, the tree on 12 bytes, the type, then the words `keypair`, `word2`, `word3`, every field
-big-endian), so the payload starts at byte `n + 32` and the type is bytes `n + 16` to `n + 19`. The
+public parameter `P`, then the 22-byte address of the call (`fieldBytes`, FIPS 205's compressed
+address `ADRSc` of its Section 11.2: the layer counted from the bottom on one byte, the tree on 8
+bytes, the type on one byte, then the words `keypair`, `word2`, `word3` on 4 bytes each, every field
+big-endian), so the payload starts at byte `n + 22` and the type is byte `n + 9`. The
 types are FIPS
 205's (`WOTS_HASH = 0` to `FORS_PRF = 6`), then `WOTS_ENC = 7` and ours (`hashDomainFields`,
 `keygenDomainFields`). FORS hashes carry layer 0 and the instance as FIPS 205 splits the index at the
@@ -67,8 +68,8 @@ address: the randomizer `SK.prf || P || M'` (`n + 110` bytes, 128 at 18 bytes; F
 with `M'` pure SLH-DSA's framing of `m` under the 40-byte context `messageContext`) and the digest
 `R || P || root || M'` (`3 n + 78` bytes, 132 at 18 bytes; FIPS 205's `H_msg`, the message starting
 at byte 96). Their lengths are not those of a tweakable
-input of the scheme (`n + 32 + payload`, the payloads having `n`, `n + 4`, `2 n`, 32, `n k` and `n v`
-bytes: at 18 bytes 68, 72, 86, 82, `50 + 18 k` and `50 + 18 v`, 374 and 698 for the key) nor of each
+input of the scheme (`n + 22 + payload`, the payloads having `n`, `n + 4`, `2 n`, `n k` and `n v`
+bytes: at 18 bytes 58, 62, 76, `40 + 18 k` and `40 + 18 v`, 364 and 688 for the key) nor of each
 other, which separates them. The key
 derivation and the secrets (the WOTS+C chain starts and the FORS secrets) are SHAKE256, one call
 per WOTS+C key and per FORS tree, and the digest is FIPS 205's `H_msg`.
@@ -79,7 +80,7 @@ before it, to derive `S` from another secret, is not in this model.
 **Two hash functions.** Every hash of the scheme is Keccak-256, which hashes these inputs as they are
 (FIPS 205's SHAKE instance, Keccak-256 standing in for SHAKE256), except the derivations from the
 seed of the key, of the secrets of the signer and of the surrogates, which are SHAKE256 over
-`P || ADRS || S` (`T` in the place of `P` for the key; `n + 64` bytes, one block of the rate of 136
+`P || ADRS || S` (`T` in the place of `P` for the key; `n + 54` bytes, one block of the rate of 136
 bytes), read as the extendable-output function it is (`ShakeRead`): to `n + 32` bytes for the key,
 `n v` for the chain starts of a WOTS+C key, `n 2^a` for the secrets of a FORS tree and `n (t - k)`
 for the surrogates of the top layer, `t` its height and `k` the height of its kept part (50, 648,
@@ -145,7 +146,7 @@ class Params where
   lowerHeight_ge : 5 ≤ lowerHeight
   /-- The top layer is at least as tall as the others. -/
   lower_le : lowerHeight * numLayers ≤ totalHeight
-  /-- The index has at most 34 bits (the tree address has 96, the digest's index at most 6 bytes). -/
+  /-- The index has at most 34 bits (the tree address has 64, the digest's index at most 6 bytes). -/
   totalHeight_le : totalHeight ≤ 34
   /-- The top layer, the tallest, has at most 32 levels: a key pair fits its 32-bit address word. -/
   topHeight_le : totalHeight ≤ 32 + lowerHeight * (numLayers - 1)
@@ -489,34 +490,37 @@ def bytesLE (byteCount : Nat) (value : BitVec (8 * byteCount)) : List UInt8 :=
 def bytesBE (byteCount : Nat) (value : BitVec (8 * byteCount)) : List UInt8 :=
   (bytesLE byteCount value).reverse
 
-/-- The address of a hash call, FIPS 205's `ADRS`: the layer (counted from the bottom), the tree, the
-type, and three words: the key pair, `word2` (a chain or a tree height) and `word3` (a chain step or
-a node index). -/
+/-- The address of a hash call, FIPS 205's compressed address `ADRSc` (its Section 11.2): the layer
+(counted from the bottom) on one byte, the tree on 8 bytes, the type on one byte, and three words of
+4 bytes: the key pair, `word2` (a chain or a tree height) and `word3` (a chain step or a node
+index). -/
 structure TweakFields where
-  layer : BitVec 32
-  tree : BitVec 96
-  type : BitVec 32
+  layer : BitVec 8
+  tree : BitVec 64
+  type : BitVec 8
   keypair : BitVec 32
   word2 : BitVec 32
   word3 : BitVec 32
 deriving DecidableEq
 
-/-- The 32 address bytes `layer || tree || type || keypair || word2 || word3`: the tree on 12 bytes,
-every other field on 4, each most significant byte first (FIPS 205 §4.2). -/
+/-- The 22 address bytes `layer || tree || type || keypair || word2 || word3`: the layer and the type
+on one byte, the tree on 8 bytes, every word on 4, each most significant byte first (FIPS 205's
+`ADRSc`, §11.2: of the 32-byte `ADRS` of §4.2 the last byte of the layer, the last 8 of the tree and
+the last of the type, then the 12 bytes of the words). -/
 def fieldBytes (fields : TweakFields) : HashInput :=
-  bytesBE 4 fields.layer ++ bytesBE 12 fields.tree ++ bytesBE 4 fields.type ++
+  bytesBE 1 fields.layer ++ bytesBE 8 fields.tree ++ bytesBE 1 fields.type ++
     bytesBE 4 fields.keypair ++ bytesBE 4 fields.word2 ++ bytesBE 4 fields.word3
 
 /-- Convert the integer fields of an address outside the hypertree (layer, tree and key pair 0). -/
 def globalFields (type word2 word3 : Nat) : TweakFields :=
-  ⟨0, 0, BitVec.ofNat 32 type, 0, BitVec.ofNat 32 word2, BitVec.ofNat 32 word3⟩
+  ⟨0, 0, BitVec.ofNat 8 type, 0, BitVec.ofNat 32 word2, BitVec.ofNat 32 word3⟩
 
 /-- The layer address of layer `lay`: the layers are counted from the bottom on the wire. -/
 def layerAddress (lay : Layer) : Nat := numLayers - 1 - lay.val
 
 /-- Convert the integer fields of an address in tree `tree` of layer `lay`. -/
 def treeFields (type : Nat) (lay : Layer) (tree : TreeIndex) (keypair word2 word3 : Nat) : TweakFields :=
-  ⟨BitVec.ofNat 32 (layerAddress lay), BitVec.ofNat 96 tree.val, BitVec.ofNat 32 type,
+  ⟨BitVec.ofNat 8 (layerAddress lay), BitVec.ofNat 64 tree.val, BitVec.ofNat 8 type,
     BitVec.ofNat 32 keypair, BitVec.ofNat 32 word2, BitVec.ofNat 32 word3⟩
 
 theorem layerHeight_le (lay : Layer) : layerHeight lay ≤ maxLayerHeight := by
@@ -585,7 +589,7 @@ def hashDomainFields : HashDomain → TweakFields
       instanceFields 3 index (level.val + 1) (forsTreeIndex κ (level.val + 1) node.val)
   | .forsRoots index => instanceFields 4 index 0 0
 
-/-- The exact 32 address bytes of a hash domain. -/
+/-- The exact 22 address bytes of a hash domain. -/
 def tweakBytes (domain : HashDomain) : HashInput :=
   fieldBytes (hashDomainFields domain)
 
@@ -654,7 +658,7 @@ def keygenDomainFields : KeygenDomain → TweakFields
   | .surrogates => treeFields 8 topLayer ⟨0, Nat.two_pow_pos _⟩ 0 0 0
   | .keys => globalFields 9 0 0
 
-/-- `P || ADRS || S`, FIPS 205's `PRF(PK.seed, SK.seed, ADRS)` (`n + 64` bytes). -/
+/-- `P || ADRS || S`, FIPS 205's `PRF(PK.seed, SK.seed, ADRS)` (`n + 54` bytes). -/
 def keygenHashInput (parameter : PublicParameter) (domain : KeygenDomain)
     (seed : MasterSeed) : HashInput :=
   bytesLE hashBytes parameter ++ fieldBytes (keygenDomainFields domain) ++ bytesLE 32 seed
@@ -817,7 +821,7 @@ def rootPayload (root : Digest) : HashInput := bytesLE hashBytes root
 /-- `Enc(P, e, M, c)`: hash the message, then the counter (big-endian), under the leaf's encoding
 tweak, and decode the 32-byte output: the digits are read before any truncation (`outputEncoding`).
 There is no message hash: the counter falls in the last block of this one
-(`P || ADRS || M || BE32(c)`, `2 n + 36` bytes, at every layer). -/
+(`P || ADRS || M || BE32(c)`, `2 n + 26` bytes, at every layer). -/
 def encode (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex)
     (message : HashInput) (counter : Counter) : m (Option Encoding) := do
   let output ← oracleHash (tweakableHashInput parameter (.encoding lay tree leaf)
@@ -1053,7 +1057,7 @@ def keyTag : PublicParameter :=
   BitVec.ofNat publicParameterBits (0x53434e494850536e61656c + 2 ^ 136 * keptHeight topLayer)
 
 /-- The key derivation: SHAKE256 over `T || ADRS || S` (`T = keyTag`, with the kept height of the top
-layer as its last byte; `ADRS` of type `KEYS = 9`, every other field 0), `n + 64` bytes, read to
+layer as its last byte; `ADRS` of type `KEYS = 9`, every other field 0), `n + 54` bytes, read to
 `n + 32` bytes (50). -/
 def deriveKeys {m : Type → Type} [HasQuery ShakeCallSpec m] (seed : MasterSeed) : m ShakeOutput :=
   deriveSecrets .keys keyTag .keys seed

@@ -14,9 +14,9 @@ of the theorems) against known answers.
   OpenSSL 3.5.5's `openssl dgst -keccak-256` on the ramps of lengths 0, 84, 135, 136, 137, 272 and
   300 (the two sets agree where both exist).
 * SHAKE256, Python's `hashlib.shake_256(data).digest(L)` (CPython 3, OpenSSL's implementation):
-  read to 126 bytes (one block of the output) on the empty message, `"abc"`, the 82-byte ramp (the
-  length of the scheme's derivation input `P ‖ ADRS ‖ SK.seed`, `18 + 32 + 32` bytes), the 80- and
-  84-byte ramps and the ramps of lengths 135 (the one-byte padding `0x9F`), 136, 137, 272 and 300;
+  read to 126 bytes (one block of the output) on the empty message, `"abc"`, the 72-byte ramp (the
+  length of the scheme's derivation input `P ‖ ADRS ‖ SK.seed`, `18 + 22 + 32` bytes), the 80-, 82-
+  and 84-byte ramps and the ramps of lengths 135 (the one-byte padding `0x9F`), 136, 137, 272 and 300;
   and read past the first block of 136 bytes (the squeezing phase): to 136, 137, 272, 273 and 300
   bytes in full, and to 648 and 9,216 bytes (the reads of a WOTS+C key and of a FORS tree: 5 and 68
   blocks) on windows of the output, at its start, across block boundaries and at its end.
@@ -111,6 +111,10 @@ def shake126Abc : List UInt8 := hex (
 
 /-- SHAKE256 of the byte ramps, 126 bytes: the lengths and the answers. -/
 def shake126Ramps : List (ℕ × List UInt8) := [
+  (72, hex (
+    "2bb9aade91b40cfced14ad1fd7e26aa839b5140227fad20311d24db1578a8a554e11cdc53600e451ea0cebcca9b700ee" ++
+    "7636d47934192c46d6cd4a27c148f8c62f1f4c7d12b56c7bd4d44dee8fffa5b03cc20cdfde2f503bd19b624e50bf194c" ++
+    "7e52d77b5fb201de3fabced1a0b35b06bff458100f8e54bcb26f2725f720")),
   (80, hex (
     "c2a11a26513bc86d6251bb14da1e7dd654e1072daa0bc8f06eadc4e6bf0d5a50ca54790545b0f2f9ca4204572c1256bf" ++
     "dd2742d3990021fb02e1395f17076393d4ab270d0ed110304610cfb086f27d1922b15d3a4a00595952120e29581c7cdc" ++
@@ -151,10 +155,10 @@ def shake126Ramps : List (ℕ × List UInt8) := [
 
 #guard (shake256 [0x61, 0x62, 0x63] 126).toList = shake126Abc
 
-/- The 82-byte ramp, the length of the scheme's derivation input at 18 bytes
-(`P ‖ ADRS ‖ SK.seed`, `18 + 32 + 32` bytes), the 80- and 84-byte ones, and the ramps around the block
-boundary. -/
-#guard shake126Ramps.map (·.1) = [80, 82, 84, 135, 136, 137, 272, 300]
+/- The 72-byte ramp, the length of the scheme's derivation input at 18 bytes
+(`P ‖ ADRS ‖ SK.seed`, `18 + 22 + 32` bytes), the 80-, 82- and 84-byte ones, and the ramps around the
+block boundary. -/
+#guard shake126Ramps.map (·.1) = [72, 80, 82, 84, 135, 136, 137, 272, 300]
 
 #guard shake126Ramps.all fun v ↦ (shake256 (ramp v.1) 126).toList = v.2
 

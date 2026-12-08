@@ -14,7 +14,7 @@ a uniform table of SHAKE256 answers on the short inputs, each query becomes one 
 whose answer is not read, followed by the answer of the table (or of a private lazy table, for an
 input that is not short). This file applies it to the game of the statement.
 
-* The honest parties only make short SHAKE256 queries (their derivations are `n + 64` bytes), so
+* The honest parties only make short SHAKE256 queries (their derivations are `n + 54` bytes), so
   their absorbed computations are the ones of the one-oracle world, which read the table
   (`tableOf`, `Scheme/Table.lean`): `run_absorbH`, with `Natural.simulateQ_tableImpl_sign` and
   `Natural.simulateQ_tableImpl_keygenFromSeed`.

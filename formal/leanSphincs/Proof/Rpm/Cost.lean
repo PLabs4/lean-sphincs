@@ -17,7 +17,7 @@ Worst-case bounds, whatever the hash answers (`QueryCostAtMost`), on the Keccak-
 the scheme's algorithms: a Keccak-256 hash of `n` bytes costs `⌊n / 136⌋ + 1` (`Cost.callCost`), a
 SHAKE256 call of `n` bytes that many and one more per block of 136 bytes read after the first
 (`Cost.shakeCallCost`; the weight `hashPermutationCost` of the transfer). Key generation and the
-signer call both (the secrets come from SHAKE256 derivations of `n + 64` bytes, one per one-time
+signer call both (the secrets come from SHAKE256 derivations of `n + 54` bytes, one per one-time
 key, read to `n v` bytes, one per FORS tree, read to `n 2^a` bytes, and one for the surrogates of a
 pruned top layer); the verifier calls Keccak-256 alone. They are the hypotheses `hK`, `hs`, `hV` of
 the transfer at the adversary's own count (`Transfer.forgeryGame_cost`).
@@ -99,7 +99,7 @@ theorem CostAtMost.oracleHash (input : HashInput) :
 theorem CostAtMost.tweakableHash (parameter : PublicParameter) (domain : HashDomain)
     (payload : HashInput) :
     CostAtMost (Concrete.tweakableHash parameter domain payload : OracleComp spec Digest)
-      (callCost (hashBytes + 32 + payload.length)) := by
+      (callCost (hashBytes + 22 + payload.length)) := by
   unfold Concrete.tweakableHash
   refine (CostAtMost.oracleHash _).bind (fun _ ↦ CostAtMost.pure _ 0) ?_
   rw [tweakableHashInput_length]
@@ -133,19 +133,19 @@ theorem sum_range_le_of_double (f : ℕ → ℕ) (hf : ∀ l, 2 * f l ≤ f (l +
 
 /-! ## The costs, in permutation calls -/
 
-/-- A SHAKE256 derivation `P || ADRS || S`, `n + 64` bytes, read to `read`: the permutations of the
+/-- A SHAKE256 derivation `P || ADRS || S`, `n + 54` bytes, read to `read`: the permutations of the
 input and one more per block of 136 bytes read after the first. -/
-def shakeCost (read : ShakeRead) : ℕ := shakeCallCost (hashBytes + 64) read
-/-- A chain step or a FORS leaf, `2 n + 32` bytes. -/
-def chainStepCost : ℕ := callCost (hashBytes + 32 + hashBytes)
-/-- A node of a tree or of a FORS tree, `3 n + 32` bytes. -/
-def treeNodeHashCost : ℕ := callCost (hashBytes + 32 + 2 * hashBytes)
-/-- A one-time leaf, `n + 32 + n v` bytes. -/
-def leafCost : ℕ := callCost (hashBytes + 32 + hashBytes * numChains)
-/-- `T_k`, `n + 32 + n k` bytes. -/
-def rootsCost : ℕ := callCost (hashBytes + 32 + hashBytes * forsTrees)
-/-- An encoding of an `n`-byte message, `2 n + 36` bytes. -/
-def encodeCost : ℕ := callCost (hashBytes + 32 + (hashBytes + 4))
+def shakeCost (read : ShakeRead) : ℕ := shakeCallCost (hashBytes + 54) read
+/-- A chain step or a FORS leaf, `2 n + 22` bytes. -/
+def chainStepCost : ℕ := callCost (hashBytes + 22 + hashBytes)
+/-- A node of a tree or of a FORS tree, `3 n + 22` bytes. -/
+def treeNodeHashCost : ℕ := callCost (hashBytes + 22 + 2 * hashBytes)
+/-- A one-time leaf, `n + 22 + n v` bytes. -/
+def leafCost : ℕ := callCost (hashBytes + 22 + hashBytes * numChains)
+/-- `T_k`, `n + 22 + n k` bytes. -/
+def rootsCost : ℕ := callCost (hashBytes + 22 + hashBytes * forsTrees)
+/-- An encoding of an `n`-byte message, `2 n + 26` bytes. -/
+def encodeCost : ℕ := callCost (hashBytes + 22 + (hashBytes + 4))
 /-- A digest call, `3 n + 78` bytes. -/
 def digestCallCost : ℕ := callCost (3 * hashBytes + 78)
 /-- The randomizer `SK.prf || P || M'`, `n + 110` bytes. -/
@@ -179,7 +179,7 @@ def keygenCost : ℕ := shakeCost .keys + treeRootCost topLayer
 
 /-! ## Key generation -/
 
-/-- A SHAKE256 derivation of secrets, `P || ADRS || S`, `n + 64` bytes, read to `read`. -/
+/-- A SHAKE256 derivation of secrets, `P || ADRS || S`, `n + 54` bytes, read to `read`. -/
 theorem CostAtMost.deriveSecrets (read : ShakeRead) (parameter : PublicParameter)
     (domain : KeygenDomain) (seed : MasterSeed) :
     CostAtMost (leanSphincs.deriveSecrets read parameter domain seed :
@@ -192,7 +192,7 @@ theorem CostAtMost.deriveSecrets (read : ShakeRead) (parameter : PublicParameter
     simp only [HasQuery.query]
     exact isWeightBound_query (hashPermutationCost ShakeRead.bytes) (.inr _)
   rw [Security.keygenHashInput_length'] at this
-  have e : shakeCost read = (hashBytes + 64) / 136 + 1 + (read.bytes - 1) / 136 := by
+  have e : shakeCost read = (hashBytes + 54) / 136 + 1 + (read.bytes - 1) / 136 := by
     simp [shakeCost, shakeCallCost, callCost, ShakeRead.blocks]
   rw [e]
   exact this

@@ -208,7 +208,7 @@ theorem leafPayload_head {e e' : ChainIndex → Digest} (h : leafPayload e = lea
 /-! ### What a value reads -/
 
 theorem fields_type (type : Nat) (lay : Layer) (tree : TreeIndex) (keypair word2 word3 : Nat) :
-    (treeFields type lay tree keypair word2 word3).type = BitVec.ofNat 32 type := rfl
+    (treeFields type lay tree keypair word2 word3).type = BitVec.ofNat 8 type := rfl
 
 theorem fields_word2 (type : Nat) (lay : Layer) (tree : TreeIndex) (keypair word2 word3 : Nat) :
     (treeFields type lay tree keypair word2 word3).word2 = BitVec.ofNat 32 word2 := rfl

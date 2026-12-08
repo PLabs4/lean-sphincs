@@ -137,35 +137,48 @@ def chain_tree(step):
 def verifier_source():
     """The Solidity source of the verifier: inline assembly, loops unrolled.
 
-    Memory: P at 0x00, the 32-byte address after it at 0x12, the payload after that at 0x32, so a chain step or a
-    FORS leaf hashes 0x44 bytes from 0 (P, the address and one hash value) and a node 0x56 (two hash values).
+    Memory: P at 0x00, the 22-byte address after it at 0x12 (spec.py's `adrs`: the layer at 0x12, the tree at
+    0x13, the type at 0x1b, the key pair at 0x1c, the two words at 0x20 and 0x24), the payload after that at 0x28,
+    so a chain step or a FORS leaf hashes 0x3a bytes from 0 (P, the address and one hash value) and a node 0x4c
+    (two hash values).
 
-    A hash value stays a 32-byte word whose first 18 bytes count: `mstore(0x32, h)` puts it where the next hash
+    A hash value stays a 32-byte word whose first 18 bytes count: `mstore(0x28, h)` puts it where the next hash
     reads it (the 14 bytes written after it are either overwritten or past the hashed length), so no value is
-    shifted or masked. An address is written whole (one `mstore` after P, which also covers what a 32-byte write
-    of P left after its 18 bytes) or by its low bytes (`mstore8`): the chain at 0x2d, the step at 0x31. The fields
-    of an address are assembled by `or`, without masks: each fits its place.
+    shifted or masked.
+
+    An address is written whole (one `mstore`) or by its low bytes (`mstore8`): the chain at 0x23, the step at
+    0x27. Whole, it is the 22 low bytes of a word written at 0x08, a word that ends where the payload starts: the
+    write never touches a payload, whether the payload is in place or not, and leaves nothing after the address.
+    Its 10 high bytes fall on the bytes 8 to 17 of P, so the word carries them (`tail`, taken from P once, by two
+    shifts that drop the rest of the word P) and writes them again. The bytes 0 to 7 of P stay from the 32-byte
+    write of P, and the address covers what that write left after P's 18 bytes. The word is tail | layer << 168 |
+    tree << 104 | type << 96 | key pair << 64 | word << 32 | word, assembled by `or`, without masks: each field
+    fits its place. (Written at 0x12, the word would run 10 bytes into the payload: every address would have to be
+    written before its payload, and the index of a node, the last field, shifted at every node.)
 
     A node of a path hashes the value and its sibling, the value on the left or on the right by the low bit of
     its index: the value is written first, as a word, and the sibling is then copied from the calldata, 18 bytes
     exactly, on the other side (on the right it overwrites the tail of the value; on the left the tail of the
-    value is past the hashed length). The place of the value is read in a constant, `byte(bit, 0x3244...)`, and
+    value is past the hashed length). The place of the value is read in a constant, `byte(bit, 0x283a...)`, and
     the sibling's is their sum minus it: 6 gas for the place, where a multiplication by 18 and an addition would
     take 14.
 
     The digest input is R | P | root | 0x00 | 40 | the context | m at 0x00, 0x12, 0x24, 0x36 and 0x60: R (the
     first word of the signature), P and the root are words written in that order, each over the tail of the one
     before, then the 42 bytes of the frame (two constant words, the second ending at 0x60), m0 at 0x60 and m1 at
-    0x80; 0x84 bytes are hashed, and P is then written back at 0. The input runs 4 bytes into the region of the
-    one-time key at 0x80, which is written only afterwards. The
+    0x80; 0x84 bytes are hashed, and P is then written back at 0. The input runs 36 bytes into the region of the
+    one-time key at 0x60 (with the tail of m1, to 0xa0), which is written only afterwards: its P, its address and
+    its first chain end cover 0x60 to 0xa8. The
     digest is read as spec.py's `digest` reads it: FORS index c is its bits 9c to 9c + 8 (bit 0 the most
     significant), the bottom tree the low 28 bits of its bytes 21 to 24, the leaf of that tree the low 6 bits of
     its byte 25.
 
-    Three regions: the scratch space above, up to 0x80 (the last byte written is at 0x66, the end of the digest's
-    input); LEAF, the input of a one-time key (P | ADRS | the chain ends); ROOTS, the input of the FORS key
-    (P | ADRS | the roots). Chain ends and roots are stored as words at steps of 18 bytes, each over the tail of
-    the one before; the tail of the last is in the gap left before the next region.
+    Three regions: the scratch space above, up to 0x60 (after the digest, the last byte written is at 0x59, the
+    tail of a value on the right of a node); LEAF, the input of a one-time key (P | ADRS | the chain ends); ROOTS,
+    the input of the FORS key (P | ADRS | the roots). In both the address is written as it is above, a word 8 bytes
+    into the region, after the region's P and before the chain ends or the roots. Chain ends and roots are stored
+    as words at steps of 18 bytes, each over the tail of the one before; the tail of the last is in the gap left
+    before the next region.
 
     A chain value is read from the calldata as a word to the payload, the chain's byte of the address is set, and
     the steps are run from the chain's digit by one function `chain` for every chain: a tree of comparisons of the
@@ -179,21 +192,27 @@ def verifier_source():
     The 14 low bytes of the words P and root must be zero: those of the root because the root computed, masked to
     its 18 bytes, is compared with the whole word; those of P by one `shl` in the result. The 28 low bytes of m1
     must be zero too, by one `shl` in the result. (None enters a hash: the root's are written over by the frame,
-    P's by the root, m1's lie past the hashed length, and P at 0 is followed by an address.)"""
-    AD, PL = N, N + 32                          # where the address and the payload start
+    P's by the root, m1's lie past the hashed length, P at 0 is followed by an address, and `tail` keeps none.)"""
+    AD, PL = N, N + 22                          # where the address and the payload start
+    AW = PL - 32                                # where the word of an address is written: the address is its 22 low bytes
     STEP, NODE = PL + N, PL + 2 * N             # the bytes hashed by a chain step or a FORS leaf, and by a node
-    LEAF = 0x80                                 # P | ADRS(WOTS_PK) | the chain ends
-    ROOTS = 0x360                               # P | ADRS(FORS_ROOTS) | the roots: the last chain end is a word to 0x348
+    LEAF = 0x60                                 # P | ADRS(WOTS_PK) | the chain ends: the scratch space is written to 0x5a
+    ROOTS = 0x320                               # P | ADRS(FORS_ROOTS) | the roots: the last chain end is a word to 0x31e
+    assert AW >= 0 and LEAF >= NODE - N + 32 and ROOTS >= LEAF + PL + N * (V - 1) + 32
+    # each field of an address fits its place: the layer and the type a byte, the tree 8 bytes, the others 4; the
+    # chain and the step, set by `mstore8`, a byte
+    assert max(len(LAYERS), V, W) <= 256 and max(spec.WOTS_PK, spec.TREE, spec.FORS_TREE, spec.FORS_ROOTS, spec.ENCODING) < 256
+    assert sum(LAYERS[1:]) <= 64 and max(LAYERS) <= 32 and K << A <= 2**32
     fail = "{ mstore(0, 0) return(0, 32) }"
 
     def step(j):
-        return "mstore8(%#x, %s) mstore(%#x, keccak256(0, %#x))" % (AD + 31, j, PL, STEP)
+        return "mstore8(%#x, %s) mstore(%#x, keccak256(0, %#x))" % (AD + 21, j, PL, STEP)
 
     chains = ""
     for i in range(V):                          # the code shifted left to the chain's digit
         chains += f"""                {{
                     mstore({PL:#x}, calldataload(add(p, {4 + N * i})))
-                    mstore8({AD + 27:#x}, {i})
+                    mstore8({AD + 17:#x}, {i})
                     chain({"shl(%d, digits)" % (4 * i) if i else "digits"})
                     mstore({LEAF + PL + N * i:#x}, mload({PL:#x}))
                 }}
@@ -206,7 +225,7 @@ def verifier_source():
                     {index} := shr(1, {index})
                     mstore(b, h)
                     calldatacopy(sub({2 * PL + N:#x}, b), add(p, {offset}), {N})
-                    mstore({AD:#x}, or(or(base, {z << 32:#x}), {index}))
+                    mstore({AW:#04x}, or(or(base, {z << 32:#x}), {index}))
                     h := keccak256(0, {NODE:#x})
                 }}
 """
@@ -232,7 +251,7 @@ def verifier_source():
         if layer:
             layer_code += f"""            leaf := and(tree, {(1 << height) - 1:#x})
             tree := shr({height}, tree)
-            lay := or({layer << 224:#x}, shl(128, tree))
+            lay := or(or(tail, {layer << 168:#x}), shl(104, tree))
 """
         layer_code += f"""            h := wots(h, add(p, {at}), or(lay, shl(64, leaf)))
             h := path{height}(h, leaf, add(p, {at + 4 + N * V}), or(lay, {spec.TREE << 96:#x}))
@@ -250,14 +269,15 @@ pragma solidity ^0.8.24;
 contract LeanSphincs {{
     function verify(bytes32 P, bytes32 root, bytes32 m0, bytes32 m1, bytes calldata sig) external pure returns (bool) {{
         assembly {{
-            // Memory: P at 0x00, the address at {AD:#x}, the payload from {PL:#x} (see evm/gen.py). The block uses memory
+            // Memory: P at 0x00, the address at {AD:#x}, the payload from {PL:#x} (see evm/gen.py). An address is the 22 low
+            // bytes of a word written at {AW:#04x}, whose 10 high bytes are the bytes 8 to 17 of P. The block uses memory
             // from 0 without allocating, free-memory pointer included, and always ends in `return`: not to be inlined.
             // {LEAF:#x}: the input of a one-time leaf. {ROOTS:#x}: the input of the FORS key.
 
             /// The root of the FORS tree of the leaf of tree index `t`, whose secret and path are at `p`.
             function fors(t, p, base) -> h {{
                 mstore({PL:#x}, calldataload(p))
-                mstore({AD:#x}, or(base, t))
+                mstore({AW:#04x}, or(base, t))
                 h := keccak256(0, {STEP:#x})
 {"".join(level("t", z, N * z) for z in range(1, A + 1))}            }}
 
@@ -270,12 +290,12 @@ contract LeanSphincs {{
 
             /// The leaf of the WOTS+C key of address `base` from its signature of `M` at `p`.
             function wots(M, p, base) -> h {{
-                mstore({AD:#x}, or(base, {spec.ENCODING << 96:#x}))
+                mstore({AW:#04x}, or(base, {spec.ENCODING << 96:#x}))
                 mstore({PL:#x}, M)
                 calldatacopy({STEP:#x}, p, 4)
                 let digits := keccak256(0, {STEP + 4:#x})
-                mstore({LEAF + AD:#x}, or(base, {spec.WOTS_PK << 96:#x}))
-                mstore({AD:#x}, base)
+                mstore({LEAF + AW:#x}, or(base, {spec.WOTS_PK << 96:#x}))
+                mstore({AW:#04x}, base)
                 {{
                     {fold}
                     if iszero(eq({total}, {T})) {fail}
@@ -298,11 +318,12 @@ contract LeanSphincs {{
             mstore(0x00, P)
             let tree := and(shr(56, d0), 0xfffffff)
             let leaf := and(shr(48, d0), 0x3f)
-            let lay := shl(128, tree)                    // layer 0, the bottom tree
+            let tail := shl(176, shr(112, P))            // the bytes 8 to 17 of P, above every address
+            let lay := or(tail, shl(104, tree))          // layer 0, the bottom tree
             // FORS, at the address of the bottom one-time key
             mstore({LEAF:#x}, P)
             mstore({ROOTS:#x}, P)
-            mstore({ROOTS + AD:#x}, or(lay, or({spec.FORS_ROOTS << 96:#x}, shl(64, leaf))))
+            mstore({ROOTS + AW:#x}, or(lay, or({spec.FORS_ROOTS << 96:#x}, shl(64, leaf))))
             let base := or(lay, or({spec.FORS_TREE << 96:#x}, shl(64, leaf)))
 {trees}            let h := keccak256({ROOTS:#x}, {PL + N * K})
 {layer_code}            mstore(0, and(eq(and(h, {((1 << 8 * N) - 1) << (256 - 8 * N):#x}), root), iszero(or(shl({8 * N}, P), shl(32, m1)))))

@@ -39,7 +39,7 @@ theorem bytesBE_injective {n : Nat} {x y : BitVec (8 * n)} (h : bytesBE n x = by
 theorem bytesBE_length (n : Nat) (x : BitVec (8 * n)) : (bytesBE n x).length = n := by
   simp [bytesBE, bytesLE_length]
 
-/-- The 32 address bytes determine the layer, the tree, the type and the three words. -/
+/-- The 22 address bytes determine the layer, the tree, the type and the three words. -/
 theorem fieldBytes_injective {t1 t2 : TweakFields} (h : fieldBytes t1 = fieldBytes t2) : t1 = t2 := by
   obtain ⟨layer1, tree1, type1, keypair1, word21, word31⟩ := t1
   obtain ⟨layer2, tree2, type2, keypair2, word22, word32⟩ := t2
@@ -52,7 +52,7 @@ theorem fieldBytes_injective {t1 t2 : TweakFields} (h : fieldBytes t1 = fieldByt
   simp only [bytesBE_injective hlayer, bytesBE_injective htree, bytesBE_injective htype,
     bytesBE_injective hkeypair, bytesBE_injective hword2, bytesBE_injective hword3]
 
-theorem fieldBytes_length (fields : TweakFields) : (fieldBytes fields).length = 32 := by
+theorem fieldBytes_length (fields : TweakFields) : (fieldBytes fields).length = 22 := by
   simp [fieldBytes, bytesBE_length]
 
 /-! ### The bytes that a SHAKE256 call reads -/

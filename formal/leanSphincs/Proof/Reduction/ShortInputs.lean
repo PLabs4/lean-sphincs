@@ -8,8 +8,8 @@ public import VCVio.OracleComp.QueryTracking.QueryBound
 
 set_option backward.isDefEq.respectTransparency false
 
-/-! Every hash input of the honest algorithms and of the verifier has at most `n + 32 + n v` bytes (a
-WOTS+C leaf of `v` chains, 698 bytes, and `T_k` of the largest
+/-! Every hash input of the honest algorithms and of the verifier has at most `n + 22 + n v` bytes (a
+WOTS+C leaf of `v` chains, 688 bytes, and `T_k` of the largest
 FORS, `v` trees; the inputs without an address are shorter: `3 n + 78` and `n + 110` bytes). Longer adversarial inputs never meet honest work, which lets them be simulated
 privately. -/
 
@@ -23,9 +23,9 @@ open Concrete
 
 attribute [local irreducible] digestAttemptLimit encodingAttemptLimit
 
-/-- The longest honest input: `n` parameter bytes, 32 address bytes and `n v` payload bytes, the `v`
-chain ends of a WOTS+C leaf or the `k ≤ v` roots `T_k` hashes: 698 bytes. -/
-def bound : Nat := hashBytes + 32 + hashBytes * numChains
+/-- The longest honest input: `n` parameter bytes, 22 address bytes and `n v` payload bytes, the `v`
+chain ends of a WOTS+C leaf or the `k ≤ v` roots `T_k` hashes: 688 bytes. -/
+def bound : Nat := hashBytes + 22 + hashBytes * numChains
 
 omit [ShakeTable] in
 theorem bound_ge : 560 ≤ bound := by
@@ -69,12 +69,12 @@ theorem Only.query {input : HashInput} (h : IsShort input) :
 omit [ShakeTable] in
 theorem tweakableHashInput_length (parameter : PublicParameter) (domain : HashDomain)
     (payload : HashInput) :
-    (tweakableHashInput parameter domain payload).length = hashBytes + 32 + payload.length := by
+    (tweakableHashInput parameter domain payload).length = hashBytes + 22 + payload.length := by
   simp only [tweakableHashInput, tweakBytes, List.length_append, fieldBytes_length, bytesLE_length]
 
 omit [ShakeTable] in
 theorem keygenHashInput_length (parameter : PublicParameter) (domain : KeygenDomain)
-    (seed : MasterSeed) : (keygenHashInput parameter domain seed).length = hashBytes + 64 :=
+    (seed : MasterSeed) : (keygenHashInput parameter domain seed).length = hashBytes + 54 :=
   keygenHashInput_length' parameter domain seed
 
 omit [ShakeTable] in

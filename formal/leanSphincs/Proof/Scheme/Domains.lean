@@ -14,8 +14,8 @@ namespace leanSphincs.Completeness
 
 variable [Params]
 
-/-- Domain separation is independent of the public parameter and payload: the type is bytes 32 to 35
-of every input. -/
+/-- Domain separation is independent of the public parameter and payload: the type is byte `n + 9` of
+every input. -/
 theorem fieldInput_ne_of_tag_ne_across (parameter parameter' : PublicParameter)
     {fields1 fields2 : TweakFields} (htag : fields1.type ≠ fields2.type)
     (payload1 payload2 : HashInput) :
@@ -156,11 +156,11 @@ theorem keygenInput_ne_hashInput (parameter parameter' : PublicParameter)
 /-! ### The inputs without an address, told apart by their length -/
 
 theorem tweakableHashInput_length' (parameter : PublicParameter) (domain : HashDomain)
-    (payload : HashInput) : (tweakableHashInput parameter domain payload).length = hashBytes + 32 + payload.length := by
+    (payload : HashInput) : (tweakableHashInput parameter domain payload).length = hashBytes + 22 + payload.length := by
   simp only [tweakableHashInput, tweakBytes, List.length_append, fieldBytes_length, bytesLE_length]
 
 theorem keygenHashInput_length' (parameter : PublicParameter) (domain : KeygenDomain)
-    (seed : MasterSeed) : (keygenHashInput parameter domain seed).length = hashBytes + 64 := by
+    (seed : MasterSeed) : (keygenHashInput parameter domain seed).length = hashBytes + 54 := by
   simp only [keygenHashInput, List.length_append, fieldBytes_length, bytesLE_length]
 
 theorem randomizerHashInput_length (prf : HashOutput) (parameter : PublicParameter) (message : Message) :
@@ -217,12 +217,12 @@ theorem digestCalls_eq_one : digestCalls = 1 := by
 theorem digestCall_eq_first (call : DigestCall) : call = firstCall :=
   Fin.ext (by have := call.isLt; have := digestCalls_eq_one; simp only [firstCall]; omega)
 
-/-- The digest's input (`3 n + 78` bytes) is no tweakable input whose payload is not `2 n + 46` bytes
-(the verifier's payloads are `n`, `n + 4`, `2 n`, `n k` and `n v` bytes: 82 is none of them at 18
+/-- The digest's input (`3 n + 78` bytes) is no tweakable input whose payload is not `2 n + 56` bytes
+(the verifier's payloads are `n`, `n + 4`, `2 n`, `n k` and `n v` bytes: 92 is none of them at 18
 bytes). -/
 theorem messageDigestInput_ne_tweakable (parameter parameter' : PublicParameter) (root : Digest)
     (message : Message) (randomness : Randomness) (domain : HashDomain)
-    (payload : HashInput) (hlen : payload.length ≠ 2 * hashBytes + 46) :
+    (payload : HashInput) (hlen : payload.length ≠ 2 * hashBytes + 56) :
     messageDigestInput parameter root message randomness ≠
       tweakableHashInput parameter' domain payload := by
   intro h
@@ -230,9 +230,9 @@ theorem messageDigestInput_ne_tweakable (parameter parameter' : PublicParameter)
   rw [messageDigestInput_length', tweakableHashInput_length'] at this
   omega
 
-/-- A whole number of `n`-byte values is never the `2 n + 46` bytes after the prefix of the digest's
-input (`n` does not divide 46). -/
-theorem hashBytes_mul_ne (count : Nat) : hashBytes * count ≠ 2 * hashBytes + 46 := by
+/-- A whole number of `n`-byte values is never the `2 n + 56` bytes after the prefix of the digest's
+input (`n` does not divide 56). -/
+theorem hashBytes_mul_ne (count : Nat) : hashBytes * count ≠ 2 * hashBytes + 56 := by
   rw [hashBytes_eq]
   omega
 

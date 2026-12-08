@@ -429,7 +429,7 @@ variable (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
   (seed : MasterSeed) (labels : CanonicalGraphLabels)
 
 theorem active_hit (position : Position) (hactive : PrunedGraph.active position)
-    (payload : HashInput) (hlen : payload.length ≠ 2 * hashBytes + 46)
+    (payload : HashInput) (hlen : payload.length ≠ 2 * hashBytes + 56)
     (hne : tweakableHashInput parameter position.domain payload ≠
       canonicalGraphInput parameter (otsSecrets f parameter seed) (ftsSecrets f parameter seed)
         position labels)

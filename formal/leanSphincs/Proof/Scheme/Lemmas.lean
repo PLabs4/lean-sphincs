@@ -150,8 +150,8 @@ theorem numLayers_le : numLayers ≤ 6 := by
 theorem leaf_lt_two_pow_32 (leaf : LeafIndex) : leaf.val < 2 ^ 32 :=
   lt_of_lt_of_le leaf.isLt (Nat.pow_le_pow_right (by decide) maxLayerHeight_le_32)
 
-/-- The layer address names the layer. -/
-theorem layerAddress_lt (lay : Layer) : layerAddress lay < 2 ^ 32 := by
+/-- The layer address fits its byte: there are at most 6 layers (`numLayers_le`). -/
+theorem layerAddress_lt (lay : Layer) : layerAddress lay < 2 ^ 8 := by
   have := numLayers_le
   unfold layerAddress
   omega
@@ -164,12 +164,13 @@ theorem layerAddress_injective {lay lay' : Layer} (h : layerAddress lay = layerA
 
 /-- The layer address, as encoded, names the layer. -/
 theorem layerAddress_ofNat_injective {lay lay' : Layer}
-    (h : BitVec.ofNat 32 (layerAddress lay) = BitVec.ofNat 32 (layerAddress lay')) : lay = lay' :=
+    (h : BitVec.ofNat 8 (layerAddress lay) = BitVec.ofNat 8 (layerAddress lay')) : lay = lay' :=
   layerAddress_injective (ofNat_inj_of_lt' (layerAddress_lt lay) (layerAddress_lt lay') h)
 
-/-- The tree address, as encoded, names the tree. -/
+/-- The tree address, as encoded, names the tree: a tree index is below `2^h ≤ 2^34`
+(`two_pow_totalHeight_le`), which fits the 8 bytes of the field. -/
 theorem tree_ofNat_injective {tree tree' : TreeIndex}
-    (h : BitVec.ofNat 96 tree.val = BitVec.ofNat 96 tree'.val) : tree = tree' :=
+    (h : BitVec.ofNat 64 tree.val = BitVec.ofNat 64 tree'.val) : tree = tree' :=
   Fin.ext (ofNat_inj_of_lt' (tree.isLt.trans_le (two_pow_totalHeight_le.trans (by decide)))
     (tree'.isLt.trans_le (two_pow_totalHeight_le.trans (by decide))) h)
 

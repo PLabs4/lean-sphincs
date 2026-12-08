@@ -69,7 +69,7 @@ of the top tree, $m$ the message (36 bytes), and $\lfloor x \rfloor_n$ the first
 a chain or FORS is the tweakable hash
 \begin{equation}\label{eq:th} \mathrm{Th}(A, x) = \lfloor \mathrm{Keccak256}(P \cat A \cat x) \rfloor_n , \end{equation}
 where the address $A(\mathit{layer}, \mathit{tree}, \mathit{type}, \mathit{leaf}, w_2, w_3)$ says where the hash sits. It
-is FIPS~205's 32-byte ADRS: six big-endian fields, 0 when omitted.
+is FIPS~205's compressed address ADRS$^c$, 22 bytes: six big-endian fields, 0 when omitted.
 
 \begin{table}[H]
 \centering\small
@@ -77,9 +77,9 @@ is FIPS~205's 32-byte ADRS: six big-endian fields, 0 when omitted.
 \toprule
 field & bytes & meaning \\
 \midrule
-layer & 4 & the layer of the hypertree: 0 for the bottom trees, which sign the FORS keys, 2 for the top tree \\
-tree & 12 & the index of the tree in its layer \\
-type & 4 & what is hashed. FIPS~205's: 0 chain step, 1 WOTS+C public key, 2 tree node, 3 FORS tree, \\
+layer & 1 & the layer of the hypertree: 0 for the bottom trees, which sign the FORS keys, 2 for the top tree \\
+tree & 8 & the index of the tree in its layer \\
+type & 1 & what is hashed. FIPS~205's: 0 chain step, 1 WOTS+C public key, 2 tree node, 3 FORS tree, \\
  & & 4 FORS key, 5 chain starts, 6 FORS secrets. Ours: 7 WOTS+C digits, 8 surrogate, 9 keys \\
 leaf & 4 & the index of a leaf in that tree. A leaf is one WOTS+C key. A FORS hash uses the leaf of the \\
  & & bottom tree whose WOTS+C key signs its FORS key \\
@@ -88,6 +88,8 @@ $w_2$, $w_3$ & 4, 4 & by type: a chain and a step of it, or the height and the i
 \end{tabular}
 \caption{The fields of an address.}
 \end{table}
+
+\draftnote{the 22-byte address keeps a chain step under 64 bytes, for leanVM and for EVM gas.}
 
 \step{1. Keys}{\nofips}
 One call gives the public parameter (its first 18 bytes) and the key of the randomizer (the next 32):

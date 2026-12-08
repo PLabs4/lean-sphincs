@@ -19,7 +19,7 @@ attempts on average; the two lower trees of a signature (64 leaves each) are reb
     automated users                      keep the whole top layer, 2^22 leaves
 
 A hash of a tree, of FORS or of a chain is Keccak-256(P || ADRS || payload) truncated to n bytes, P the n-byte
-public parameter and ADRS FIPS 205's 32-byte address (the WOTS+C encoding and the digest keep more of the 32 bytes:
+public parameter and ADRS FIPS 205's 22-byte compressed address (the WOTS+C encoding and the digest keep more of the 32 bytes:
 the 144 bits of the 36 digits, and every byte), and l bytes cost floor(l / 136) + 1 Keccak-f permutations, the
 unit of every cost here. The digest is one call in FIPS 205's H_msg layout, R || P || root || M' with
 M' = 0x00 || 40 || context || m (132 bytes: the context is 40 bytes, the message m 36), read as FIPS 205 does: one permutation,
@@ -59,7 +59,7 @@ CHAINS, CHAIN_LENGTH, TARGET_SUM = 36, 16, 340
 # of the 256 bits of the encoding hash
 assert CHAIN_LENGTH ** (CHAINS - 1) < 2 ** (8 * N) <= CHAIN_LENGTH**CHAINS
 
-ADRS = 32   # FIPS 205's address
+ADRS = 22   # FIPS 205's compressed address (ADRSc): layer 1, tree 8, type 1, key pair 4, two words of 4
 RATE = 136  # bytes Keccak-256 (and SHAKE256) absorbs per Keccak-f permutation
 
 # The two modes: the height of the subtree of the top layer each keeps (log2 of its leaves), its Keccak-f
@@ -122,7 +122,7 @@ ALPHA = n_sum(CHAINS, CHAIN_LENGTH, TARGET_SUM) / CHAIN_LENGTH**CHAINS  # a coun
 TRIES = 1 / ALPHA  # expected counters per WOTS+C signature
 
 STEP, NODE = call(N), call(2 * N)  # a chain step or FORS leaf; a node
-# One derivation: SHAKE256(P || ADRS || SK.seed), which absorbs 82 bytes in one permutation and gives its output in
+# One derivation: SHAKE256(P || ADRS || SK.seed), which absorbs 72 bytes in one permutation and gives its output in
 # blocks of 136 bytes, one more permutation for each block after the first.
 SEED = 32   # bytes of SK.seed
 DERIVE = cost(N + ADRS + SEED)

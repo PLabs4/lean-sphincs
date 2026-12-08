@@ -27,12 +27,12 @@ The Keccak-f permutations (`Cost.permutations`) of key generation from a seed, o
 of the two hashes of the scheme (`SchemeHashSpec`: Keccak-256, and SHAKE256 read to a length). A
 Keccak-256 call of `x` costs `⌊|x| / 136⌋ + 1` (`callCost`); a SHAKE256 call of `x` read to `L` bytes
 costs that and one more per block of 136 bytes read after the first (`shakeCallCost`): its input
-`P || ADRS || S` has `n + 64` bytes (82 for the key: one permutation), so the key derivation costs 1,
+`P || ADRS || S` has `n + 54` bytes (72 for the key: one permutation), so the key derivation costs 1,
 the chain starts of a WOTS+C key 5 (648 bytes) and the surrogates of the key that keeps `2^9` leaves 2
 (234 bytes). Key generation makes, in this order: the key derivation of `P` and `SK.prf`; the
 derivation of the surrogates, when the top layer is pruned; the `2^k` one-time leaves of the kept
 subtree of the top layer (`k = keptHeight topLayer`), each one SHAKE256 derivation, `v (2^w - 1)` chain
-steps and the leaf hash of `n + 32 + n v` bytes; the `2^k - 1` nodes of that subtree; and a node per
+steps and the leaf hash of `n + 22 + n v` bytes; the `2^k - 1` nodes of that subtree; and a node per
 level of the spine above it:
 `KEYS + SURROGATES + 2^k LEAF + (2^k - 1) NODE + (t - k) NODE`, `t` the height of the top layer. -/
 
@@ -105,11 +105,11 @@ theorem permutations_query (f : QueryImpl SchemeHashSpec Id) (call : SchemeHashS
       callCost input.length :=
   permutations_query f (.inl input)
 
-/-- A tweakable hash: the `n + 32` bytes of `P` and the address, then the payload. -/
+/-- A tweakable hash: the `n + 22` bytes of `P` and the address, then the payload. -/
 theorem permutations_tweakableHash (f : QueryImpl SchemeHashSpec Id)
     (parameter : PublicParameter) (domain : HashDomain) (payload : HashInput) :
     permutations f (Concrete.tweakableHash parameter domain payload : OracleComp SchemeHashSpec Digest) =
-      callCost (hashBytes + 32 + payload.length) := by
+      callCost (hashBytes + 22 + payload.length) := by
   rw [Concrete.tweakableHash, permutations_bind, permutations_oracleHash,
     permutations_pure, Nat.add_zero, tweakableHashInput_length]
 
@@ -133,13 +133,13 @@ theorem permutations_chainWalk (f : QueryImpl SchemeHashSpec Id) (parameter : Pu
       rw [chainWalk, permutations_bind, dite_eq_left (by omega),
         permutations_tweakableHash, bytesLE_length, ih (by omega), Nat.succ_mul]
 
-/-- A derivation with an address, `P || ADRS || S` (`n + 64` bytes), read to `read`: for the key 82
+/-- A derivation with an address, `P || ADRS || S` (`n + 54` bytes), read to `read`: for the key 72
 bytes, one permutation, and one more per block of 136 bytes read after the first. -/
-abbrev deriveCost (read : ShakeRead) : Nat := shakeCallCost (hashBytes + 64) read
+abbrev deriveCost (read : ShakeRead) : Nat := shakeCallCost (hashBytes + 54) read
 
-/-- The hash of a one-time leaf, its `v` chain ends: `n + 32 + n v` bytes (698 for the key: 6
+/-- The hash of a one-time leaf, its `v` chain ends: `n + 22 + n v` bytes (688 for the key: 6
 permutations). -/
-abbrev leafHashCost : Nat := callCost (hashBytes + 32 + hashBytes * numChains)
+abbrev leafHashCost : Nat := callCost (hashBytes + 22 + hashBytes * numChains)
 
 /-- One one-time leaf of key generation: the SHAKE256 derivation of its chain starts, its
 `v (2^w - 1)` chain steps and its leaf hash. For the key `5 + 540 + 6 = 551` permutations (`leaf` of
@@ -160,7 +160,7 @@ def keygenPermutationCost : Nat :=
     (2 ^ keptHeight topLayer - 1) * nodeCost +
     (layerHeight topLayer - keptHeight topLayer) * nodeCost
 
-/-- A SHAKE256 derivation of secrets: its input, `n + 64` bytes, read to `read`. -/
+/-- A SHAKE256 derivation of secrets: its input, `n + 54` bytes, read to `read`. -/
 theorem permutations_deriveSecrets (f : QueryImpl SchemeHashSpec Id) (read : ShakeRead)
     (parameter : PublicParameter) (domain : KeygenDomain) (seed : MasterSeed) :
     permutations f (deriveSecrets read parameter domain seed : OracleComp SchemeHashSpec ShakeOutput) =
@@ -189,7 +189,7 @@ theorem permutations_oneTimePublicKey (f : QueryImpl SchemeHashSpec Id) (paramet
     permutations_chainWalk f parameter lay tree leaf chain 0 (chainLength - 1) value (by omega)
   simp only [walk, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, Nat.mul_assoc]
 
-/-- A one-time leaf hashes its `v` chain ends: `n + 32 + n v = 698` bytes. -/
+/-- A one-time leaf hashes its `v` chain ends: `n + 22 + n v = 688` bytes. -/
 theorem permutations_leafHash (f : QueryImpl SchemeHashSpec Id)
     (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex)
     (endpoints : ChainIndex → Digest) :
@@ -304,7 +304,7 @@ theorem size_h34 (signature : Signature) : (serializeSignature signature).length
 
 /-- Verification cost: an accepted signature costs 839 Keccak-f permutations. The digest is 26
 bytes, one call: 5 of index (4 of the bottom tree, 1 of its leaf) and 21 of FORS leaves. Every hash
-is one permutation but the `T_k` of the 18 roots (374 bytes, 3) and the one-time leaves (698
+is one permutation but the `T_k` of the 18 roots (364 bytes, 3) and the one-time leaves (688
 bytes, 6 each): `1 + 18 · 10 + 3 + 3 · (1 + 200 + 6) + 34 = 839`. -/
 theorem keccak256_h34 (f : QueryImpl HashSpec Id) (pk : PublicKey) (message : Message)
     (signature : Signature) (haccept : evalWithAnswerFn f (Concrete.verify pk message signature
@@ -334,7 +334,7 @@ theorem keptHeight_layerHeight_h34 :
 /-- Key generation of a key keeping `2^c` leaves of its top layer (`c = b - 12`) costs
 `552 · 2^c + (22 - c)` Keccak-f permutations and those of the surrogates' derivation: the key
 derivation (1), `2^c` leaves of 551 (the SHAKE256 derivation of the chain starts, 5; 540 chain steps;
-the leaf hash of 698 bytes, 6 permutations), `2^c - 1` nodes of 1 and `22 - c` nodes of the spine of 1;
+the leaf hash of 688 bytes, 6 permutations), `2^c - 1` nodes of 1 and `22 - c` nodes of the spine of 1;
 for a pruned top layer (`c < 22`) the SHAKE256 derivation of its `22 - c` surrogates, read to
 `18 (22 - c)` bytes. The layers below the top are not built by key generation. -/
 theorem keygenPermutationCost_h34 :

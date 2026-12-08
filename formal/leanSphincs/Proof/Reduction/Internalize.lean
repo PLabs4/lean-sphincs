@@ -6,7 +6,7 @@ public import leanSphincs.Proof.Seed.Coupling
 @[expose] public section
 
 /-! Long adversarial hash inputs are simulated privately by the adversary. No honest party or
-verifier queries an input longer than `n + 32 + n v` bytes (`Short.bound`, `n = hashBytes`), so the adversary can answer its long inputs from
+verifier queries an input longer than `n + 22 + n v` bytes (`Short.bound`, `n = hashBytes`), so the adversary can answer its long inputs from
 a private cache. This file defines the internalized adversary, the run relation (`Block`) between
 the original and the internalized executions with their short and total query counts, and shows
 that the internalized game only queries short inputs. `Reduction/InternalizeGame` applies it to the

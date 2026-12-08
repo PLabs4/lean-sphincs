@@ -77,8 +77,9 @@ def be32(x):
 
 
 def adrs(layer, tree, typ, keypair=0, word2=0, word3=0):
-    """The 32-byte address of FIPS 205."""
-    return be32(layer) + tree.to_bytes(12, "big") + be32(typ) + be32(keypair) + be32(word2) + be32(word3)
+    """The 22-byte compressed address of FIPS 205 (ADRSc, Section 11.2): layer (1 byte), tree (8), type (1),
+    then the key pair and the two words (4 each), big-endian."""
+    return bytes([layer]) + tree.to_bytes(8, "big") + bytes([typ]) + be32(keypair) + be32(word2) + be32(word3)
 
 
 def th(P, address, x):

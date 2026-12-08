@@ -357,8 +357,8 @@ theorem flatMap_bytes16_length (values : List Digest) :
       ring
 
 omit [ShakeTable] in
-/-- A randomizer derivation is no canonical graph input: those are `n + 32 + n c` bytes for a count
-`c` of values, it is `n + 110` (and `n` does not divide 78). -/
+/-- A randomizer derivation is no canonical graph input: those are `n + 22 + n c` bytes for a count
+`c` of values, it is `n + 110` (and `n` does not divide 88). -/
 theorem randomizer_ne_canonical (prf : HashOutput) (parameter parameter' : PublicParameter)
     (message : Message) (otsSecret : Layer → TreeIndex → LeafIndex → ChainIndex → Digest)
     (ftsSecret : ForsSecrets) (position : Position) (labels : CanonicalGraphLabels) :
