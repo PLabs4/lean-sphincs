@@ -7,7 +7,10 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 
 /-! The numbers of the signing bound: a Chernoff parameter `z` and fixed points `Mg`, `Mc` of the two
 searches for which more than `T` search queries, a failure or the transfer's term weigh at most
-`2^-144`. -/
+`2^-144`. Each `T` is the least for which such numbers exist: with `Mg` and `Mc` the fixed points at
+`z`, the main inequality asks `(T + 1) log z ≥ log (Mg z Mc³) + 144 log 2`, whose right side over
+`log z` is at least 195,724.7 for the standard users and 195,449.2 for the automated users, at `z`
+near `1766 / 1765`. -/
 
 open ENNReal
 
@@ -29,7 +32,7 @@ noncomputable def rejectShare : ℝ≥0∞ :=
   1 - (12971737023669964696945882972726250491320 : ℝ≥0∞) / 2 ^ 144
 
 /-- The search queries of the standard users' bound. -/
-def searchesStandard : ℕ := 869_753
+def searchesStandard : ℕ := 195_724
 
 /-- The search queries of the automated users' bound. -/
 def searchesAutomated : ℕ := 195_449
@@ -117,38 +120,38 @@ theorem rejectShare_eq : rejectShare =
     ENNReal.ofReal_div_of_pos, ENNReal.ofReal_pow, ENNReal.ofReal_ofNat]
 
 set_option exponentiation.threshold 600 in
-/-- The certificate of the standard users' bound, for a budget of 282,639 + 17,180,334,033 calls: more
-than key generation and one signature make (`Certificate.mono` lowers the budget). -/
+/-- The certificate of the standard users' bound, for a budget of 565,258 + 17,180,011,332 calls: what
+key generation and one signature make at most (`Certificate.mono` lowers the budget). -/
 theorem certificate_standard :
-    Certificate (1 - ((2 : ℝ≥0∞) ^ 13)⁻¹) rejectShare searchesStandard (282_639 + 17_180_334_033) := by
-  have hg : (1 - ((2 : ℝ≥0∞) ^ 13)⁻¹) = ENNReal.ofReal (1 - (2 ^ 13)⁻¹) := by
+    Certificate (1 - ((2 : ℝ≥0∞) ^ 8)⁻¹) rejectShare searchesStandard (565_258 + 17_180_011_332) := by
+  have hg : (1 - ((2 : ℝ≥0∞) ^ 8)⁻¹) = ENNReal.ofReal (1 - (2 ^ 8)⁻¹) := by
     simp (disch := positivity) only [ENNReal.ofReal_sub, ENNReal.ofReal_one,
       ENNReal.ofReal_inv_of_pos, ENNReal.ofReal_pow, ENNReal.ofReal_ofNat]
   rw [hg, rejectShare_eq]
-  refine certificate_of_real (z := 8270 / 8269) (Mg := 4135 / 39)
-    (Mc := 6704766574109413002733903261527880722701025 /
-      5310969999201249056387920869487358128577249)
+  refine certificate_of_real (z := 1766 / 1765) (Mg := 883 / 755)
+    (Mc := 1431755473987572353425401833114659897979445 /
+      37958899079408407079419441074137303855669)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) ?_
-  refine real_main (L := 4757866402236455564866342082878396968080506880)
+  refine real_main (L := 1400549147392499231006473697269704230756503519232)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     ?_ ?_ ?_ ?_ (by norm_num)
-  · exact le_pow_of_nat (a := 8269) (b := 8270)
-      (c := 4757866402236455564866342082878396968080506880) (by norm_num) (by norm_num)
+  · exact le_pow_of_nat (a := 1765) (b := 1766)
+      (c := 1400549147392499231006473697269704230756503519232) (by norm_num) (by norm_num)
       (by norm_num) (by decide +kernel)
-  · exact pow_le_of_nat (a := 8269) (b := 8270) (by norm_num) (by norm_num) (by decide +kernel)
-  · exact pow_le_tiny (c := 33869785) (d := 33869824) 20 12 (by norm_num) (by norm_num) rfl
+  · exact pow_le_of_nat (a := 1765) (b := 1766) (by norm_num) (by norm_num) (by decide +kernel)
+  · exact pow_le_tiny (c := 45033) (d := 45184) 8 24 (by norm_num) (by norm_num) rfl
       (by norm_num) (by decide +kernel)
-  · exact pow_le_tiny (c := 11519992907916406423278540478913593972680926495)
-      (d := 11525303877915607672334928399783081330809503744) 12 20 (by norm_num) (by norm_num) rfl
+  · exact pow_le_tiny (c := 2460012995813829956893579502510448241324608971)
+      (d := 2460050954712909365300658921951522378628464640) 16 16 (by norm_num) (by norm_num) rfl
       (by norm_num) (by decide +kernel)
 
 set_option exponentiation.threshold 600 in
-/-- The certificate of the automated users' bound, for a budget of 2,315,255,808 + 19,495,307,215
-calls: more than key generation and one signature make. -/
+/-- The certificate of the automated users' bound, for a budget of 144,703,488 + 17,180,011,332
+calls: what key generation and one signature make at most. -/
 theorem certificate_automated :
     Certificate (1 - ((2 : ℝ≥0∞) ^ 0)⁻¹) rejectShare searchesAutomated
-      (2_315_255_808 + 19_495_307_215) := by
+      (144_703_488 + 17_180_011_332) := by
   have hg : (1 - ((2 : ℝ≥0∞) ^ 0)⁻¹) = ENNReal.ofReal 0 := by simp
   rw [hg, rejectShare_eq]
   refine certificate_of_real (z := 1766 / 1765) (Mg := 1766 / 1765)

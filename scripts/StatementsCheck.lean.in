@@ -26,28 +26,28 @@ info: leanSphincs.automatedUsers : leanSphincs.Model.StronglyUnforgeable
 
 /--
 info: leanSphincs.costsStandardUsers : leanSphincs.Model.CostsAtMost
-  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.standard) @KEYGEN_STANDARD@ 17179960515 @VERIFY@
+  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.standard) @KEYGEN_STANDARD@ 17179940477 @VERIFY@
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanSphincs.costsStandardUsers
 
 /--
 info: leanSphincs.costsAutomatedUsers : leanSphincs.Model.CostsAtMost
-  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.automated) @KEYGEN_AUTOMATED@ 17179960515 @VERIFY@
+  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.automated) @KEYGEN_AUTOMATED@ 17179940477 @VERIFY@
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanSphincs.costsAutomatedUsers
 
 /--
 info: leanSphincs.signingFastStandardUsers : leanSphincs.Model.SignsWithin
-  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.standard) 961084 (2⁻¹ ^ 144)
+  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.standard) 267017 (2⁻¹ ^ 144)
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanSphincs.signingFastStandardUsers
 
 /--
 info: leanSphincs.signingFastAutomatedUsers : leanSphincs.Model.SignsWithin
-  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.automated) 286780 (2⁻¹ ^ 144)
+  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.automated) 266742 (2⁻¹ ^ 144)
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanSphincs.signingFastAutomatedUsers
@@ -67,22 +67,22 @@ example (p : leanSphincs.Spec.Profile) :
     (leanSphincs.Spec.scheme p).sign = fun sk m ↦ leanSphincs.Spec.sign sk m.toList := rfl
 example (p : leanSphincs.Spec.Profile) :
     (leanSphincs.Spec.scheme p).verify = fun pk m signature ↦ leanSphincs.Spec.verify pk m.toList signature := rfl
-example : leanSphincs.Spec.Profile.standard.b = 9 ∧ leanSphincs.Spec.Profile.automated.b = 22 := ⟨rfl, rfl⟩
+example : leanSphincs.Spec.Profile.standard.b = 10 ∧ leanSphincs.Spec.Profile.automated.b = 18 := ⟨rfl, rfl⟩
 
 /-- Signing is fast: for a message fixed in advance, after key generation from a uniform seed, the signer
 returns a signature within that many permutation calls, except with probability `2^-144`. -/
-example : leanSphincs.Model.SignsWithin (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.standard) 961084
+example : leanSphincs.Model.SignsWithin (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.standard) 267017
     ((2 : ENNReal)⁻¹ ^ 144) :=
   leanSphincs.signingFastStandardUsers
 
-example : leanSphincs.Model.SignsWithin (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.automated) 286780
+example : leanSphincs.Model.SignsWithin (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.automated) 266742
     ((2 : ENNReal)⁻¹ ^ 144) :=
   leanSphincs.signingFastAutomatedUsers
 
 /-! ## The scheme over the permutation
 
 `Proof/Generic/OverPermutation.lean`: each Keccak-256 call is Keccak-256 over `π` and each SHAKE256 call is SHAKE256
-over `π` read to the length of the call (50, 648, 9,216 or 234 bytes for the standard users' key). -/
+over `π` read to the length of the call (50, 648, 18,432 or 144 bytes for the standard users' key). -/
 
 /--
 info: def leanSphincs.Rpm.rpmScheme : [inst : leanSphincs.Params] →
@@ -135,11 +135,11 @@ fun [leanSphincs.Params] x =>
 
 example : @leanSphincs.ShakeRead.bytes leanSphincs.standardUsersKey .keys = 50 := rfl
 example : @leanSphincs.ShakeRead.bytes leanSphincs.standardUsersKey .chains = 648 := rfl
-example : @leanSphincs.ShakeRead.bytes leanSphincs.standardUsersKey .leaves = 9216 := rfl
-example : @leanSphincs.ShakeRead.bytes leanSphincs.standardUsersKey .surrogates = 234 := rfl
+example : @leanSphincs.ShakeRead.bytes leanSphincs.standardUsersKey .leaves = 18432 := rfl
+example : @leanSphincs.ShakeRead.bytes leanSphincs.standardUsersKey .surrogates = 144 := rfl
 example : @leanSphincs.ShakeRead.bytes leanSphincs.automatedUsersKey .keys = 50 := rfl
 example : @leanSphincs.ShakeRead.bytes leanSphincs.automatedUsersKey .chains = 648 := rfl
-example : @leanSphincs.ShakeRead.bytes leanSphincs.automatedUsersKey .leaves = 9216 := rfl
+example : @leanSphincs.ShakeRead.bytes leanSphincs.automatedUsersKey .leaves = 18432 := rfl
 example : @leanSphincs.ShakeRead.bytes leanSphincs.automatedUsersKey .surrogates = 0 := rfl
 
 /-! ## The model
@@ -618,51 +618,51 @@ generation (`Proof/Configurations.lean`). -/
 
 example (signature : @leanSphincs.Signature leanSphincs.standardUsersKey) :
     (@leanSphincs.serializeSignature leanSphincs.standardUsersKey signature).length = @SIZE@ :=
-  @leanSphincs.Configurations.size_h34 leanSphincs.standardUsersKey rfl rfl rfl rfl signature
+  @leanSphincs.Configurations.size_h28 leanSphincs.standardUsersKey rfl rfl rfl rfl signature
 
 example (f : QueryImpl leanSphincs.HashSpec Id) (pk : @leanSphincs.PublicKey leanSphincs.standardUsersKey)
     (message : leanSphincs.Message) (signature : @leanSphincs.Signature leanSphincs.standardUsersKey)
     (haccept : evalWithAnswerFn f (@leanSphincs.Concrete.verify leanSphincs.standardUsersKey
       (OracleComp leanSphincs.HashSpec) _ _ pk message signature) = true) :
     @leanSphincs.Cost.verifyCompressions leanSphincs.standardUsersKey f pk message signature = @VERIFY@ :=
-  @leanSphincs.Configurations.keccak256_h34 leanSphincs.standardUsersKey rfl rfl rfl rfl f pk message signature haccept
+  @leanSphincs.Configurations.keccak256_h28 leanSphincs.standardUsersKey rfl rfl rfl rfl f pk message signature haccept
 
 example (f : QueryImpl (@leanSphincs.SchemeHashSpec leanSphincs.standardUsersKey) Id)
     (seed : leanSphincs.MasterSeed) :
     @leanSphincs.Cost.permutations leanSphincs.standardUsersKey _ f
       (@leanSphincs.Seeded.keygenFromSeed leanSphincs.standardUsersKey
         (OracleComp (@leanSphincs.SchemeHashSpec leanSphincs.standardUsersKey)) _ _ _ seed) = @KEYGEN_STANDARD@ :=
-  @leanSphincs.Configurations.keygen_h34_b21 leanSphincs.standardUsersKey rfl rfl rfl rfl f seed
+  @leanSphincs.Configurations.keygen_h28_b20 leanSphincs.standardUsersKey rfl rfl rfl rfl f seed
 
 example (T : @leanSphincs.ShakeTable leanSphincs.standardUsersKey) (f : QueryImpl leanSphincs.HashSpec Id)
     (seed : leanSphincs.MasterSeed) :
     leanSphincs.Security.Prefix.hashCalls f (@leanSphincs.Seeded.keygenFromSeed leanSphincs.standardUsersKey
       (OracleComp leanSphincs.HashSpec) _ _ _ seed) = @KEYGEN_CALLS_STANDARD@ :=
-  @leanSphincs.Configurations.keygenCalls_h34_b21 leanSphincs.standardUsersKey T rfl rfl rfl rfl f seed
+  @leanSphincs.Configurations.keygenCalls_h28_b20 leanSphincs.standardUsersKey T rfl rfl rfl rfl f seed
 
 example (signature : @leanSphincs.Signature leanSphincs.automatedUsersKey) :
     (@leanSphincs.serializeSignature leanSphincs.automatedUsersKey signature).length = @SIZE@ :=
-  @leanSphincs.Configurations.size_h34 leanSphincs.automatedUsersKey rfl rfl rfl rfl signature
+  @leanSphincs.Configurations.size_h28 leanSphincs.automatedUsersKey rfl rfl rfl rfl signature
 
 example (f : QueryImpl leanSphincs.HashSpec Id) (pk : @leanSphincs.PublicKey leanSphincs.automatedUsersKey)
     (message : leanSphincs.Message) (signature : @leanSphincs.Signature leanSphincs.automatedUsersKey)
     (haccept : evalWithAnswerFn f (@leanSphincs.Concrete.verify leanSphincs.automatedUsersKey
       (OracleComp leanSphincs.HashSpec) _ _ pk message signature) = true) :
     @leanSphincs.Cost.verifyCompressions leanSphincs.automatedUsersKey f pk message signature = @VERIFY@ :=
-  @leanSphincs.Configurations.keccak256_h34 leanSphincs.automatedUsersKey rfl rfl rfl rfl f pk message signature haccept
+  @leanSphincs.Configurations.keccak256_h28 leanSphincs.automatedUsersKey rfl rfl rfl rfl f pk message signature haccept
 
 example (f : QueryImpl (@leanSphincs.SchemeHashSpec leanSphincs.automatedUsersKey) Id)
     (seed : leanSphincs.MasterSeed) :
     @leanSphincs.Cost.permutations leanSphincs.automatedUsersKey _ f
       (@leanSphincs.Seeded.keygenFromSeed leanSphincs.automatedUsersKey
         (OracleComp (@leanSphincs.SchemeHashSpec leanSphincs.automatedUsersKey)) _ _ _ seed) = @KEYGEN_AUTOMATED@ :=
-  @leanSphincs.Configurations.keygen_h34_b34 leanSphincs.automatedUsersKey rfl rfl rfl rfl f seed
+  @leanSphincs.Configurations.keygen_h28_b28 leanSphincs.automatedUsersKey rfl rfl rfl rfl f seed
 
 example (T : @leanSphincs.ShakeTable leanSphincs.automatedUsersKey) (f : QueryImpl leanSphincs.HashSpec Id)
     (seed : leanSphincs.MasterSeed) :
     leanSphincs.Security.Prefix.hashCalls f (@leanSphincs.Seeded.keygenFromSeed leanSphincs.automatedUsersKey
       (OracleComp leanSphincs.HashSpec) _ _ _ seed) = @KEYGEN_CALLS_AUTOMATED@ :=
-  @leanSphincs.Configurations.keygenCalls_h34_b34 leanSphincs.automatedUsersKey T rfl rfl rfl rfl f seed
+  @leanSphincs.Configurations.keygenCalls_h28_b28 leanSphincs.automatedUsersKey T rfl rfl rfl rfl f seed
 
 /-! ## The kernel checks every proof
 

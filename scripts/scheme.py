@@ -44,8 +44,9 @@ PROFILES = [
     dict(name="standard users", kept=STANDARD, cache_kib=16),
     dict(name="automated users", kept=AUTOMATED, cache_kib=9 * 1024),
 ]
-# Cover-attack signature limits at 143 bits, by profile (not yet proved in Lean for this parameter set).
-LIMITS = {STANDARD: 421_000, AUTOMATED: 36_000_000}
+# The signature limits proved in Lean at 143 bits, by profile (formal/Statements/Security.lean: the theorems
+# standardUsers and automatedUsers); formal/StatementsCheck.lean, which scripts/check.py writes, states them to Lean.
+LIMITS = {STANDARD: 287_700, AUTOMATED: 29_040_000}
 
 
 def reach(b):
@@ -190,7 +191,7 @@ def main():
     print(f"EVM: calldata {CALLDATA:,} bytes, execution {execution_gas():,} gas (the largest measured on a sample)")
     for p in PROFILES:
         b = p["kept"]
-        print(f"{p['name']}, 2^{b} top leaves: {LIMITS[b]:,} signatures at {BITS} bits (cover-attack estimate); "
+        print(f"{p['name']}, 2^{b} top leaves: {LIMITS[b]:,} signatures at {BITS} bits (proved in Lean); "
               f"key generation {keygen(b):,} permutations in {keygen_calls(b):,} hash calls; "
               f"signing {math.ceil(sign(b, p['cache_kib'] * 1024)):,} ({p['cache_kib']} KiB cache; grinding {grind(b):,}, "
               f"lower trees {LOWER_TREES:,})")

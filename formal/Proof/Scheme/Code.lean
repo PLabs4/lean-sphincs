@@ -408,13 +408,13 @@ theorem truncateHash_of_decode {u : HashOutput} {x : Encoding} (h : decodeOutput
 The first bytes `0xB1`, `0x40` give the digits 11, 1, 4, 0; byte 17, `0x5A`, the last two, 5 and 10. -/
 
 example :
-    (@outputEncoding (.hyper18 34 3 6 9 18 9 1) 0x5A00000000000000000000000000000040B1#256 ⟨0, by decide⟩).val = 11 ∧
-    (@outputEncoding (.hyper18 34 3 6 9 18 9 1) 0x5A00000000000000000000000000000040B1#256 ⟨1, by decide⟩).val = 1 ∧
-    (@outputEncoding (.hyper18 34 3 6 9 18 9 1) 0x5A00000000000000000000000000000040B1#256 ⟨2, by decide⟩).val = 4 ∧
-    (@outputEncoding (.hyper18 34 3 6 9 18 9 1) 0x5A00000000000000000000000000000040B1#256 ⟨3, by decide⟩).val = 0 ∧
-    (@outputEncoding (.hyper18 34 3 6 9 18 9 1) 0x5A00000000000000000000000000000040B1#256 ⟨33, by decide⟩).val = 0 ∧
-    (@outputEncoding (.hyper18 34 3 6 9 18 9 1) 0x5A00000000000000000000000000000040B1#256 ⟨34, by decide⟩).val = 5 ∧
-    (@outputEncoding (.hyper18 34 3 6 9 18 9 1) 0x5A00000000000000000000000000000040B1#256 ⟨35, by decide⟩).val = 10 := by
+    (@outputEncoding (.hyper18 28 3 5 10 16 10 1) 0x5A00000000000000000000000000000040B1#256 ⟨0, by decide⟩).val = 11 ∧
+    (@outputEncoding (.hyper18 28 3 5 10 16 10 1) 0x5A00000000000000000000000000000040B1#256 ⟨1, by decide⟩).val = 1 ∧
+    (@outputEncoding (.hyper18 28 3 5 10 16 10 1) 0x5A00000000000000000000000000000040B1#256 ⟨2, by decide⟩).val = 4 ∧
+    (@outputEncoding (.hyper18 28 3 5 10 16 10 1) 0x5A00000000000000000000000000000040B1#256 ⟨3, by decide⟩).val = 0 ∧
+    (@outputEncoding (.hyper18 28 3 5 10 16 10 1) 0x5A00000000000000000000000000000040B1#256 ⟨33, by decide⟩).val = 0 ∧
+    (@outputEncoding (.hyper18 28 3 5 10 16 10 1) 0x5A00000000000000000000000000000040B1#256 ⟨34, by decide⟩).val = 5 ∧
+    (@outputEncoding (.hyper18 28 3 5 10 16 10 1) 0x5A00000000000000000000000000000040B1#256 ⟨35, by decide⟩).val = 10 := by
   decide +kernel
 
 theorem two_pow_le_card_accepting :

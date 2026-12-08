@@ -329,12 +329,12 @@ theorem climb_treeFold (hH : HashesAgree H f sh) (P : PublicParameter) (lay : La
 
 /-! ### FORS -/
 
-/-- The shape of the keys of the specification: three layers, the lower ones of height 6, 34 index
+/-- The shape of the keys of the specification: three layers, the lower ones of height 5, 28 index
 bits, `K` FORS trees of height `A`. -/
 structure Shape : Prop where
   numLayers_eq : numLayers = 3
-  lowerHeight_eq : lowerHeight = 6
-  totalHeight_eq : totalHeight = 34
+  lowerHeight_eq : lowerHeight = 5
+  totalHeight_eq : totalHeight = 28
   forsTrees_eq : forsTrees = K
   forsHeight_eq : forsHeight = A
 
@@ -487,24 +487,24 @@ theorem toNat_take_one (l : Bytes) (start : ℕ) (h : start < l.length) :
   rw [toNat_take_drop l start 1 (by omega)]
   simp
 
-/-- The bottom layer has height 6. -/
-theorem Shape.bottomHeight_eq (hs : Shape) : bottomHeight = 6 := by
+/-- The bottom layer has height 5. -/
+theorem Shape.bottomHeight_eq (hs : Shape) : bottomHeight = 5 := by
   simp [bottomHeight, layerHeight, bottomLayer, hs.numLayers_eq, hs.lowerHeight_eq]
 
-/-- The leaf indices take 21 bytes of the digest. -/
-theorem Shape.forsMessageBytes_eq (hs : Shape) : forsMessageBytes = 21 := by
+/-- The leaf indices take 20 bytes of the digest. -/
+theorem Shape.forsMessageBytes_eq (hs : Shape) : forsMessageBytes = 20 := by
   simp [forsMessageBytes, hs.forsTrees_eq, hs.forsHeight_eq, K, A]
 
-/-- The bottom layer's tree takes 4 bytes of the digest. -/
-theorem Shape.treeIndexBytes_eq (hs : Shape) : treeIndexBytes = 4 := by
+/-- The bottom layer's tree takes 3 bytes of the digest. -/
+theorem Shape.treeIndexBytes_eq (hs : Shape) : treeIndexBytes = 3 := by
   simp [treeIndexBytes, hs.totalHeight_eq, hs.bottomHeight_eq]
 
 /-- The bottom layer's leaf takes 1 byte of the digest. -/
 theorem Shape.leafIndexBytes_eq (hs : Shape) : leafIndexBytes = 1 := by
   simp [leafIndexBytes, hs.bottomHeight_eq]
 
-/-- The digest has 26 bytes. -/
-theorem Shape.digestBytes_eq (hs : Shape) : digestBytes = 26 := by
+/-- The digest has 24 bytes. -/
+theorem Shape.digestBytes_eq (hs : Shape) : digestBytes = 24 := by
   simp [digestBytes, hs.forsMessageBytes_eq, hs.treeIndexBytes_eq, hs.leafIndexBytes_eq]
 
 /-- `digest` is the index and the leaf indices of the proofs' digest. -/
@@ -528,12 +528,12 @@ theorem digest_bridge (hH : HashesAgree H f sh) (hs : Shape) (P : PublicParamete
   refine Prod.ext ?_ ?_
   · simp only [Concrete.digestIndex, Concrete.digestTree, Concrete.digestKeypair]
     rw [hs.forsMessageBytes_eq, hs.treeIndexBytes_eq, hs.leafIndexBytes_eq, hs.bottomHeight_eq,
-      hs.totalHeight_eq, digestInt_truncate u 21 4 (by omega), digestInt_truncate u (21 + 4) 1 (by omega),
+      hs.totalHeight_eq, digestInt_truncate u 20 3 (by omega), digestInt_truncate u (20 + 3) 1 (by omega),
       toNat_take_one _ _ (by omega)]
   · simp only [Concrete.digestLeaves]
     rw [ofFn_eq_map_range fun c ↦ Concrete.digestInt (truncateMessageDigest fun _ ↦ u) 0 forsMessageBytes /
         2 ^ (8 * forsMessageBytes - forsHeight * (c + 1)) % 2 ^ forsHeight,
-      hs.forsTrees_eq, hs.forsMessageBytes_eq, hs.forsHeight_eq, digestInt_truncate u 0 21 (by omega),
+      hs.forsTrees_eq, hs.forsMessageBytes_eq, hs.forsHeight_eq, digestInt_truncate u 0 20 (by omega),
       List.drop_zero]
 
 /-! ### The index -/
@@ -685,10 +685,10 @@ theorem verify_bridge_of_shape (hH : HashesAgree H f sh) (hs : Shape) (pk : Publ
       List.sum_ofFn, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, hn,
       hs.forsTrees_eq, hs.forsHeight_eq]
     rfl
-  have hL : ∀ k, k < 2 → (serializeLayer (σ.layers (layerUp k))).length = 4 + V * N + 6 * N := by
+  have hL : ∀ k, k < 2 → (serializeLayer (σ.layers (layerUp k))).length = 4 + V * N + 5 * N := by
     intro k hk
     have h3 := hs.numLayers_eq
-    have hh : layerHeight (layerUp k) = 6 := by
+    have hh : layerHeight (layerUp k) = 5 := by
       simp only [layerHeight, layerUp, hs.lowerHeight_eq]
       rw [ite_eq_right (by omega)]
     rw [serializeLayer_length, hh, hn, numChains_eq]

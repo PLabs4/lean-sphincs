@@ -44,13 +44,13 @@ theorem rejectShare_pow_le : rejectShare ^ 2 ^ 32 ≤ (2 : ℝ≥0∞)⁻¹ ^ 50
 
 /-- A randomizer search of the standard profile that rejects `2^31` answers in a row: at most
 `2^-509`. -/
-theorem landShare_pow_le : (1 - ((2 : ℝ≥0∞) ^ 13)⁻¹) ^ 2 ^ 31 ≤ (2 : ℝ≥0∞)⁻¹ ^ 509 := by
-  have hg : (1 - ((2 : ℝ≥0∞) ^ 13)⁻¹) = ENNReal.ofReal (1 - (2 ^ 13)⁻¹) := by
+theorem landShare_pow_le : (1 - ((2 : ℝ≥0∞) ^ 8)⁻¹) ^ 2 ^ 31 ≤ (2 : ℝ≥0∞)⁻¹ ^ 509 := by
+  have hg : (1 - ((2 : ℝ≥0∞) ^ 8)⁻¹) = ENNReal.ofReal (1 - (2 ^ 8)⁻¹) := by
     simp (disch := positivity) only [ENNReal.ofReal_sub, ENNReal.ofReal_one,
       ENNReal.ofReal_inv_of_pos, ENNReal.ofReal_pow, ENNReal.ofReal_ofNat]
   rw [hg]
   refine ofReal_pow_le (by norm_num) ?_
-  exact pow_le_half_pow (c := 8191) (d := 8192) 13 18 (by norm_num) (by norm_num) (by norm_num)
+  exact pow_le_half_pow (c := 255) (d := 256) 8 23 (by norm_num) (by norm_num) (by norm_num)
     (by decide +kernel)
 
 /-- The bound in the adversary's calls. -/

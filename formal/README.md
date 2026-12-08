@@ -18,15 +18,15 @@ The proofs run on another form of the scheme (`Proof/Generic/`); `Proof/Spec/` p
   The game counts the work of a run by kind: signing requests, the adversary's calls of the permutation, and
   the calls of key generation, of the signer and of the verification. A counting mode is the set of kinds
   charged to `q` (`Model/SufCma.lean`). The theorems are in the mode that charges the adversary's calls and
-  the final verification: an adversary that asks for at most 715,800 signatures (1,480,000,000 for automated
+  the final verification: an adversary that asks for at most 287,700 signatures (29,040,000 for automated
   users) and whose calls of the permutation, with those of the verification of its forgery, are at most `q`
   forges with probability at most `q / 2^143`. Key generation and the signer are not charged. The same bound
   holds in every mode that charges more.
 - `costsStandardUsers` and `costsAutomatedUsers` (`Statements/Costs.lean`): key generation calls the permutation
-  at most 282,639 times (2,315,255,808 for automated users), one signature at most 17,179,960,515 times (every
-  search run to its limit of `2^32` attempts), one verification at most 839 times.
+  at most 565,258 times (144,703,488 for automated users), one signature at most 17,179,940,477 times (every
+  search run to its limit of `2^32` attempts), one verification at most 829 times.
 - `signingFastStandardUsers` and `signingFastAutomatedUsers` (`Statements/SigningCost.lean`): for a message fixed
-  in advance, one signature after key generation is returned within 961,084 permutation calls (286,780 for
+  in advance, one signature after key generation is returned within 267,017 permutation calls (266,742 for
   automated users), except with probability `2^-144`.
   **Todo:** the same for every signature of a key.
 - `correctness` (`Statements/Correctness.lean`): for a seed and a message that an adversary chooses after `q`

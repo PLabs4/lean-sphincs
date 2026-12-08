@@ -103,9 +103,9 @@ def forsPkFromSig (P : Bytes) (tree leaf : ℕ) (indices : List ℕ) (sig : Byte
 
 def digest (R P root m : Bytes) : F (ℕ × List ℕ) := do
   let d ← H.keccak256 (R ++ P ++ root ++ FRAME ++ m)
-  let bits := toNat (d.take 21)
-  let index := toNat ((d.drop 21).take 4) % 2 ^ 28 * 2 ^ 6 + (d.getD 25 0).toNat % 2 ^ 6
-  pure (index, (List.range K).map fun c ↦ bits / 2 ^ (168 - A * (c + 1)) % 2 ^ A)
+  let bits := toNat (d.take 20)
+  let index := toNat ((d.drop 20).take 3) % 2 ^ 23 * 2 ^ 5 + (d.getD 23 0).toNat % 2 ^ 5
+  pure (index, (List.range K).map fun c ↦ bits / 2 ^ (160 - A * (c + 1)) % 2 ^ A)
 
 def keygen (S : Bytes) (b : ℕ) : F (Bytes × SecretKey) := do
   let o ← H.shake256 (TAG ++ List.replicate 6 0 ++ be 1 b ++ adrs 0 0 KEYS ++ S) (N + 32)
@@ -114,7 +114,7 @@ def keygen (S : Bytes) (b : ℕ) : F (Bytes × SecretKey) := do
   let node := treeNode H P 2 0
   let leaves ← (List.range (2 ^ b)).mapM fun j ↦ wotsPk H P S 2 0 j
   let kept ← merkle node b leaves
-  let surrogates ← if b < 22 then secrets H P S (22 - b) (adrs 2 0 SURROGATE) else pure []
+  let surrogates ← if b < 18 then secrets H P S (18 - b) (adrs 2 0 SURROGATE) else pure []
   let root ← surrogates.zipIdx.foldlM (fun root (surrogate, j) ↦ node (b + j + 1) 0 (root ++ surrogate))
     ((kept.getD b []).getD 0 [])
   pure (P ++ root, ⟨S, P, prf, root, b, kept, surrogates⟩)
@@ -164,10 +164,10 @@ def verify (pk m sig : Bytes) : F Bool := do
     let (tree, leaf) := position index 0
     let M ← forsPkFromSig H P tree leaf indices ((sig.drop N).take (K * (A + 1) * N))
     let s0 := sig.drop (N + K * (A + 1) * N)
-    let some M ← verifyLayer H P index 0 M (s0.take (4 + V * N + 6 * N)) | pure false
-    let s1 := s0.drop (4 + V * N + 6 * N)
-    let some M ← verifyLayer H P index 1 M (s1.take (4 + V * N + 6 * N)) | pure false
-    let s2 := s1.drop (4 + V * N + 6 * N)
+    let some M ← verifyLayer H P index 0 M (s0.take (4 + V * N + 5 * N)) | pure false
+    let s1 := s0.drop (4 + V * N + 5 * N)
+    let some M ← verifyLayer H P index 1 M (s1.take (4 + V * N + 5 * N)) | pure false
+    let s2 := s1.drop (4 + V * N + 5 * N)
     let some M ← verifyLayer H P index 2 M s2 | pure false
     pure (M == root)
 

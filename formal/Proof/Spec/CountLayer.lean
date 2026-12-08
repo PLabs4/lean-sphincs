@@ -10,21 +10,21 @@ the length of the root it returns. -/
 
 namespace leanSphincs.Spec
 
-/-- The rebuilt tree of a lower layer: the calls of its 64 leaves, of its 63 nodes, and its root. -/
+/-- The rebuilt tree of a lower layer: the calls of its 32 leaves, of its 31 nodes, and its root. -/
 theorem layer_tree (H : Hashes Id) (hH : H.Sized) (P S : Bytes) (hP : P.length = N)
     (hS : S.length = 32) (layer tree : ℕ) :
-    ((List.range (2 ^ 6)).mapM fun j ↦ Gen.wotsPk (counted H) P S layer tree j).2 =
-        64 * (5 + V * (W - 1) + 6) ∧
-      (Gen.merkle (Gen.treeNode (counted H) P layer tree) 6
-        ((List.range (2 ^ 6)).mapM fun j ↦ Gen.wotsPk (counted H) P S layer tree j).1).2 = 63 ∧
-      (((Gen.merkle (Gen.treeNode (counted H) P layer tree) 6
-        ((List.range (2 ^ 6)).mapM fun j ↦ Gen.wotsPk (counted H) P S layer tree j).1).1.getD 6
+    ((List.range (2 ^ 5)).mapM fun j ↦ Gen.wotsPk (counted H) P S layer tree j).2 =
+        32 * (5 + V * (W - 1) + 6) ∧
+      (Gen.merkle (Gen.treeNode (counted H) P layer tree) 5
+        ((List.range (2 ^ 5)).mapM fun j ↦ Gen.wotsPk (counted H) P S layer tree j).1).2 = 31 ∧
+      (((Gen.merkle (Gen.treeNode (counted H) P layer tree) 5
+        ((List.range (2 ^ 5)).mapM fun j ↦ Gen.wotsPk (counted H) P S layer tree j).1).1.getD 5
           []).getD 0 []).length = N := by
   have hnode := treeNode_calls H hH P layer tree hP
-  have hlen : ((List.range (2 ^ 6)).mapM fun j ↦
-      Gen.wotsPk (counted H) P S layer tree j).1.length = 2 ^ 6 := by
+  have hlen : ((List.range (2 ^ 5)).mapM fun j ↦
+      Gen.wotsPk (counted H) P S layer tree j).1.length = 2 ^ 5 := by
     rw [Counted.mapM_fst, List.length_map, List.length_range]
-  have hleaf : ∀ x ∈ ((List.range (2 ^ 6)).mapM fun j ↦
+  have hleaf : ∀ x ∈ ((List.range (2 ^ 5)).mapM fun j ↦
       Gen.wotsPk (counted H) P S layer tree j).1, x.length = N := by
     intro x hx
     rw [Counted.mapM_fst, List.mem_map] at hx
@@ -34,23 +34,23 @@ theorem layer_tree (H : Hashes Id) (hH : H.Sized) (P S : Bytes) (hP : P.length =
   · rw [Counted.mapM_snd_const _ (5 + V * (W - 1) + 6) _ fun j _ ↦
       (wotsPk_calls H hH P S layer tree j hP hS).2, List.length_range]
     norm_num
-  · rw [merkle_calls _ hnode 6 _ hlen hleaf]
+  · rw [merkle_calls _ hnode 5 _ hlen hleaf]
     norm_num
-  · obtain ⟨h1, h2⟩ := (merkle_shape _ hnode 6 _ hlen hleaf).2 6 (Nat.le_refl 6)
+  · obtain ⟨h1, h2⟩ := (merkle_shape _ hnode 5 _ hlen hleaf).2 5 (Nat.le_refl 5)
     rw [Nat.sub_self, Nat.pow_zero] at h1
     rw [List.getD_eq_getElem _ _ (by omega)]
     exact h2 _ (List.getElem_mem _)
 
 /-- The tree height of a lower layer. -/
-theorem layer_height (layer : ℕ) (h : layer < 2) : LAYERS.getD layer 0 = 6 := by
+theorem layer_height (layer : ℕ) (h : layer < 2) : LAYERS.getD layer 0 = 5 := by
   interval_cases layer <;> rfl
 
-/-- A layer makes the calls of its WOTS+C signature and, below the top, of its tree of 64 leaves. -/
+/-- A layer makes the calls of its WOTS+C signature and, below the top, of its tree of 32 leaves. -/
 theorem signLayer_calls_le (H : Hashes Id) (hH : H.Sized) (sk : SecretKey) (hsk : sk.WellFormed)
     (index layer : ℕ) (M : Bytes) (hM : M.length = N) :
     (Gen.signLayer (counted H) sk index layer M).2 ≤
       layerTries H sk index layer M + (5 + T) +
-        (if layer < 2 then 64 * (5 + V * (W - 1) + 6) + 63 else 0) := by
+        (if layer < 2 then 32 * (5 + V * (W - 1) + 6) + 31 else 0) := by
   unfold Gen.signLayer layerTries
   have hw := wotsSign_calls_le H hH sk.P sk.S layer (position index layer).1
     (position index layer).2 M hsk.P hsk.S hM

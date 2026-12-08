@@ -10,9 +10,9 @@ public import Proof.Transfer.VerifierMode
 /-!
 # leanSphincs: the security theorems
 
-The scheme (`Scheme/Spec.lean`): 18-byte hash values, a hypertree of three layers of heights 22, 6
-and 6, WOTS+C with 36 chains of length 16 and target sum 340, FORS with 18 trees of height 9. The
-standard profile keeps `2^9` leaves of the top layer, the automated profile all `2^22`.
+The scheme (`Scheme/Spec.lean`): 18-byte hash values, a hypertree of three layers of heights 18, 5
+and 5, WOTS+C with 36 chains of length 16 and target sum 340, FORS with 16 trees of height 10. The
+standard profile keeps `2^10` leaves of the top layer, the automated profile all `2^18`.
 
 The model (`Model/RandomPermutationModel.lean`): Keccak-f[1600] is a uniformly random permutation `π`
 that every party queries, the adversary in both directions. Keccak-256 and SHAKE256 are sponges over
@@ -38,20 +38,20 @@ namespace leanSphincs
 open Model
 
 /-- The standard profile has 143 bits of security in the mode `{direct, verifier}`: an adversary that
-makes at most 715,800 signing requests and whose calls of `π` and `π⁻¹`, with the calls of `π` of the
+makes at most 287,700 signing requests and whose calls of `π` and `π⁻¹`, with the calls of `π` of the
 final verification, are at most `q` forges with probability at most `q · 2^-143`. Key generation and
 the signer are not charged to `q`. -/
 theorem standardUsers :
-    StronglyUnforgeable (Spec.scheme .standard) 715_800 {.direct, .verifier} 143 :=
+    StronglyUnforgeable (Spec.scheme .standard) 287_700 {.direct, .verifier} 143 :=
   stronglyUnforgeable_directVerifier (Spec.stronglyUnforgeable_of_rpm .standard Rpm.standardUsers)
     (Spec.verify_accept_calls .standard) le_rfl
 
 /-- The automated profile has 143 bits of security in the mode `{direct, verifier}`: an adversary
-that makes at most 1,480,000,000 signing requests and whose calls of `π` and `π⁻¹`, with the calls of
+that makes at most 29,040,000 signing requests and whose calls of `π` and `π⁻¹`, with the calls of
 `π` of the final verification, are at most `q` forges with probability at most `q · 2^-143`. Key
 generation and the signer are not charged to `q`. -/
 theorem automatedUsers :
-    StronglyUnforgeable (Spec.scheme .automated) 1_480_000_000 {.direct, .verifier} 143 :=
+    StronglyUnforgeable (Spec.scheme .automated) 29_040_000 {.direct, .verifier} 143 :=
   stronglyUnforgeable_directVerifier (Spec.stronglyUnforgeable_of_rpm .automated Rpm.automatedUsers)
     (Spec.verify_accept_calls .automated) le_rfl
 

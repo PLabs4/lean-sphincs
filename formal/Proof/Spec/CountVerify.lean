@@ -174,8 +174,8 @@ theorem verify_calls_le (H : Hashes Id) (hH : H.Sized) (pk m sig : Bytes) :
   have hP : (pk.take N).length = N := by rw [List.length_take, hpk]; omega
   have hroot : (pk.drop N).length = N := by rw [List.length_drop, hpk]; omega
   have hR : (sig.take N).length = N := by rw [List.length_take, hsig]; decide
-  have hn : verifyCalls = 1 + ((K * (A + 1) + 3) + ((1 + (V * (W - 1) - T) + 6 + 6) +
-      ((1 + (V * (W - 1) - T) + 6 + 6) + ((1 + (V * (W - 1) - T) + 6 + 22) + 0)))) := by decide
+  have hn : verifyCalls = 1 + ((K * (A + 1) + 3) + ((1 + (V * (W - 1) - T) + 6 + 5) +
+      ((1 + (V * (W - 1) - T) + 6 + 5) + ((1 + (V * (W - 1) - T) + 6 + 18) + 0)))) := by decide
   rw [hn]
   refine verify_bind_le _ _ (fun d ↦ d.2.length = K) _ _
     (le_of_eq (digest_calls H _ _ _ _ hR hP hroot hm)) ?_ ?_
@@ -192,19 +192,19 @@ theorem verify_calls_le (H : Hashes Id) (hH : H.Sized) (pk m sig : Bytes) :
   refine verify_bind_le _ _ (fun M ↦ M.length = N) _ _ (le_of_eq hf2) hf1 ?_
   intro M0 hM0
   obtain ⟨ha1, ha2⟩ := verify_verifyLayer H hH (pk.take N) index 0 M0
-    ((sig.drop (N + K * (A + 1) * N)).take (4 + V * N + 6 * N)) 6 hP hM0
+    ((sig.drop (N + K * (A + 1) * N)).take (4 + V * N + 5 * N)) 5 hP hM0
     (by rw [List.length_take, List.length_drop, hsig]; decide)
   refine verify_bind_le _ _ (fun r ↦ ∀ M, r = some M → M.length = N) _ _ ha2 ha1 ?_
   rintro (_ | M1) hM1
   · exact Nat.zero_le _
   obtain ⟨hb1, hb2⟩ := verify_verifyLayer H hH (pk.take N) index 1 M1
-    (((sig.drop (N + K * (A + 1) * N)).drop (4 + V * N + 6 * N)).take (4 + V * N + 6 * N)) 6 hP
+    (((sig.drop (N + K * (A + 1) * N)).drop (4 + V * N + 5 * N)).take (4 + V * N + 5 * N)) 5 hP
     (hM1 M1 rfl) (by rw [List.length_take, List.length_drop, List.length_drop, hsig]; decide)
   refine verify_bind_le _ _ (fun r ↦ ∀ M, r = some M → M.length = N) _ _ hb2 hb1 ?_
   rintro (_ | M2) hM2
   · exact Nat.zero_le _
   obtain ⟨hc1, hc2⟩ := verify_verifyLayer H hH (pk.take N) index 2 M2
-    (((sig.drop (N + K * (A + 1) * N)).drop (4 + V * N + 6 * N)).drop (4 + V * N + 6 * N)) 22 hP
+    (((sig.drop (N + K * (A + 1) * N)).drop (4 + V * N + 5 * N)).drop (4 + V * N + 5 * N)) 18 hP
     (hM2 M2 rfl) (by rw [List.length_drop, List.length_drop, List.length_drop, hsig]; decide)
   refine verify_bind_le _ _ (fun _ ↦ True) _ _ hc2 trivial ?_
   rintro (_ | M3) -
