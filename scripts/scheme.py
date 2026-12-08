@@ -35,7 +35,7 @@ else: by reachable height r, the key signing with 2^r of the 2^34 FORS instances
 34 for the automated users).
 
     python3 scripts/scheme.py            a summary
-    python3 scripts/scheme.py --json     every figure of the site (site/data.json)
+    python3 scripts/scheme.py --json     every figure, as JSON
 """
 
 import argparse
@@ -263,7 +263,7 @@ PROVER_RATE = 500_000  # Keccak-f permutations per second a STARK prover proves:
 
 
 def site_data():
-    """Every figure of the site."""
+    """Every figure, as the page that presents the scheme reads them."""
     keys = []
     for d in DEVICES:
         b = d["kept"]
@@ -291,7 +291,7 @@ def fmt(x):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--json", action="store_true", help="every figure of the site, as JSON (site/data.json)")
+    ap.add_argument("--json", action="store_true", help="every figure, as JSON")
     if ap.parse_args().json:
         print(json.dumps(site_data(), indent=1))
         return

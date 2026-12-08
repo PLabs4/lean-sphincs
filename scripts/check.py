@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Checks that the figures of the page are the ones their sources state. Exits 1 and lists what differs.
+"""Checks that the figures of the cost model are the ones their sources state. Exits 1 and lists what differs.
 
     python3 scripts/check.py            (--write: also writes formal/leanSphincs/StatementsCheck.lean from the model)
 
-- site/data.json is the output of `scripts/scheme.py --json`;
+- `scripts/scheme.py --json` runs and reports the measured gas;
 - evm/gas.json measures the verifier and the tests that are committed (their hashes), of this parameter set, and
   spec.py, whose signatures evm/gen.py tests the verifier on, is of the model's parameter set and signature size;
 - formal/ is built as this script expects: the toolchain, the build file (targets, roots, options) and the
@@ -50,10 +50,10 @@ def sha256(*path):
     return hashlib.sha256(open(os.path.join(ROOT, *path), "rb").read()).hexdigest()
 
 
-# ---------------------------------------------------------------- the page's data and the verifier
+# ---------------------------------------------------------------- the cost model and the verifier
 
 out = subprocess.run([sys.executable, os.path.join(HERE, "scheme.py"), "--json"], capture_output=True, text=True, check=True).stdout
-check(out == read("site", "data.json"), "site/data.json is not the output of scripts/scheme.py --json")
+check(json.loads(out)["gas"]["execution"] == json.loads(read("evm", "gas.json"))["execution_gas"], "scripts/scheme.py does not report the measured gas")
 
 gas = json.loads(read("evm", "gas.json"))
 check(gas["verifier"] == "LeanSphincs", "evm/gas.json measures another verifier")
@@ -221,5 +221,5 @@ if stated != expected:
 if errors:
     print("\n".join("DIFFERS: " + e for e in errors))
     sys.exit(1)
-print("ok: data.json, gas.json and the verifier are current; formal/ is the build this script knows, has no proof "
+print("ok: gas.json and the verifier are current; formal/ is the build this script knows, has no proof "
       "escape, and its check files pin the model's security level, limits, parameters, size and costs")
