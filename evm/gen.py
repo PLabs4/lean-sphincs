@@ -5,7 +5,7 @@
     python3 evm/gen.py --measure       runs `forge test` and writes gas.json
 
 The scheme is sphincs.py's: hash values of 18 bytes, FORS of 16 trees of height 10, three layers of
-trees of heights 5, 5 and 18 (bottom first) of WOTS+C keys of 36 chains of length 16 whose digits sum to 338,
+trees of heights 5, 5 and 18 (bottom first) of WOTS+C keys of 36 chains of length 16 whose digits sum to 340,
 messages of 36 bytes, signatures of 5,646 bytes. Every key and signature here is made and checked by sphincs.py,
 run with pycryptodome's Keccak-256 and hashlib's SHAKE256 in place of its pure-Python sponge.
 

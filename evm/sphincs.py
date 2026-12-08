@@ -5,12 +5,12 @@ after 2^32 attempts). `python3 evm/sphincs.py` signs and verifies one message, i
 N = 18                    # bytes of a hash value
 LAYERS = (5, 5, 18)       # tree heights, bottom layer first: 28 in all
 K, A = 16, 10             # FORS: K trees of height A
-V, W, T = 36, 16, 338     # WOTS+C: V chains of W positions, digits of sum T
+V, W, T = 36, 16, 340     # WOTS+C: V chains of W positions, digits of sum T
 MSG_LEN = 36              # bytes of a message
 STANDARD, AUTOMATED = 10, 18    # the two pruning profiles: the signer keeps the first 2^10 leaves of the top tree, or all 2^18
 SIG = N + K * (A + 1) * N + sum(4 + V * N + h * N for h in LAYERS)
 TAG = b"leanSPHINCS"
-CONTEXT = b"leanSPHINCS:n18:h5.5.18:k16a10:w16v36T338"    # 41 bytes: the parameter set
+CONTEXT = b"leanSPHINCS:n18:h5.5.18:k16a10:w16v36T340"    # 41 bytes: the parameter set
 FRAME = b"\x00" + bytes([len(CONTEXT)]) + CONTEXT   # FIPS 205's framing of a message under a context: 0x00 || len(CONTEXT) || CONTEXT
 
 # Address types. 0 to 6 are FIPS 205's.

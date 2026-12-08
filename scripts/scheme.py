@@ -29,7 +29,7 @@ TOP, LOWER = LAYERS[0], LAYERS[1:]
 HEIGHT = sum(LAYERS)  # h: 2^h FORS instances
 FORS_TREES, FORS_HEIGHT = 16, 10
 MESSAGE = 36  # bytes of a message
-CHAINS, CHAIN_LENGTH, TARGET_SUM = 36, 16, 338
+CHAINS, CHAIN_LENGTH, TARGET_SUM = 36, 16, 340
 STANDARD, AUTOMATED = 10, 18  # the two pruning profiles: the signer keeps the first 2^b leaves of the top tree
 # the fewest chains that encode a hash value: 36 chains of 16 positions (4-bit digits) are 144 bits, the first 144
 # of the 256 bits of the encoding hash
