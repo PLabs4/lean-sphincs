@@ -12,8 +12,8 @@ public import Proof.Reduction.Natural
 `scheme`: key generation and the signer over Keccak-256 and SHAKE256 as two hash oracles (`TwoHash`),
 the verifier over Keccak-256 alone. The verifier is natural in the hash oracles, as key generation
 and the signer are, so the algorithms of `rpmScheme` are those of `scheme` with the two hashes computed
-over `π` (`rpmScheme_generateKeys`, `rpmScheme_sign`, `rpmScheme_verify`), and the statement's game of
-`rpmScheme` is the game of `scheme` over `π` (`forgeryGame_rpmScheme`).
+over `π` (`rpmScheme_generateKeys`, `rpmScheme_sign`, `rpmScheme_verify`), and the game without counts
+of `rpmScheme` is the game of `scheme` over `π` (`plainForgeryGame_rpmScheme`).
 -/
 
 open OracleComp OracleSpec ENNReal leanSphincs.Model leanSphincs.Transfer
@@ -209,15 +209,15 @@ theorem rpmScheme_withWin :
   · funext publicKey forgery
     exact rpmScheme_verify publicKey forgery.1 forgery.2
 
-/-- The statement's game of `rpmScheme`, played by an adversary that makes at most `signatureLimit`
+/-- The game without counts of `rpmScheme`, played by an adversary that makes at most `signatureLimit`
 signing requests on every path, is the game of `scheme` with its two hashes computed over `π`. -/
-theorem forgeryGame_rpmScheme
+theorem plainForgeryGame_rpmScheme
     (adversary : PublicKey →
       OracleComp (RandomPermutationOracles + SigningSpec) (Message × Signature))
     (hn : ∀ pk, QueryCostAtMost (adversary pk) signingRequestCost signatureLimit) :
-    forgeryGame rpmScheme adversary =
+    plainForgeryGame rpmScheme adversary =
       forgeryGameWithWin schemeOverPermutation fun pk ↦ signedMessage <$> adversary pk := by
-  rw [forgeryGame_eq_withWin rpmScheme signatureLimit adversary hn, rpmScheme_withWin,
+  rw [plainForgeryGame_eq_withWin rpmScheme signatureLimit adversary hn, rpmScheme_withWin,
     forgeryGameWithWin_comap]
 
 end leanSphincs.Rpm

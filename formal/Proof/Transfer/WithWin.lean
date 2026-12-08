@@ -5,11 +5,12 @@ public import Model.RandomPermutationModel
 /-!
 # A scheme with a winning condition, a proof device
 
-The statement's game (`Model/SufCma.lean`) says itself when a forgery wins. The proofs move games from
+The statement's game (`Model/SufCma.lean`) says itself when a forgery wins, and so does the game without
+counts that the proofs start from (`Proof/Transfer/OnPaths.lean`). The proofs move games from
 the random-oracle model to the random permutation with one theorem for every event (a forgery, a slow
 signature), so their game takes the event as a parameter: a scheme with any types of requests, answers
 and forgeries and a winning condition on the signing transcript and the forgery (`SchemeWithWin`,
-`forgeryGameWithWin`). `Proof/Transfer/StatementGame.lean` reads the statement's game as one of these.
+`forgeryGameWithWin`). `Proof/Transfer/StatementGame.lean` reads the game without counts as one of these.
 -/
 
 @[expose] public section

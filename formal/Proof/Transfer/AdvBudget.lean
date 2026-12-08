@@ -1,6 +1,6 @@
 module
 
-public import Model.SufCma
+public import Proof.Transfer.OnPaths
 public import Proof.Transfer.TwoHashes
 public import Proof.Transfer.PiOnly
 public import Proof.Transfer.Linear
@@ -296,8 +296,8 @@ theorem romAdvOf_requestCalls
 
 /-! ## Security with a winning condition -/
 
-/-- `StronglyUnforgeable` of `Model/SufCma.lean` for a scheme with a winning condition: every adversary
-that itself makes at most `q` calls of `π` and `π⁻¹` and at most `maxSignings` signing requests, on
+/-- `StronglyUnforgeableOnPaths` (`Proof/Transfer/OnPaths.lean`) for a scheme with a winning condition:
+every adversary that itself makes at most `q` calls of `π` and `π⁻¹` and at most `maxSignings` signing requests, on
 every path, wins with probability at most `(q + slack) · 2^-securityBits`. -/
 def StronglyUnforgeableWithWin (scheme : SchemeWithWin Seed PK SK Req Resp F)
     (maxSignings slack securityBits : ℕ) : Prop :=

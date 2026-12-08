@@ -5,9 +5,9 @@ public import Proof.Rom.Security
 
 @[expose] public section
 
-/-! The claims in the random-permutation model. `stronglyUnforgeableRpm_of` gives the headline theorems of
-`Statements/Security.lean` (`StronglyUnforgeable`, at the adversary's own count); `SecurityBitsRpm` is the
-form at the total count of the game. -/
+/-! The claims in the random-permutation model. `stronglyUnforgeableRpm_of` gives the form at the adversary's
+own count, with bounds on every path (`StronglyUnforgeableOnPaths`), from which the headline theorems of
+`Statements/Security.lean` follow; `SecurityBitsRpm` is the form at the total count of the game. -/
 
 namespace leanSphincs
 
@@ -22,16 +22,17 @@ def SecurityBitsRpm (P : Params) (bits : ℕ) : Prop :=
     ∀ adversary : PublicKey →
         OracleComp (RandomPermutationOracles + (Message →ₒ Option Signature)) (Message × Signature),
       (∀ pk, QueryCostAtMost (adversary pk) signingRequestCost signatureLimit) →
-      QueryCostAtMost (forgeryGame Rpm.rpmScheme adversary) permutationCallCost Q →
-        Pr{let b ← runWithRandomPermutation (forgeryGame Rpm.rpmScheme adversary)}[
+      QueryCostAtMost (plainForgeryGame Rpm.rpmScheme adversary) permutationCallCost Q →
+        Pr{let b ← runWithRandomPermutation (plainForgeryGame Rpm.rpmScheme adversary)}[
           b = true] ≤
           (Q : ℝ≥0∞) / ((2 ^ bits : ℕ) : ℝ≥0∞) + (Q : ℝ≥0∞) ^ 2 / 2 ^ 509
 
-/-- `StronglyUnforgeable` for the scheme over the permutation: an adversary that makes at most `q` calls of `π`
-and `π⁻¹` and `signatureLimit` signing requests forges with probability at most `(q + slack) · 2^-bits`. -/
+/-- `StronglyUnforgeableOnPaths` for the scheme over the permutation: an adversary that makes at most `q`
+calls of `π` and `π⁻¹` and `signatureLimit` signing requests forges with probability at most
+`(q + slack) · 2^-bits`. -/
 def StronglyUnforgeableRpm (P : Params) (slack bits : ℕ) : Prop :=
   letI := P
-  StronglyUnforgeable Rpm.rpmScheme signatureLimit slack bits
+  StronglyUnforgeableOnPaths Rpm.rpmScheme signatureLimit slack bits
 
 theorem securityBitsRpm_of (P : Params) {bits : ℕ} (h : SecurityBits P bits) :
     SecurityBitsRpm P bits :=

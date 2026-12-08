@@ -1,6 +1,6 @@
 module
 
-public import Model.SufCma
+public import Proof.Transfer.OnPaths
 public import Model.Correctness
 public import Proof.Spec.Eager
 public import Proof.Transfer.Rerun
@@ -158,8 +158,8 @@ theorem Encoding.stronglyUnforgeable [DecidableEq M] [DecidableEq Sig] [Decidabl
         ¬∃ entry ∈ L.map fun x ↦ (⟨e.request x.1, x.2⟩ : (_ : M) × Option Sig),
           entry.1 = (e.forgery f).1 ∧ entry.2 = some (e.forgery f).2)
     {maxSignings slack securityBits : ℕ}
-    (h : StronglyUnforgeable old maxSignings slack securityBits) :
-    StronglyUnforgeable new maxSignings slack securityBits := by
+    (h : StronglyUnforgeableOnPaths old maxSignings slack securityBits) :
+    StronglyUnforgeableOnPaths new maxSignings slack securityBits := by
   intro q adversary hq hn
   refine le_trans ?_ (h q (e.adversary adversary)
     (fun pk ↦ isWeightBound_map _ (isWeightBound_simulateQ _ _ _
@@ -179,12 +179,12 @@ theorem Encoding.stronglyUnforgeable [DecidableEq M] [DecidableEq Sig] [Decidabl
         decide (¬∃ entry ∈ z.2, entry.1 = z.1.1 ∧ entry.2 = some z.1.2)) <$>
       simulateQ (permutationImpl σ)
         (phase (old.sign (e.keysOld σ s).2) (e.adversary adversary (e.keysOld σ s).1))
-  have hN : simulateQ (permutationImpl σ) (forgeryGame new adversary) = new.sampleSeed >>= N := by
-    simp only [forgeryGame, simulateQ_bind, simulateQ_map, simulateQ_permutationImpl_liftM,
+  have hN : simulateQ (permutationImpl σ) (plainForgeryGame new adversary) = new.sampleSeed >>= N := by
+    simp only [plainForgeryGame, simulateQ_bind, simulateQ_map, simulateQ_permutationImpl_liftM,
       e.keysNew_eq, e.verifyNew_eq, pure_bind, map_pure, bind_pure_comp, N]
-  have hO : simulateQ (permutationImpl σ) (forgeryGame old (e.adversary adversary)) =
+  have hO : simulateQ (permutationImpl σ) (plainForgeryGame old (e.adversary adversary)) =
       old.sampleSeed >>= O := by
-    simp only [forgeryGame, simulateQ_bind, simulateQ_map, simulateQ_permutationImpl_liftM,
+    simp only [plainForgeryGame, simulateQ_bind, simulateQ_map, simulateQ_permutationImpl_liftM,
       e.keysOld_eq, e.verifyOld_eq, pure_bind, map_pure, bind_pure_comp, O]
   rw [hN, hO]
   have hstep : ∀ s, Pr{let b ← N s}[b = true] ≤ Pr{let b ← O (e.seed s)}[b = true] := by
