@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The cost model of leanSphincs: the size of a signature and what key generation, signing and verification cost,
-for the parameters of spec.py.
+for the parameters of formal/Scheme/Spec.lean.
 
     python3 scripts/scheme.py            prints them
 
@@ -16,38 +16,37 @@ two lower trees of a signature are rebuilt when it is made. The signing costs as
 import json
 import math
 import os
-import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.dirname(HERE))
-import spec
 
-# ---------------------------------------------------------------- the parameters, which spec.py defines
+# ---------------------------------------------------------------- the parameters, which formal/Scheme/Spec.lean defines
+# (formal/StatementsCheck.lean, which scripts/check.py writes, states them to Lean)
 
-N = spec.N        # bytes of a hash value
+N = 18            # bytes of a hash value
 BITS = 8 * N - 1  # the security level: formal/Statements/Security.lean bounds a forgery by q / 2^143
-LAYERS = spec.LAYERS[::-1]  # the heights of the layers, top first
+LAYERS = (22, 6, 6)  # the heights of the layers, top first
 TOP, LOWER = LAYERS[0], LAYERS[1:]
 HEIGHT = sum(LAYERS)  # h: 2^h FORS instances
-FORS_TREES, FORS_HEIGHT = spec.K, spec.A
-MESSAGE = spec.MSG_LEN  # bytes of a message
-CHAINS, CHAIN_LENGTH, TARGET_SUM = spec.V, spec.W, spec.T
+FORS_TREES, FORS_HEIGHT = 18, 9
+MESSAGE = 36  # bytes of a message
+CHAINS, CHAIN_LENGTH, TARGET_SUM = 36, 16, 340
+STANDARD, AUTOMATED = 9, 22  # the two pruning profiles: the signer keeps the first 2^b leaves of the top tree
 # the fewest chains that encode a hash value: 36 chains of 16 positions (4-bit digits) are 144 bits, the first 144
 # of the 256 bits of the encoding hash
 assert CHAIN_LENGTH ** (CHAINS - 1) < 2 ** (8 * N) <= CHAIN_LENGTH**CHAINS
 
-ADRS = len(spec.adrs(0, 0, 0))   # FIPS 205's compressed address (ADRSc), 22 bytes
+ADRS = 22   # bytes of FIPS 205's compressed address (ADRSc)
 RATE = 136  # bytes Keccak-256 (and SHAKE256) absorbs per Keccak-f permutation
 
 # The two pruning profiles: the height b of the subtree of the top layer a key keeps, and the cache of tree nodes its
 # signing cost assumes, in KiB (the whole top layer, 2^(TOP + 1) - 1 nodes of 18 bytes, would be 144 MiB).
 PROFILES = [
-    dict(name="standard users", kept=spec.STANDARD, cache_kib=16),
-    dict(name="automated users", kept=spec.AUTOMATED, cache_kib=1024),
+    dict(name="standard users", kept=STANDARD, cache_kib=16),
+    dict(name="automated users", kept=AUTOMATED, cache_kib=1024),
 ]
 # The signature limits proved in Lean at 143 bits, by profile (formal/Statements/Security.lean: the theorems
 # standardUsers and automatedUsers); formal/StatementsCheck.lean, which scripts/check.py writes, states them to Lean.
-LIMITS = {spec.STANDARD: 715_800, spec.AUTOMATED: 1_480_000_000}
+LIMITS = {STANDARD: 715_800, AUTOMATED: 1_480_000_000}
 
 
 def reach(b):
@@ -100,7 +99,7 @@ def derive(count):
 WOTS_DERIVE = derive(CHAINS)                         # the chain starts of a one-time key: one call
 FORS_TREE_DERIVE = derive(2**FORS_HEIGHT)            # the leaf secrets of one FORS tree: one call
 WOTS_PK = call(CHAINS * N)                           # the one-time public key, from its chain ends
-FRAME = len(spec.FRAME)  # 0x00, the length of the context, the context (40 bytes): FIPS 205's framing of the message
+FRAME = 2 + 40  # 0x00, the length of the context, the context (40 bytes): FIPS 205's framing of the message
 RND_LENGTH = 32 + N + FRAME + MESSAGE     # PRF_msg over SK.prf || P || M' (128 bytes): the randomizer
 DIGEST_LENGTH = 3 * N + FRAME + MESSAGE   # the digest, R || P || root || M' (132 bytes)
 RND, DIGEST = cost(RND_LENGTH), cost(DIGEST_LENGTH)
@@ -116,7 +115,7 @@ WOTS_VERIFY_STEPS = (CHAIN_LENGTH - 1) * CHAINS - TARGET_SUM  # chain steps left
 # A lower tree, rebuilt at every signature: its leaves and every node up to its root, which the layer above signs.
 LOWER_TREES = sum(2**hl * LEAF + (2**hl - 1) * NODE for hl in LOWER)
 
-SIZE = spec.SIG
+SIZE = N + FORS_TREES * (FORS_HEIGHT + 1) * N + sum(4 + CHAINS * N + h * N for h in LAYERS)  # bytes of a signature: R, FORS, a WOTS+C signature and a path per layer
 
 VERIFY = (DIGEST + FORS_VERIFY + len(LAYERS) * (ENCODING + WOTS_VERIFY_STEPS * STEP + WOTS_PK)
           + HEIGHT * NODE)

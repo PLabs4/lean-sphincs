@@ -5,8 +5,8 @@
     python3 scripts/check.py --write    writes the generated files instead of comparing them
     python3 scripts/check.py --built    records the Lean sources as built: run it after `lake build` succeeds
 
-- the generated files are what their generators give now: the EVM verifier and its tests (evm/gen.py, from
-  spec.py) and formal/StatementsCheck.lean (below, from the cost model);
+- the generated files are what their generators give now: the EVM verifier and its tests (evm/gen.py) and
+  formal/StatementsCheck.lean (below, from the cost model);
 - evm/gas.json measures that verifier with those tests (their hashes);
 - the Lean sources are the ones built last (formal/BUILT).
 

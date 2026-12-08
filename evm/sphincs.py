@@ -1,3 +1,7 @@
+"""leanSphincs in Python, used by gen.py to make the EVM test vectors. It is not the specification: that is
+formal/Scheme/Spec.lean, which this file follows definition by definition (Lean's signer also stops its two searches
+after 2^32 attempts). `python3 evm/sphincs.py` signs and verifies one message, in a few minutes."""
+
 N = 18                    # bytes of a hash value
 LAYERS = (6, 6, 22)       # tree heights, bottom layer first: 34 in all
 K, A = 18, 9              # FORS: K trees of height A

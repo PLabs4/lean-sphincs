@@ -4,10 +4,11 @@
     python3 scripts/check.py --write   writes src/LeanSphincs.sol and test/LeanSphincs.t.sol (needs pycryptodome)
     python3 evm/gen.py --measure       runs `forge test` and writes gas.json
 
-The scheme is spec.py's, the reference: hash values of 18 bytes, FORS of 18 trees of height 9, three layers of
+The scheme is formal/Scheme/Spec.lean's: hash values of 18 bytes, FORS of 18 trees of height 9, three layers of
 trees of heights 6, 6 and 22 (bottom first) of WOTS+C keys of 36 chains of length 16 whose digits sum to 340,
-messages of 36 bytes, signatures of 5,826 bytes. Every key and signature here is made and checked by spec.py, run
-with pycryptodome's Keccak-256 and hashlib's SHAKE256 in place of its pure-Python sponge.
+messages of 36 bytes, signatures of 5,826 bytes. Every key and signature here is made and checked by sphincs.py, a
+Python implementation of it, run with pycryptodome's Keccak-256 and hashlib's SHAKE256 in place of its pure-Python
+sponge.
 
 src/LeanSphincs.sol is the verifier, `verify(bytes32 P, bytes32 root, bytes32 m0, bytes32 m1, bytes sig)`, in
 inline assembly, the parameters as literals and the loops unrolled (`verifier_source` explains its memory and its
@@ -38,11 +39,11 @@ import sys
 from Crypto.Hash import keccak
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [os.path.join(HERE, ".."), os.path.join(HERE, "..", "scripts")]
+sys.path[:0] = [HERE, os.path.join(HERE, "..", "scripts")]
 import scheme
-import spec
+import sphincs
 
-calls = 0       # the Keccak-256 calls spec.py has made
+calls = 0       # the Keccak-256 calls sphincs.py has made
 
 
 def H(data):
@@ -55,11 +56,13 @@ def counted(data):
     return H(data)
 
 
-# spec.py's two sponges, fast: its functions look these names up at every call
-spec.keccak256 = counted
-spec.shake256 = lambda data, length: hashlib.shake_256(data).digest(length)
+# sphincs.py's two sponges, fast: its functions look these names up at every call
+sphincs.keccak256 = counted
+sphincs.shake256 = lambda data, length: hashlib.shake_256(data).digest(length)
 
-N, K, A, V, W, T, LAYERS = spec.N, spec.K, spec.A, spec.V, spec.W, spec.T, spec.LAYERS    # the layers bottom first
+N, K, A, V, W, T, LAYERS = sphincs.N, sphincs.K, sphincs.A, sphincs.V, sphincs.W, sphincs.T, sphincs.LAYERS    # the layers bottom first
+assert (N, K, A, V, W, T, LAYERS[::-1], sphincs.MSG_LEN, sphincs.SIG) == (scheme.N, scheme.FORS_TREES, scheme.FORS_HEIGHT,
+    scheme.CHAINS, scheme.CHAIN_LENGTH, scheme.TARGET_SUM, scheme.LAYERS, scheme.MESSAGE, scheme.SIZE)
 
 
 def ones(lane, count):
@@ -137,7 +140,7 @@ def chain_tree(step, last, unchanged):
 def verifier_source():
     """The Solidity source of the verifier: inline assembly, loops unrolled.
 
-    Memory: P at 0x00, the 22-byte address after it at 0x12 (spec.py's `adrs`: the layer at 0x12, the tree at
+    Memory: P at 0x00, the 22-byte address after it at 0x12 (sphincs.py's `adrs`: the layer at 0x12, the tree at
     0x13, the type at 0x1b, the key pair at 0x1c, the two words at 0x20 and 0x24), the payload after that at 0x28,
     so a chain step or a FORS leaf hashes 0x3a bytes from 0 (P, the address and one hash value) and a node 0x4c
     (two hash values).
@@ -170,7 +173,7 @@ def verifier_source():
     0x80; 0x84 bytes are hashed, and P is then written back at 0. The input runs 36 bytes into the region of the
     one-time key at 0x60 (with the tail of m1, to 0xa0), which is written only afterwards: its P, its address and
     its first chain end cover 0x60 to 0xa8. The
-    digest is read as spec.py's `digest` reads it: FORS index c is its bits 9c to 9c + 8 (bit 0 the most
+    digest is read as sphincs.py's `digest` reads it: FORS index c is its bits 9c to 9c + 8 (bit 0 the most
     significant), the bottom tree the low 28 bits of its bytes 21 to 24, the leaf of that tree the low 6 bits of
     its byte 25.
 
@@ -208,7 +211,7 @@ def verifier_source():
     assert AW >= 0 and LEAF >= NODE - N + 32 and ROOTS + PL + N * K <= LEAF + PL + N * V
     # each field of an address fits its place: the layer and the type a byte, the tree 8 bytes, the others 4; the
     # chain and the step, set by `mstore8`, a byte
-    assert max(len(LAYERS), V, W) <= 256 and max(spec.WOTS_PK, spec.TREE, spec.FORS_TREE, spec.FORS_ROOTS, spec.ENCODING) < 256
+    assert max(len(LAYERS), V, W) <= 256 and max(sphincs.WOTS_PK, sphincs.TREE, sphincs.FORS_TREE, sphincs.FORS_ROOTS, sphincs.ENCODING) < 256
     assert sum(LAYERS[1:]) <= 64 and max(LAYERS) <= 32 and K << A <= 2**32
     fail = "{ mstore(0, 0) return(0, 32) }"
 
@@ -265,15 +268,15 @@ def verifier_source():
             lay := or(or(tail, {layer << 168:#x}), shl(104, tree))
 """
         layer_code += f"""            h := wots(h, add(p, {at}), or(lay, shl(64, leaf)))
-            h := path{height}(h, leaf, add(p, {at + 4 + N * V}), or(lay, {spec.TREE << 96:#x}))
+            h := path{height}(h, leaf, add(p, {at + 4 + N * V}), or(lay, {sphincs.TREE << 96:#x}))
 """
         at += 4 + N * V + N * height
-    assert at == spec.SIG
+    assert at == sphincs.SIG
     return f"""// SPDX-License-Identifier: MIT OR Apache-2.0
 // Generated by evm/gen.py. {scheme.BITS} bits (hash values of {N} bytes), layers of heights {" + ".join(map(str, LAYERS[::-1]))} (top first), FORS {K}x{A}; WOTS+C {V} chains of length {W}, target sum {T}.
 pragma solidity ^0.8.24;
 
-/// Verifies a {spec.SIG}-byte signature. `P` and `root` are the halves of the public key, {N} bytes each, at the start of
+/// Verifies a {sphincs.SIG}-byte signature. `P` and `root` are the halves of the public key, {N} bytes each, at the start of
 /// their words: the {32 - N} bytes after them must be zero, or the signature is rejected.
 /// The message m is 36 bytes: `m0` its bytes 0 to 31, `m1` its bytes 32 to 35 at the start of their word, whose
 /// 28 low bytes must be zero, or the signature is rejected.
@@ -301,11 +304,11 @@ contract LeanSphincs {{
 
             /// The leaf of the WOTS+C key of address `base` from its signature of `M` at `p`.
             function wots(M, p, base) -> h {{
-                mstore({AW:#04x}, or(base, {spec.ENCODING << 96:#x}))
+                mstore({AW:#04x}, or(base, {sphincs.ENCODING << 96:#x}))
                 mstore({PL:#x}, M)
                 calldatacopy({STEP:#x}, p, 4)
                 let digits := keccak256(0, {STEP + 4:#x})
-                mstore({LEAF + AW:#x}, or(base, {spec.WOTS_PK << 96:#x}))
+                mstore({LEAF + AW:#x}, or(base, {sphincs.WOTS_PK << 96:#x}))
                 mstore({AW:#04x}, base)
                 {{
                     {fold}
@@ -315,17 +318,17 @@ contract LeanSphincs {{
                 h := keccak256({LEAF:#x}, {PL + N * V})
             }}
 {paths}
-            if iszero(eq(sig.length, {spec.SIG})) {fail}
+            if iszero(eq(sig.length, {sphincs.SIG})) {fail}
             let p := sig.offset
             // the digest: keccak256(R | P | root | 0x00 | 40 | context | m), m the 36 bytes of m0 and m1's first 4
             mstore(0x00, calldataload(p))
             mstore({N:#x}, P)
             mstore({2 * N:#x}, root)
-            mstore({3 * N:#x}, {int.from_bytes(spec.FRAME[:32], "big"):#x})
-            mstore({3 * N + len(spec.FRAME) - 32:#x}, {int.from_bytes(spec.FRAME[-32:], "big"):#x})
-            mstore({3 * N + len(spec.FRAME):#x}, m0)
-            mstore({3 * N + len(spec.FRAME) + 32:#x}, m1)
-            let d0 := keccak256(0, {3 * N + len(spec.FRAME) + 36:#x})
+            mstore({3 * N:#x}, {int.from_bytes(sphincs.FRAME[:32], "big"):#x})
+            mstore({3 * N + len(sphincs.FRAME) - 32:#x}, {int.from_bytes(sphincs.FRAME[-32:], "big"):#x})
+            mstore({3 * N + len(sphincs.FRAME):#x}, m0)
+            mstore({3 * N + len(sphincs.FRAME) + 32:#x}, m1)
+            let d0 := keccak256(0, {3 * N + len(sphincs.FRAME) + 36:#x})
             mstore(0x00, P)
             let tree := and(shr(56, d0), 0xfffffff)
             let leaf := and(shr(48, d0), 0x3f)
@@ -333,8 +336,8 @@ contract LeanSphincs {{
             let lay := or(tail, shl(104, tree))          // layer 0, the bottom tree
             // FORS, at the address of the bottom one-time key
             mstore({LEAF:#x}, P)
-            mstore({ROOTS + AW:#x}, or(lay, or({spec.FORS_ROOTS << 96:#x}, shl(64, leaf))))
-            let base := or(lay, or({spec.FORS_TREE << 96:#x}, shl(64, leaf)))
+            mstore({ROOTS + AW:#x}, or(lay, or({sphincs.FORS_ROOTS << 96:#x}, shl(64, leaf))))
+            let base := or(lay, or({sphincs.FORS_TREE << 96:#x}, shl(64, leaf)))
 {trees}            let h := keccak256({ROOTS:#x}, {PL + N * K})
 {layer_code}            mstore(0, and(eq(and(h, {((1 << 8 * N) - 1) << (256 - 8 * N):#x}), root), iszero(or(shl({8 * N}, P), shl(32, m1)))))
             return(0, 32)
@@ -536,12 +539,12 @@ def sources():
     # Accepted: signatures of two keys, two messages each.
     vectors = []
     for key, seed in enumerate((bytes([9]) * 32, bytes([7]) * 32)):
-        pk, sk = spec.keygen(seed, spec.STANDARD)
+        pk, sk = sphincs.keygen(seed, sphincs.STANDARD)
         for j in (2 * key, 2 * key + 1):
             m = message(b"message", bytes([j]))
-            sig = spec.sign(sk, m)
+            sig = sphincs.sign(sk, m)
             before = calls
-            assert spec.verify(pk, m, sig) and calls - before == scheme.VERIFY_CALLS
+            assert sphincs.verify(pk, m, sig) and calls - before == scheme.VERIFY_CALLS
             vectors.append(("python_key%d_%d" % (key, j), pk, m, sig))
 
     # Rejected: of the second key and its last message.
@@ -549,25 +552,25 @@ def sources():
     rejected = []
     # The bottom one-time key signs at a sum next to the target (one above is the direction of a forgery), which
     # only the sum check rejects: the valid signature, its bottom WOTS+C signature made again at that sum.
-    index, indices = spec.digest(sig[:N], P, root, m)
-    tree, leaf = spec.position(index, 0)
+    index, indices = sphincs.digest(sig[:N], P, root, m)
+    tree, leaf = sphincs.position(index, 0)
     at = N + K * (A + 1) * N                    # where the bottom one-time signature starts
-    M = spec.fors_pk_from_sig(P, tree, leaf, indices, sig[N:at])
-    starts = spec.wots_secrets(P, S, 0, tree, leaf)
+    M = sphincs.fors_pk_from_sig(P, tree, leaf, indices, sig[N:at])
+    starts = sphincs.wots_secrets(P, S, 0, tree, leaf)
     for name, total in (("below", T - 1), ("above", T + 1)):
         c = 0
-        while sum(x := spec.digits(P, 0, tree, leaf, M, spec.be32(c))) != total:
+        while sum(x := sphincs.digits(P, 0, tree, leaf, M, sphincs.be32(c))) != total:
             c += 1
-        wots = spec.be32(c) + b"".join(spec.chain(P, 0, tree, leaf, i, starts[i], 0, x[i]) for i in range(V))
+        wots = sphincs.be32(c) + b"".join(sphincs.chain(P, 0, tree, leaf, i, starts[i], 0, x[i]) for i in range(V))
         off_sum = sig[:at] + wots + sig[at + len(wots):]
-        assert not spec.verify(pk, m, off_sum) and len(off_sum) == spec.SIG
+        assert not sphincs.verify(pk, m, off_sum) and len(off_sum) == sphincs.SIG
         rejected.append(("python_sum_" + name, pk, m, off_sum))
     # The key (P, the root with one bit flipped), signed as that key (the digest takes the other root), which only
     # the comparison with the root rejects: a bit in every byte of the root, and its last.
     for bit in sorted({8 * byte + byte % 8 for byte in range(N)} | {8 * N - 1}):
         other = (int.from_bytes(root, "big") ^ (1 << bit)).to_bytes(N, "big")
-        forged = spec.sign((S, P, prf, other, b, kept, surrogates), m)
-        assert not spec.verify(P + other, m, forged)
+        forged = sphincs.sign((S, P, prf, other, b, kept, surrogates), m)
+        assert not sphincs.verify(P + other, m, forged)
         rejected.append(("python_root_bit%d" % bit, P + other, m, forged))
 
     return verifier_source(), test_source(vectors, rejected)
@@ -613,12 +616,12 @@ RUN
 def sample_calls(job):
     """The calls verify(P, root, m0, m1, sig) of `count` signatures of the key of seed `seed`, ABI-encoded."""
     seed, first, count = job
-    pk, sk = spec.keygen(seed, spec.STANDARD)
+    pk, sk = sphincs.keygen(seed, sphincs.STANDARD)
     selector, out = H(b"verify(bytes32,bytes32,bytes32,bytes32,bytes)")[:4], b""
     for j in range(first, first + count):
         m = message(b"gas", j.to_bytes(4, "big"))
-        sig = spec.sign(sk, m)
-        assert spec.verify(pk, m, sig)
+        sig = sphincs.sign(sk, m)
+        assert sphincs.verify(pk, m, sig)
         word = lambda x: x.ljust(32, bytes(1))
         out += (selector + word(pk[:N]) + word(pk[N:]) + word(m[:32]) + word(m[32:])
                 + (5 * 32).to_bytes(32, "big") + len(sig).to_bytes(32, "big") + sig.ljust(-(-len(sig) // 32) * 32, bytes(1)))
@@ -663,15 +666,15 @@ def measure():
     log = {key: [int(x) for x in re.findall(r"\w+: %s: (\d+)" % re.escape(key), run.stdout)]
            for key in ("signature bytes", "calldata bytes", "calldata zero bytes", "execution gas (call, warm)")}
     gas = log["execution gas (call, warm)"]             # one per accepted vector
-    assert len(gas) >= 3 and set(log["signature bytes"]) == {spec.SIG} and len(set(log["calldata bytes"])) == 1, log
+    assert len(gas) >= 3 and set(log["signature bytes"]) == {sphincs.SIG} and len(set(log["calldata bytes"])) == 1, log
     least, mean, largest = measure_sample(forge, log["calldata bytes"][0])
     out = dict(forge=version, solc=solc, verifier="LeanSphincs", n=N, layers=LAYERS[::-1], fors=[K, A], wots=[V, W, T],
-               signature_bytes=spec.SIG, calldata_bytes=log["calldata bytes"][0],
+               signature_bytes=sphincs.SIG, calldata_bytes=log["calldata bytes"][0],
                hash_calls=scheme.VERIFY_CALLS, execution_gas=max(gas + [largest]), execution_gas_of_each_vector=gas,
                execution_gas_sample=dict(signatures=GAS_SAMPLE, least=least, mean=mean, largest=largest),
                verifier_sha256=file_sha256("src", "LeanSphincs.sol"), test_sha256=file_sha256("test", "LeanSphincs.t.sol"),
                calldata_zero_bytes_of_each_vector=log["calldata zero bytes"])
-    print(f"LeanSphincs: {out['execution_gas']} gas, the largest measured (vectors {' '.join(map(str, gas))}; {GAS_SAMPLE} signatures: {least} to {largest}, mean {mean}), {spec.SIG} bytes, {scheme.VERIFY_CALLS} hash calls")
+    print(f"LeanSphincs: {out['execution_gas']} gas, the largest measured (vectors {' '.join(map(str, gas))}; {GAS_SAMPLE} signatures: {least} to {largest}, mean {mean}), {sphincs.SIG} bytes, {scheme.VERIFY_CALLS} hash calls")
     open(os.path.join(HERE, "gas.json"), "w").write(json.dumps(out, indent=1) + "\n")
 
 
