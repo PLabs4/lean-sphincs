@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The EVM verifier of leanSphincs, its test vectors and its measured gas.
 
-    python3 evm/gen.py                 writes src/LeanSphincs.sol and test/LeanSphincs.t.sol (needs pycryptodome)
+    python3 scripts/check.py --write   writes src/LeanSphincs.sol and test/LeanSphincs.t.sol (needs pycryptodome)
     python3 evm/gen.py --measure       runs `forge test` and writes gas.json
 
 The scheme is spec.py's, the reference: hash values of 18 bytes, FORS of 18 trees of height 9, three layers of
@@ -560,14 +560,6 @@ def sources():
     return verifier_source(), test_source(vectors, rejected)
 
 
-def build():
-    """Writes the verifier and its test."""
-    verifier, test = sources()
-    open(os.path.join(HERE, "src", "LeanSphincs.sol"), "w").write(verifier)
-    open(os.path.join(HERE, "test", "LeanSphincs.t.sol"), "w").write(test)
-    print(f"LeanSphincs: {spec.SIG} bytes, {scheme.VERIFY_CALLS} hash calls", flush=True)
-
-
 GAS_SAMPLE = 1000       # signatures the gas is measured on
 SAMPLE_TEST = """// SPDX-License-Identifier: MIT OR Apache-2.0
 // Written and removed by evm/gen.py --measure: the gas of the verifier on the calls of cache/gas_sample.bin.
@@ -671,7 +663,4 @@ def measure():
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--measure"]:
-        measure()
-    else:
-        build()
+    measure() if sys.argv[1:] == ["--measure"] else print(__doc__)

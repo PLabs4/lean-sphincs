@@ -87,8 +87,8 @@ if "--write" in sys.argv:
 for path, text in generated.items():
     now = read(path) if os.path.exists(os.path.join(ROOT, path)) else ""
     if now != text:
-        lines = [(i + 1, a.strip()[:80], b.strip()[:80]) for i, (a, b) in enumerate(zip(now.split("\n"), text.split("\n"))) if a != b]
-        where = "line %d has `%s`, its generator gives `%s`" % lines[0] if lines else "the lengths differ"
+        lines = [i + 1 for i, (a, b) in enumerate(zip(now.split("\n"), text.split("\n"))) if a != b]
+        where = "from line %d" % lines[0] if lines else "the lengths differ"
         check(False, f"{path} is stale ({where}): `scripts/check.py --write`")
 
 # the gas is measured on the verifier and the tests that are here
