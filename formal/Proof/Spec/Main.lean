@@ -83,8 +83,8 @@ noncomputable def encoding (p : Profile) : Model.Encoding (@rpmScheme p.params) 
 
 /-- Security of the proofs' scheme is security of the scheme of `Scheme/Spec.lean`. -/
 theorem stronglyUnforgeable_of_rpm (p : Profile) {slack securityBits : ℕ}
-    (h : StronglyUnforgeable (@rpmScheme p.params) (@signatureLimit p.params) slack securityBits) :
-    StronglyUnforgeable (scheme p) p.limit slack securityBits := by
+    (h : StronglyUnforgeableOnPaths (@rpmScheme p.params) (@signatureLimit p.params) slack securityBits) :
+    StronglyUnforgeableOnPaths (scheme p) p.limit slack securityBits := by
   have hlimit : @signatureLimit p.params = p.limit := by cases p <;> rfl
   rw [hlimit] at h
   refine (encoding p).stronglyUnforgeable (fun σ pk f L hv hw ↦ ?_) h

@@ -280,6 +280,7 @@ public import Proof.Spec.Tries
 public import Proof.Spec.Twin
 public import Proof.Transfer.AdvBudget
 public import Proof.Transfer.CostCombinators
+public import Proof.Transfer.CountingModes
 public import Proof.Transfer.Defs
 public import Proof.Transfer.Fold
 public import Proof.Transfer.Game2
@@ -292,6 +293,7 @@ public import Proof.Transfer.Keccak
 public import Proof.Transfer.Lanes
 public import Proof.Transfer.Lemmas
 public import Proof.Transfer.Linear
+public import Proof.Transfer.OnPaths
 public import Proof.Transfer.PiOnly
 public import Proof.Transfer.Prob
 public import Proof.Transfer.QueryCost

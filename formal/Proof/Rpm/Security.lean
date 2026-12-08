@@ -9,8 +9,9 @@ public import Proof.Transfer.StatementGame
 /-! From the random-oracle model to the random-permutation model. `rpm_of_bits`: `bits` bits in the library's
 game give `Q / 2^bits + Q² / 2^509` at `Q ≥ 1` calls of `π` and `π⁻¹` in all. `stronglyUnforgeable_of_bits`:
 `(q + C + 1) · 2^-bits` at the adversary's own count `q`, `C = keygenCost + N · signCost + verifierCost`.
-The adversary makes at most `N = signatureLimit` signing requests on every path: the statement's game is
-then the game of `scheme` over `π`, whose winning condition has the limit (`forgeryGame_rpmScheme`). -/
+The adversary makes at most `N = signatureLimit` signing requests on every path: the game without counts
+(`plainForgeryGame`) is then the game of `scheme` over `π`, whose winning condition has the limit
+(`plainForgeryGame_rpmScheme`). -/
 
 open OracleComp OracleSpec ENNReal leanSphincs.Model leanSphincs.Transfer
 
@@ -24,10 +25,10 @@ theorem rpm_of_bits {bits : ℕ}
     (adversary : PublicKey →
       OracleComp (RandomPermutationOracles + SigningSpec) (Message × Signature))
     (hn : ∀ pk, QueryCostAtMost (adversary pk) signingRequestCost signatureLimit)
-    (hQ : QueryCostAtMost (forgeryGame rpmScheme adversary) permutationCallCost Q) :
-    Pr{let b ← runWithRandomPermutation (forgeryGame rpmScheme adversary)}[b = true] ≤
+    (hQ : QueryCostAtMost (plainForgeryGame rpmScheme adversary) permutationCallCost Q) :
+    Pr{let b ← runWithRandomPermutation (plainForgeryGame rpmScheme adversary)}[b = true] ≤
       (Q : ℝ≥0∞) / ((2 ^ bits : ℕ) : ℝ≥0∞) + (Q : ℝ≥0∞) ^ 2 / 2 ^ 509 := by
-  rw [forgeryGame_rpmScheme adversary hn] at hQ ⊢
+  rw [plainForgeryGame_rpmScheme adversary hn] at hQ ⊢
   have key := rpm_bound keccakReading shakeXofReading scheme
     (fun q ↦ ((max q 1 : ℕ) : ℝ≥0∞) / ((2 ^ bits : ℕ) : ℝ≥0∞))
     (fun q main hsupp ↦ romBound_of_bits h (max q 1) (le_max_right _ _) main
@@ -37,22 +38,22 @@ theorem rpm_of_bits {bits : ℕ}
   exact key
 
 open _root_.leanSphincs.Rpm.Cost in
-/-- The same at the adversary's own count: `StronglyUnforgeable` with the constant `C + 1`, `C` the honest
-parties' worst-case permutation calls with `N` signatures. -/
+/-- The same at the adversary's own count: `StronglyUnforgeableOnPaths` with the constant `C + 1`, `C` the
+honest parties' worst-case permutation calls with `N` signatures. -/
 theorem stronglyUnforgeable_of_bits {bits k : ℕ}
     (h : Game.HasClassicalSecurityBits bits)
     (hbits : bits ≤ k) (hk : 2 * k + 2 + bits ≤ 509)
     (hsmall : keygenCost + signatureLimit * signCost + verifierCost ≤ 2 ^ k) :
-    StronglyUnforgeable rpmScheme signatureLimit
+    StronglyUnforgeableOnPaths rpmScheme signatureLimit
       (keygenCost + signatureLimit * signCost + verifierCost + 1) bits := by
   intro q main hq hn
   have hK1 : 1 ≤ keygenCost := by
     simp only [keygenCost, shakeCost, leanSphincs.Cost.shakeCallCost, leanSphincs.Cost.callCost]
     omega
   rcases le_or_gt q (2 ^ k) with hcap | hcap
-  · have hQ : QueryCostAtMost (forgeryGame rpmScheme main) permutationCallCost
+  · have hQ : QueryCostAtMost (plainForgeryGame rpmScheme main) permutationCallCost
         (keygenCost + (q + signCost * signatureLimit) + verifierCost) :=
-      forgeryGame_cost rpmScheme main rpm_keygen_cost
+      plainForgeryGame_cost rpmScheme main rpm_keygen_cost
         (fun sk r ↦ rpm_sign_cost sk r) (fun pk m signature ↦ rpm_verify_cost pk m signature) hq hn
     have hQeq : keygenCost + (q + signCost * signatureLimit) + verifierCost =
         q + (keygenCost + signatureLimit * signCost + verifierCost) := by ring
@@ -67,7 +68,7 @@ theorem stronglyUnforgeable_of_bits {bits k : ℕ}
     push_cast at this ⊢
     exact this
   · have := le_succ_mul_inv_two_pow_of_pow_lt
-      (p := Pr{let b ← runWithRandomPermutation (forgeryGame rpmScheme main)}[b = true])
+      (p := Pr{let b ← runWithRandomPermutation (plainForgeryGame rpmScheme main)}[b = true])
       (prEvent_le_one _) hbits
       (Q := q + (keygenCost + signatureLimit * signCost + verifierCost)) (by omega)
     refine this.trans (le_of_eq ?_)
@@ -76,8 +77,8 @@ theorem stronglyUnforgeable_of_bits {bits k : ℕ}
 
 theorem stronglyUnforgeable_mono_slack {Seed PK SK M Sig : Type} [DecidableEq M] [DecidableEq Sig]
     {S : SignatureScheme Seed PK SK M Sig} {maxSignings slack slack' bits : ℕ}
-    (h : StronglyUnforgeable S maxSignings slack bits) (hle : slack ≤ slack') :
-    StronglyUnforgeable S maxSignings slack' bits := by
+    (h : StronglyUnforgeableOnPaths S maxSignings slack bits) (hle : slack ≤ slack') :
+    StronglyUnforgeableOnPaths S maxSignings slack' bits := by
   intro q main hq hn
   refine (h q main hq hn).trans ?_
   gcongr

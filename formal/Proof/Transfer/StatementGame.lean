@@ -1,18 +1,19 @@
 module
 
-public import Model.SufCma
+public import Proof.Transfer.OnPaths
 public import Proof.Transfer.AdvBudget
 
 @[expose] public section
 
 /-!
-# The statement's game is a game with a winning condition
+# The game without counts is a game with a winning condition
 
-The statement's SUF-CMA game (`Model/SufCma.lean`) says itself when a forgery wins; the game of the
-proofs takes the winning condition from its scheme (`Proof/Transfer/WithWin.lean`). For an adversary
-that makes at most `limit` signing requests on every path, the statement's game is the proofs' game
-of the same scheme with the condition: at most `limit` requests, and a forgery that the signer did
-not return (`forgeryGame_eq_withWin`). The two games are the same computation.
+The SUF-CMA game without counts (`Proof/Transfer/OnPaths.lean`) says itself when a forgery wins, as
+the statement's game (`Model/SufCma.lean`) does; the game of the proofs takes the winning condition
+from its scheme (`Proof/Transfer/WithWin.lean`). For an adversary that makes at most `limit` signing
+requests on every path, the game without counts is the proofs' game of the same scheme with the
+condition: at most `limit` requests, and a forgery that the signer did not return
+(`plainForgeryGame_eq_withWin`). The two games are the same computation.
 -/
 
 open OracleComp OracleSpec
@@ -119,7 +120,7 @@ theorem forgeryGameWithWin_comap (scheme : SchemeWithWin Seed PK SK Req Resp F) 
   rw [phase_map, bind_map_left]
   rfl
 
-/-! ## The statement's game -/
+/-! ## The game without counts -/
 
 variable [DecidableEq M] [DecidableEq Sig]
 
@@ -135,14 +136,14 @@ def _root_.leanSphincs.Model.SignatureScheme.withWin (scheme : SignatureScheme S
   winningCondition log forgery :=
     decide (log.length ≤ limit ∧ ¬∃ entry ∈ log, entry.1 = forgery.1 ∧ entry.2 = some forgery.2)
 
-/-- The statement's game, played by an adversary that makes at most `limit` signing requests on every
+/-- The game without counts, played by an adversary that makes at most `limit` signing requests on every
 path, is the game with the winning condition of `withWin`: the transcript has at most `limit`
 requests, so the limit in the condition holds on every path. -/
-theorem forgeryGame_eq_withWin (scheme : SignatureScheme Seed PK SK M Sig) (limit : ℕ)
+theorem plainForgeryGame_eq_withWin (scheme : SignatureScheme Seed PK SK M Sig) (limit : ℕ)
     (adversary : PK → OracleComp (RandomPermutationOracles + (M →ₒ Option Sig)) (M × Sig))
     (hn : ∀ pk, QueryCostAtMost (adversary pk) signingRequestCost limit) :
-    forgeryGame scheme adversary = forgeryGameWithWin (scheme.withWin limit) adversary := by
-  unfold forgeryGame forgeryGameWithWin
+    plainForgeryGame scheme adversary = forgeryGameWithWin (scheme.withWin limit) adversary := by
+  unfold plainForgeryGame forgeryGameWithWin
   refine bind_congr fun seed ↦ bind_congr fun keys ↦ ?_
   obtain ⟨pk, sk⟩ := keys
   refine phase_bind_congr (scheme.sign sk) (adversary pk) limit (hn pk) _ _ fun forgery L hL ↦ ?_
@@ -150,8 +151,8 @@ theorem forgeryGame_eq_withWin (scheme : SignatureScheme Seed PK SK M Sig) (limi
   refine bind_congr fun verified ↦ ?_
   simp [SignatureScheme.withWin, hL, Bool.and_comm]
 
-/-- The total permutation calls of the statement's game. -/
-theorem forgeryGame_cost (scheme : SignatureScheme Seed PK SK M Sig)
+/-- The total permutation calls of the game without counts. -/
+theorem plainForgeryGame_cost (scheme : SignatureScheme Seed PK SK M Sig)
     (main : PK → OracleComp (RandomPermutationOracles + (M →ₒ Option Sig)) (M × Sig))
     {K s V q n : ℕ}
     (hK : ∀ seed, QueryCostAtMost (scheme.generateKeys seed) permutationCallCost K)
@@ -159,18 +160,18 @@ theorem forgeryGame_cost (scheme : SignatureScheme Seed PK SK M Sig)
     (hV : ∀ pk m signature, QueryCostAtMost (scheme.verify pk m signature) permutationCallCost V)
     (hq : ∀ pk, QueryCostAtMost (main pk) adversaryPermutationCost q)
     (hn : ∀ pk, QueryCostAtMost (main pk) signingRequestCost n) :
-    QueryCostAtMost (forgeryGame scheme main) permutationCallCost (K + (q + s * n) + V) := by
-  rw [forgeryGame_eq_withWin scheme n main hn]
+    QueryCostAtMost (plainForgeryGame scheme main) permutationCallCost (K + (q + s * n) + V) := by
+  rw [plainForgeryGame_eq_withWin scheme n main hn]
   exact forgeryGameWithWin_cost (scheme.withWin n) main hK hs (fun pk f ↦ hV pk f.1 f.2) hq hn
 
-/-- Security of the scheme with the winning condition of `withWin` is security in the statement's
-game. -/
+/-- Security of the scheme with the winning condition of `withWin` is security in the game without
+counts, with bounds on every path. -/
 theorem stronglyUnforgeable_of_withWin (scheme : SignatureScheme Seed PK SK M Sig)
     {limit slack securityBits : ℕ}
     (h : StronglyUnforgeableWithWin (scheme.withWin limit) limit slack securityBits) :
-    StronglyUnforgeable scheme limit slack securityBits := by
+    StronglyUnforgeableOnPaths scheme limit slack securityBits := by
   intro q adversary hq hn
-  rw [forgeryGame_eq_withWin scheme limit adversary hn]
+  rw [plainForgeryGame_eq_withWin scheme limit adversary hn]
   exact h q adversary hq hn
 
 end leanSphincs.Transfer

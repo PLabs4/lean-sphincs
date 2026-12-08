@@ -2,6 +2,7 @@ module
 
 public import Proof.Rpm.Keys
 public import Proof.Spec.Main
+public import Proof.Transfer.CountingModes
 
 @[expose] public section
 
@@ -16,10 +17,13 @@ The model (`Model/RandomPermutationModel.lean`): Keccak-f[1600] is a uniformly r
 that every party queries, the adversary in both directions. Keccak-256 and SHAKE256 are sponges over
 `π`, and the scheme runs over `π`.
 
-The statement (`Model/SufCma.lean`): an adversary that itself makes at most `q` calls of `π` and
-`π⁻¹` and at most `N` signing requests forges with probability at most `(q + slack) · 2^-143`. The
-slack, `2^54` or `2^65`, covers the honest parties' worst case, which is not charged to `q`: key
-generation, `N` signatures and the verification (`Statements/Costs.lean`).
+The statement (`Model/SufCma.lean`): the game counts the work of a run by kind, and a counting mode
+says which kinds are charged to the adversary. The theorems are in the mode `{direct}`: an adversary
+that makes at most `N` signing requests and itself at most `q ≥ 1` calls of `π` and `π⁻¹`, each with
+probability one, forges with probability at most `(q + slack) · 2^-143`. The slack, `2^54` or `2^65`,
+covers the honest parties' worst case, which this mode does not charge to `q`: key generation, `N`
+signatures and the verification (`Statements/Costs.lean`). The same bound holds in every mode that
+charges more kinds (`StronglyUnforgeable.mono_mode`).
 
 Obligation: the scheme is stateless, so the application must stop a key after `N` signatures.
 
@@ -34,12 +38,18 @@ open Model
 
 /-- The standard profile has 143 bits of security: an adversary making `q` calls of `π` and `π⁻¹`
 and at most 715,800 signing requests forges with probability at most `(q + 2^54) · 2^-143`. -/
-theorem standardUsers : StronglyUnforgeable (Spec.scheme .standard) 715_800 (2 ^ 54) 143 :=
-  Spec.stronglyUnforgeable_of_rpm .standard Rpm.standardUsers
+theorem standardUsers :
+    StronglyUnforgeable (Spec.scheme .standard) 715_800 {.direct} (2 ^ 54) 143 :=
+  have onPaths : StronglyUnforgeableOnPaths (Spec.scheme .standard) 715_800 (2 ^ 54) 143 :=
+    Spec.stronglyUnforgeable_of_rpm .standard Rpm.standardUsers
+  stronglyUnforgeable_of_onPaths onPaths _ (by simp)
 
 /-- The automated profile has 143 bits of security: an adversary making `q` calls of `π` and `π⁻¹`
 and at most 1,480,000,000 signing requests forges with probability at most `(q + 2^65) · 2^-143`. -/
-theorem automatedUsers : StronglyUnforgeable (Spec.scheme .automated) 1_480_000_000 (2 ^ 65) 143 :=
-  Spec.stronglyUnforgeable_of_rpm .automated Rpm.automatedUsers
+theorem automatedUsers :
+    StronglyUnforgeable (Spec.scheme .automated) 1_480_000_000 {.direct} (2 ^ 65) 143 :=
+  have onPaths : StronglyUnforgeableOnPaths (Spec.scheme .automated) 1_480_000_000 (2 ^ 65) 143 :=
+    Spec.stronglyUnforgeable_of_rpm .automated Rpm.automatedUsers
+  stronglyUnforgeable_of_onPaths onPaths _ (by simp)
 
 end leanSphincs
