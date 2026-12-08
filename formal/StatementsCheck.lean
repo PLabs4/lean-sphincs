@@ -52,7 +52,7 @@ info: leanSphincs.signingFastAutomatedUsers : leanSphincs.Model.SignsWithin
 
 /--
 info: leanSphincs.correctness : ∀ (profile : leanSphincs.Spec.Profile),
-  leanSphincs.Model.Correct (leanSphincs.Spec.scheme profile)
+  leanSphincs.Model.Correct (leanSphincs.Spec.scheme profile) fun q => (↑q + 2 ^ 35) ^ 2 * 2⁻¹ ^ 508
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanSphincs.correctness
@@ -307,30 +307,35 @@ constructor:
 /-! Correctness (`Model/Correctness.lean`). -/
 
 /--
-info: def leanSphincs.Model.roundTrip : {Seed PublicKey SecretKey Message Signature : Type} →
+info: def leanSphincs.Model.correctnessGame : {Seed PublicKey SecretKey Message Signature : Type} →
   leanSphincs.Model.SignatureScheme Seed PublicKey SecretKey Message Signature →
-    Seed → Message → OracleComp leanSphincs.Model.RandomPermutationOracles Bool :=
-fun {Seed PublicKey SecretKey Message Signature} scheme seed message => do
-  let __x ← scheme.generateKeys seed
+    OracleComp leanSphincs.Model.RandomPermutationOracles (Seed × Message) →
+      OracleComp leanSphincs.Model.RandomPermutationOracles Bool :=
+fun {Seed PublicKey SecretKey Message Signature} scheme adversary => do
+  let __x ← adversary
   match __x with
-    | (publicKey, secretKey) => do
-      let response ← scheme.sign secretKey message
-      match response with
-        | some signature => scheme.verify publicKey message signature
-        | none => pure true
+    | (seed, message) => do
+      let __x ← scheme.generateKeys seed
+      match __x with
+        | (publicKey, secretKey) => do
+          let response ← scheme.sign secretKey message
+          match response with
+            | some signature => scheme.verify publicKey message signature
+            | none => pure false
 -/
 #guard_msgs (whitespace := lax) in
-#print leanSphincs.Model.roundTrip
+#print leanSphincs.Model.correctnessGame
 
 /--
 info: def leanSphincs.Model.Correct : {Seed PublicKey SecretKey Message Signature : Type} →
-  leanSphincs.Model.SignatureScheme Seed PublicKey SecretKey Message Signature → Prop :=
-fun {Seed PublicKey SecretKey Message Signature} scheme =>
-  ∀ (seed : Seed) (message : Message),
-    Pr{let accepted ←
-            leanSphincs.Model.runWithRandomPermutation
-                (leanSphincs.Model.roundTrip scheme seed message)}[accepted = true] =
-      1
+  leanSphincs.Model.SignatureScheme Seed PublicKey SecretKey Message Signature → (ℕ → ENNReal) → Prop :=
+fun {Seed PublicKey SecretKey Message Signature} scheme failure =>
+  ∀ (q : ℕ) (adversary : OracleComp leanSphincs.Model.RandomPermutationOracles (Seed × Message)),
+    leanSphincs.Model.QueryCostAtMost adversary leanSphincs.Model.permutationCallCost q →
+      Pr{let accepted ←
+              leanSphincs.Model.runWithRandomPermutation
+                  (leanSphincs.Model.correctnessGame scheme adversary)}[accepted = false] ≤
+        failure q
 -/
 #guard_msgs (whitespace := lax) in
 #print leanSphincs.Model.Correct

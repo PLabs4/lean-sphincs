@@ -10,9 +10,10 @@ public import Proof.Spec.BridgeSign
 @[expose] public section
 
 /-! The scheme of `Scheme/Spec.lean` is the proofs' scheme `Rpm.rpmScheme` in the byte encoding
-(`encoding`), so security and correctness carry over (`stronglyUnforgeable_of_rpm`, `correct`). -/
+(`encoding`), so security and correctness carry over (`stronglyUnforgeable_of_rpm`, `correct_of_rpm`). -/
 
 open OracleComp OracleSpec
+open scoped ENNReal
 
 namespace leanSphincs.Spec
 
@@ -107,16 +108,18 @@ theorem stronglyUnforgeable_of_rpm (p : Profile) {slack securityBits : ℕ}
     rw [show x.2 = some (decSignature p f.2) from h2, Option.map_some,
       encSignature_decSignature p _ hsig]
 
-/-- The scheme of `Scheme/Spec.lean` is correct: a signature that the signer returns verifies. -/
-theorem correct (p : Profile) : Correct (scheme p) := by
-  refine (encoding p).correct (fun σ pk m r signature' hc ↦ ?_) (@rpmScheme_correct p.params)
-  dsimp only [encoding] at hc ⊢
-  rcases r with _ | signature
-  · cases hc
-  · refine ⟨signature, rfl, fun hv ↦ ?_⟩
-    obtain rfl : signature' = @encSignature p.params signature := (Option.some.inj hc).symm
-    rw [← encMessage_decMessage m,
-      verify_bridge p (hashesOf σ) (@keccakOf p.params σ) (@shakeOf p.params σ) (hashesAgree_of p σ)]
-    exact hv
+/-- Correctness of the proofs' scheme is correctness of the scheme of `Scheme/Spec.lean`. -/
+theorem correct_of_rpm (p : Profile) {failure : ℕ → ℝ≥0∞}
+    (h : Correct (@rpmScheme p.params) failure) : Correct (scheme p) failure := by
+  refine (encoding p).correct (fun r hr ↦ ?_) (fun σ pk m r signature' hc ↦ ?_) h
+  · exact Option.map_eq_none_iff.mp hr
+  · dsimp only [encoding] at hc ⊢
+    rcases r with _ | signature
+    · cases hc
+    · refine ⟨signature, rfl, fun hv ↦ ?_⟩
+      obtain rfl : signature' = @encSignature p.params signature := (Option.some.inj hc).symm
+      rw [← encMessage_decMessage m,
+        verify_bridge p (hashesOf σ) (@keccakOf p.params σ) (@shakeOf p.params σ) (hashesAgree_of p σ)]
+      exact hv
 
 end leanSphincs.Spec

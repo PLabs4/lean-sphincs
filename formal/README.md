@@ -24,7 +24,9 @@ The proofs run on another form of the scheme (`Proof/Generic/`); `Proof/Spec/` p
   in advance, one signature after key generation is returned within 961,084 permutation calls (286,780 for
   automated users), except with probability `2^-144`.
   **Todo:** the same for every signature of a key.
-- `correctness` (`Statements/Correctness.lean`): a signature the signer returns is accepted.
+- `correctness` (`Statements/Correctness.lean`): for a seed and a message that an adversary chooses after `q`
+  calls of the permutation, the signer returns a signature and the verifier accepts it, except with probability
+  `(q + 2^35)² / 2^508`.
 
 ## Check
 
