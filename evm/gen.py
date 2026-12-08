@@ -107,12 +107,13 @@ def digit_patterns():
         yield int.from_bytes(H(b"digits" + i.to_bytes(4, "big")), "big")
 
 
-def chain_tree(step):
+def chain_tree(step, last, unchanged):
     """The body of the function `chain(d)`, x being the top 4 bits of the word d (the code shifted left to the
     chain's digit): a test `lt(d, k << 252)`, x < k whatever the bits below, splits the digits, the lower part
     running in the `if` and leaving the function, the upper part after it; the leaf of a digit x runs the steps
-    x, ..., 14 (`step`) with constant positions. The splits make the expected number of tests least, the digits
-    weighted by their law in a codeword of sum T (the law of one of 36 digits whose sum is T)."""
+    x, ..., 14 with constant positions: `step` for all but the last, `last` for the step 14, whose hash is the
+    chain's end; the leaf of digit 15 (no step) is `unchanged`. The splits make the expected number of tests least,
+    the digits weighted by their law in a codeword of sum T (the law of one of 36 digits whose sum is T)."""
     weight = [scheme.n_sum(V - 1, W, T - x) for x in range(W)]
     best = {}
 
@@ -125,7 +126,9 @@ def chain_tree(step):
 
     def emit(a, b, pad):
         if b - a == 1:
-            return "".join(pad + step(j) + "\n" for j in range(a, W - 1))
+            if a == W - 1:
+                return pad + unchanged + "\n"
+            return "".join(pad + (step(j) if j < W - 2 else last(j)) + "\n" for j in range(a, W - 1))
         k = cost(a, b)[1]
         return "%sif lt(d, %#x) {\n%s%s    leave\n%s}\n%s" % (pad, k << 252, emit(a, k, pad + "    "), pad, pad, emit(k, b, pad))
     return emit(0, W, " " * 16).rstrip("\n")
@@ -154,11 +157,12 @@ def verifier_source():
     written before its payload, and the index of a node, the last field, shifted at every node.)
 
     A node of a path hashes the value and its sibling, the value on the left or on the right by the low bit of
-    its index: the value is written first, as a word, and the sibling is then copied from the calldata, 18 bytes
-    exactly, on the other side (on the right it overwrites the tail of the value; on the left the tail of the
-    value is past the hashed length). The place of the value is read in a constant, `byte(bit, 0x283a...)`, and
-    the sibling's is their sum minus it: 6 gas for the place, where a multiplication by 18 and an addition would
-    take 14.
+    its index. Each block of a path stores the hash of the level below as a word at the value's place (the first
+    block stores the value it is given), copies the sibling from the calldata, 18 bytes exactly, on the other side
+    (on the right it overwrites the tail of the value; on the left the tail of the value is past the hashed
+    length), shifts the index and writes the parent's address; the function ends with the hash of the top node.
+    The place of the value is read in a constant, `byte(bit, 0x283a...)`, and the sibling's is their sum minus
+    it: 6 gas for the place, where a multiplication by 18 and an addition would take 14.
 
     The digest input is R | P | root | 0x00 | 40 | the context | m at 0x00, 0x12, 0x24, 0x36 and 0x60: R (the
     first word of the signature), P and the root are words written in that order, each over the tail of the one
@@ -170,17 +174,23 @@ def verifier_source():
     significant), the bottom tree the low 28 bits of its bytes 21 to 24, the leaf of that tree the low 6 bits of
     its byte 25.
 
-    Three regions: the scratch space above, up to 0x60 (after the digest, the last byte written is at 0x59, the
-    tail of a value on the right of a node); LEAF, the input of a one-time key (P | ADRS | the chain ends); ROOTS,
-    the input of the FORS key (P | ADRS | the roots). In both the address is written as it is above, a word 8 bytes
-    into the region, after the region's P and before the chain ends or the roots. Chain ends and roots are stored
-    as words at steps of 18 bytes, each over the tail of the one before; the tail of the last is in the gap left
-    before the next region.
+    Two regions: the scratch space above, up to 0x60 (after the digest, the last byte written is at 0x59, the tail
+    of a value on the right of a node), and from LEAF on, one buffer: the input of the FORS key (P | ADRS | the
+    roots, at ROOTS, which is LEAF), written and hashed first, then the input of each one-time key (P | ADRS | the
+    chain ends). In both the address is written as it is above, a word 8 bytes into the region, after the
+    region's P. Roots and chain ends are stored as words at steps of 18 bytes, each over the tail of the one before.
+    The FORS key's input is hashed before any one-time key is written. A one-time key writes every byte it hashes
+    (the 18 bytes of P, its address and its 36 chain ends, to 0x310) except bytes 0 to 7 of P, which the write of P
+    before the FORS key left there, so no byte of the FORS key's roots, or of an earlier one-time key's ends, is
+    hashed. A word stores 32 bytes but a hash reads 18 of each: the bytes a word stores past its 18 are past the
+    hashed length or are overwritten by the next write before any hash reads them.
 
-    A chain value is read from the calldata as a word to the payload, the chain's byte of the address is set, and
-    the steps are run from the chain's digit by one function `chain` for every chain: a tree of comparisons of the
-    digit whose leaves run the steps left with their positions as constants (`chain_tree`: 3.9 tests a chain on
-    average, and one copy of the steps instead of one per chain).
+    A chain value is read from the calldata as a word to the payload and the chain's byte of the address is set;
+    the function `chain` runs the steps from the chain's digit and returns the chain's end, which the caller stores
+    in the leaf's input (a digit of 15 runs no step and returns the value as it is). `chain` is a tree of
+    comparisons of the digit whose leaves run the steps left with their positions as constants (`chain_tree`: 3.9
+    tests a chain on average, and one copy of the steps instead of one per chain). The steps before the last store
+    their hash at the payload; the last one returns it.
 
     The digits of a WOTS+C code are the first 144 bits of its encoding hash (Keccak-256, before any truncation),
     most significant digit first; their sum is taken in lanes over the whole code (`digit_sum4`), which the test
@@ -193,9 +203,9 @@ def verifier_source():
     AD, PL = N, N + 22                          # where the address and the payload start
     AW = PL - 32                                # where the word of an address is written: the address is its 22 low bytes
     STEP, NODE = PL + N, PL + 2 * N             # the bytes hashed by a chain step or a FORS leaf, and by a node
-    LEAF = 0x60                                 # P | ADRS(WOTS_PK) | the chain ends: the scratch space is written to 0x5a
-    ROOTS = 0x320                               # P | ADRS(FORS_ROOTS) | the roots: the last chain end is a word to 0x31e
-    assert AW >= 0 and LEAF >= NODE - N + 32 and ROOTS >= LEAF + PL + N * (V - 1) + 32
+    LEAF = 0x60                                 # the buffer: P | ADRS(FORS_ROOTS) | the roots, then P | ADRS(WOTS_PK) | the chain ends
+    ROOTS = LEAF                                # the FORS key's input, written and hashed before the one-time keys'
+    assert AW >= 0 and LEAF >= NODE - N + 32 and ROOTS + PL + N * K <= LEAF + PL + N * V
     # each field of an address fits its place: the layer and the type a byte, the tree 8 bytes, the others 4; the
     # chain and the step, set by `mstore8`, a byte
     assert max(len(LAYERS), V, W) <= 256 and max(spec.WOTS_PK, spec.TREE, spec.FORS_TREE, spec.FORS_ROOTS, spec.ENCODING) < 256
@@ -205,25 +215,29 @@ def verifier_source():
     def step(j):
         return "mstore8(%#x, %s) mstore(%#x, keccak256(0, %#x))" % (AD + 21, j, PL, STEP)
 
+    def last(j):
+        return "mstore8(%#x, %s) h := keccak256(0, %#x)" % (AD + 21, j, STEP)
+
     chains = ""
     for i in range(V):                          # the code shifted left to the chain's digit
         chains += f"""                {{
                     mstore({PL:#x}, calldataload(add(p, {4 + N * i})))
                     mstore8({AD + 17:#x}, {i})
-                    chain({"shl(%d, digits)" % (4 * i) if i else "digits"})
-                    mstore({LEAF + PL + N * i:#x}, mload({PL:#x}))
+                    mstore({LEAF + PL + N * i:#x}, chain({"shl(%d, digits)" % (4 * i) if i else "digits"}))
                 }}
 """
 
-    def level(index, z, offset):
-        # `b`: where the value goes, the payload's first or second place; the sibling goes to the other
+    STEP_HASH, NODE_HASH = f"keccak256(0, {STEP:#x})", f"keccak256(0, {NODE:#x})"
+
+    def level(index, z, offset, value):
+        # `b`: where the value goes, the payload's first or second place; the sibling goes to the other. `value`: the
+        # hash of the level below, stored at once: the block writes the value, the sibling and the parent's address.
         return f"""                {{
                     let b := byte(and({index}, 1), {(PL << 8 | PL + N) << 240:#x})
-                    {index} := shr(1, {index})
-                    mstore(b, h)
+                    mstore(b, {value})
                     calldatacopy(sub({2 * PL + N:#x}, b), add(p, {offset}), {N})
+                    {index} := shr(1, {index})
                     mstore({AW:#04x}, or(or(base, {z << 32:#x}), {index}))
-                    h := keccak256(0, {NODE:#x})
                 }}
 """
 
@@ -235,12 +249,12 @@ def verifier_source():
         paths += f"""
             /// The root of a tree of height {height} from its leaf `e` (hash `h`) and the path at `p`; `base` is its TREE address.
             function path{height}(h0, e, p, base) -> h {{
-                h := h0
-{"".join(level("e", z, N * (z - 1)) for z in range(1, height + 1))}            }}
+{"".join(level("e", z, N * (z - 1), "h0" if z == 1 else NODE_HASH) for z in range(1, height + 1))}                h := {NODE_HASH}
+            }}
 """
     trees = ""
     for c in range(K):
-        trees += "            mstore(%#x, fors(or(%#x, and(shr(%d, d0), %#x)), add(p, %d), base))\n" % (
+        trees += "            mstore(%#x, fors(or(%#x, and(shr(%d, d0), %#x)), base, add(p, %d)))\n" % (
             ROOTS + PL + N * c, c << A, 256 - A * (c + 1), (1 << A) - 1, N + N * (A + 1) * c)
     at = N + N * (A + 1) * K
     layer_code = ""
@@ -269,20 +283,20 @@ contract LeanSphincs {{
             // Memory: P at 0x00, the address at {AD:#x}, the payload from {PL:#x} (see evm/gen.py). An address is the 22 low
             // bytes of a word written at {AW:#04x}, whose 10 high bytes are the bytes 8 to 17 of P. The block uses memory
             // from 0 without allocating, free-memory pointer included, and always ends in `return`: not to be inlined.
-            // {LEAF:#x}: the input of a one-time leaf. {ROOTS:#x}: the input of the FORS key.
+            // {LEAF:#x}: the input of the FORS key, then of each one-time leaf (the same buffer).
 
             /// The root of the FORS tree of the leaf of tree index `t`, whose secret and path are at `p`.
-            function fors(t, p, base) -> h {{
+            function fors(t, base, p) -> h {{
                 mstore({PL:#x}, calldataload(p))
                 mstore({AW:#04x}, or(base, t))
-                h := keccak256(0, {STEP:#x})
-{"".join(level("t", z, N * z) for z in range(1, A + 1))}            }}
+{"".join(level("t", z, N * z, STEP_HASH if z == 1 else NODE_HASH) for z in range(1, A + 1))}                h := {NODE_HASH}
+            }}
 
 
-            /// The steps of a chain from position x, the top 4 bits of `d`, to its end, the value at {PL:#x}, the
+            /// The steps of a chain from position x, the top 4 bits of `d`, to its end `h`: the value at {PL:#x}, the
             /// address at {AD:#x}.
-            function chain(d) {{
-{chain_tree(step)}
+            function chain(d) -> h {{
+{chain_tree(step, last, "h := mload(%#x)" % PL)}
             }}
 
             /// The leaf of the WOTS+C key of address `base` from its signature of `M` at `p`.
@@ -319,7 +333,6 @@ contract LeanSphincs {{
             let lay := or(tail, shl(104, tree))          // layer 0, the bottom tree
             // FORS, at the address of the bottom one-time key
             mstore({LEAF:#x}, P)
-            mstore({ROOTS:#x}, P)
             mstore({ROOTS + AW:#x}, or(lay, or({spec.FORS_ROOTS << 96:#x}, shl(64, leaf))))
             let base := or(lay, or({spec.FORS_TREE << 96:#x}, shl(64, leaf)))
 {trees}            let h := keccak256({ROOTS:#x}, {PL + N * K})
