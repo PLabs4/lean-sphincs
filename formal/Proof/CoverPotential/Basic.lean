@@ -425,10 +425,6 @@ variable (parameter : PublicParameter) (data : PublicData)
 theorem finalValue_abort (R : List Coordinate) (s : State) :
     finalValue parameter data tg initial R ((none, [], [], []), s) = 0 := rfl
 
-theorem interp_mass {α : Type} (computation : OracleComp CostSpec α) (budget : ℕ) (s : State) :
-    ∑' out, Pr{let x ← interp tg initial model computation budget s}[x = out] = 1 :=
-  OracleComp.tsum_prEvent_eq_one _
-
 theorem finalValue_ordinary (R : List Coordinate) (x : HashInput)
     (next : HashOutput → OracleComp CostSpec HiddenBridge.Outcome) (budget : ℕ) (hb : 1 ≤ budget) (s : State) :
     ∑' out, Pr{let y ← interp tg initial model (liftM (CostSpec.query (.inl (.inr (.inl x)))) >>= next) budget s}[y = out] *
@@ -439,18 +435,6 @@ theorem finalValue_ordinary (R : List Coordinate) (x : HashInput)
   rw [interp_ordinary, ite_eq_left hb, OracleComp.tsum_prEvent_bind_mul]
   simp only [OracleComp.tsum_prEvent_map_mul]
   rfl
-
-theorem flagged_ordinary (x : HashInput) (next : HashOutput → OracleComp CostSpec HiddenBridge.Outcome)
-    (budget : ℕ) (hb : 1 ≤ budget) (s : State) :
-    expectedFlagged tg initial model (liftM (CostSpec.query (.inl (.inr (.inl x)))) >>= next) budget s =
-      (pays tg initial s (.inl (.inr (.inl x))) : ℝ≥0∞) +
-        ∑' r, Pr{let y ← ordinaryStep model x s.known s}[y = r] *
-          expectedFlagged tg initial model (next r.1) (budget - 1) r.2 := by
-  unfold expectedFlagged
-  rw [interp_ordinary, ite_eq_left hb, OracleComp.tsum_prEvent_bind_mul]
-  simp only [OracleComp.tsum_prEvent_map_mul, flaggedCount_append, flaggedCount_touch, Nat.cast_add, mul_add,
-    tsum_add, ENNReal.tsum_mul_right, interp_mass]
-  rw [one_mul, OracleComp.tsum_prEvent_eq_one _, one_mul]
 
 /-- Without a new pair, an ordinary query keeps the items and their views. -/
 theorem same_items {x : HashInput} {s s' : State} (hext : Extends s s') (hother : ∀ y, y ≠ x → s'.cache y = s.cache y)

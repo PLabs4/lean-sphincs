@@ -2,6 +2,7 @@ module
 
 public import Proof.Generic.SignedMessage
 public import Proof.Scheme.Basic
+public import Model.RandomPermutationModel
 public import VCVio.OracleComp.QueryTracking.WriterCost
 
 @[expose] public section
@@ -11,9 +12,11 @@ public import VCVio.OracleComp.QueryTracking.WriterCost
 
 Keccak-256 (`HashSpec`, 32-byte answers) and SHAKE256 (`ShakeSpec`, answers of `shakeBytes` bytes, of
 which a call gets the prefix it reads) are two independent random oracles on byte strings. The signer is
-the deterministic `Seeded.sign`. `experiment` counts every call of either oracle, the honest parties'
-included; `SecurityBits P bits` is the target. `Proof/Rpm/` carries the bounds to the random-permutation
-model of the headline theorems.
+the deterministic `Seeded.sign`. The target `SecurityBits P bits slack` counts the adversary's own hash calls
+(`HasOwnQueryBound`), with a constant `slack` for the final verification. `experiment` counts every call of
+either oracle, the honest parties' included: the target asks that this total exceeds the adversary's own calls
+by at most `2^70` (`HasHashQueryBound`). `Proof/Rpm/` carries the bounds to the random-permutation model of the
+headline theorems.
 -/
 
 open OracleComp OracleSpec ENNReal
@@ -67,19 +70,30 @@ noncomputable def experiment (adversary : Adversary) : ProbComp (Bool × Nat) :=
 noncomputable def forgeAdvantage (adversary : Adversary) : ℝ≥0∞ :=
   Pr{let result ← experiment adversary}[result.1 = true]
 
-/-- Every run of the experiment makes at most `q` hash queries, to Keccak-256 and SHAKE256 together. -/
+/-- Every run of the experiment makes at most `q` hash queries, to Keccak-256 and SHAKE256 together, the honest
+parties' included. -/
 def HasHashQueryBound (adversary : Adversary) (q : Nat) : Prop :=
   ∀ result ∈ support (experiment adversary), result.2 ≤ q
 
-/-- `bits` bits of classical security: an adversary whose runs make at most `q ≥ 1` hash queries
-wins with probability at most `q / 2^bits`. -/
-def HasClassicalSecurityBits (bits : Nat) : Prop :=
-  ∀ q, 1 ≤ q → ∀ adversary, HasHashQueryBound adversary q →
-    forgeAdvantage adversary ≤ q / ((2 ^ bits : Nat) : ℝ≥0∞)
+/-- The adversary's own hash calls: one for each of its queries to Keccak-256 or SHAKE256. -/
+def ownHashCost : (HashWorld + SigningSpec).Domain → ℕ
+  | .inl (.inr _) => 1
+  | _ => 0
+
+/-- On every path the adversary itself makes at most `q` hash queries. -/
+def HasOwnQueryBound (adversary : Adversary) (q : Nat) : Prop :=
+  ∀ pk, Model.QueryCostAtMost (adversary.main pk) ownHashCost q
+
+/-- `bits` bits of classical security: an adversary that itself makes at most `q` hash queries, in a game of at
+most `q + 2^70` hash queries in all (the honest parties' included), wins with probability at most
+`(q + slack) / 2^bits`. -/
+def HasSecurityBits (bits slack : Nat) : Prop :=
+  ∀ q adversary, HasOwnQueryBound adversary q → HasHashQueryBound adversary (q + 2 ^ 70) →
+    forgeAdvantage adversary ≤ ((q : ℝ≥0∞) + slack) / ((2 ^ bits : Nat) : ℝ≥0∞)
 
 end Game
 
-/-- The security target: the scheme with parameters `P` has `bits` bits of classical security. -/
-abbrev SecurityBits (P : Params) (bits : Nat) : Prop := @Game.HasClassicalSecurityBits P bits
+/-- The security target for the parameters `P`. -/
+abbrev SecurityBits (P : Params) (bits slack : Nat) : Prop := @Game.HasSecurityBits P bits slack
 
 end leanSphincs

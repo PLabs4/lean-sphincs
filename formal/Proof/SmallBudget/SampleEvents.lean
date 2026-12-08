@@ -29,61 +29,6 @@ open Completeness SeedModel _root_.leanSphincs.Security.Graph Assembly Reduce In
 attribute [local instance] sampleCellFintypeInst sampleCellDecEq hiddenTableSampleable highsSampleable
   remainingSampleable
 
-/-! ### Flagged touches are digest queries -/
-
-section Flagged
-
-variable {D R A ι : Type} [Fintype ι] [SampleableType R]
-variable (tg : Targeting D R ι) (initial : HiddenOutside.Cache D R) (model : HiddenRows.Model D R A ι)
-
-omit [Fintype ι] [SampleableType R] in
-theorem flaggedCount_touch_leF (state : DebtState D R ι) (input : (SourceCostSpec D R ι).Domain) :
-    flaggedCount tg (touch tg initial state input) ≤ digestCount tg (recorded input) := by
-  rcases input with (draw | (bytes | coordinate)) | amount
-  · simp [touch, flaggedCount, recorded, digestCount]
-  · by_cases hd : tg.digest bytes
-    · simp only [touch, flaggedCount, recorded, digestCount, hd, List.filter_cons, List.filter_nil]
-      split_ifs <;> simp_all
-    · simp [touch, flaggedCount, recorded, digestCount, hd]
-  · simp [touch, flaggedCount, recorded, digestCount]
-  · simp [touch, flaggedCount, recorded, digestCount]
-
-omit [Fintype ι] in
-theorem flagged_le_digestF {α : Type} (comp : OracleComp (SourceCostSpec D R ι) α) :
-    ∀ budget s, ∀ out ∈ support (interp tg initial model comp budget s),
-      flaggedCount tg out.1.2.2.2 ≤ digestCount tg out.1.2.2.1 := by
-  induction comp using OracleComp.inductionOn with
-  | pure value =>
-      intro budget s out hout
-      rw [interp_pure, support_pure, Set.mem_singleton_iff] at hout
-      subst hout
-      simp [flaggedCount, digestCount]
-  | query_bind input next ih =>
-      intro budget s out hout
-      rw [interp_query_bind] at hout
-      split_ifs at hout with hcost
-      · rw [support_bind] at hout
-        simp only [Set.mem_iUnion, support_map, Set.mem_image] at hout
-        obtain ⟨result, hresult, inner, hinner, rfl⟩ := hout
-        simp only [flaggedCount_append, digestCount_append]
-        exact Nat.add_le_add (flaggedCount_touch_leF tg initial s input) (ih result.1 _ _ inner hinner)
-      · rw [support_pure, Set.mem_singleton_iff] at hout
-        subst hout
-        simp [flaggedCount, digestCount]
-
-omit [Fintype ι] in
-theorem expectedFlagged_le_digestF {α : Type} (comp : OracleComp (SourceCostSpec D R ι) α) (budget : ℕ)
-    (s : DebtState D R ι) :
-    expectedFlagged tg initial model comp budget s ≤
-      ∑' out, Pr{let x ← interp tg initial model comp budget s}[x = out] * (digestCount tg out.1.2.2.1 : ℝ≥0∞) := by
-  unfold expectedFlagged
-  refine tsum_le_tsum fun out => ?_
-  by_cases hout : out ∈ support (interp tg initial model comp budget s)
-  · exact mul_le_mul_right (by exact_mod_cast flagged_le_digestF tg initial model comp budget s out hout) _
-  · rw [(prEvent_eq_zero_of_not_mem_support _) hout, zero_mul, zero_mul]
-
-end Flagged
-
 /-! ### The pointwise split of the refined bad event -/
 
 section Pointwise
@@ -157,25 +102,6 @@ theorem targetingA_msgF (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (hi
   · rfl
   · exact sampleTargeting_msg keyOutput fixed highs remaining results x h
 
-theorem numeric_monoF {ρ x x' : ℝ} (h : Numeric ρ x) (hx : x' ≤ x) (_hx0 : 0 ≤ x') : Numeric ρ x' where
-  low := h.low
-  high := h.high
-  enc := by
-    have h1 := h.enc
-    have h2 : 0 ≤ (EncodingCode.neighborBound : ℝ) * (2 - ρ) := mul_nonneg (Nat.cast_nonneg _) (by linarith [h.high])
-    have h3 : (EncodingCode.neighborBound : ℝ) * (2 - ρ) * x' ≤ (EncodingCode.neighborBound : ℝ) * (2 - ρ) * x :=
-      mul_le_mul_of_nonneg_left hx h2
-    linarith
-  contact := by
-    have h1 := h.contact
-    have h3 : ((numChains : ℝ) + 2) * x' ≤ ((numChains : ℝ) + 2) * x :=
-      mul_le_mul_of_nonneg_left hx (by positivity)
-    linarith
-  small := by
-    have h1 := h.small
-    have h3 : (numChains : ℝ) * x' ≤ (numChains : ℝ) * x := mul_le_mul_of_nonneg_left hx (Nat.cast_nonneg _)
-    linarith
-
 theorem probEvent_le_endValueF (payoff : (Coordinate → Digest) → State → ℝ≥0∞) (s : State)
     (E : (Coordinate → Digest) → Prop) (h : ∀ T, E T → payoff T s = 1) :
     Pr{let x ← completion s.known}[E x] ≤ endValue payoff s := by
@@ -185,10 +111,6 @@ theorem probEvent_le_endValueF (payoff : (Coordinate → Digest) → State → �
   split_ifs with hT
   · rw [h T hT, mul_one]
   · exact bot_le
-
-theorem digestCount_cons_inrF {D R ι : Type} (tg : Targeting D R ι) (amount : ℕ) (entries : List (Entry D)) :
-    digestCount tg (.inr amount :: entries) = digestCount tg entries := by
-  simp [digestCount]
 
 theorem revRate_eq : revRate = ENNReal.ofReal (((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) := by
   unfold revRate
@@ -221,34 +143,12 @@ theorem startNearF_mono {wbar : ℝ≥0∞} (hw : wbar ≤ 1) {j k : ℕ} (hjk :
     (fun v I => virtualOnce_le_consM hw (excessW_props witnessNear_props ENNReal.zero_ne_top).1 signatureLimit I v 0)
     (fun _ _ h => virtualOnce_perm signatureLimit h 0) hjk []
 
-/-- The capped near forecasts of the levels below `y`: `∑_{j < y} min(1, j c)`. -/
-noncomputable def nearSumF (y : ℕ) (c : ℝ≥0∞) : ℝ≥0∞ :=
-  ∑ j ∈ Finset.range y, min 1 ((j : ℝ≥0∞) * c)
-
 theorem min_one_add_leF (a b : ℝ≥0∞) : min 1 (a + b) ≤ min 1 a + b := by
   rcases le_total 1 a with h | h
   · rw [min_eq_left h]
     exact le_trans (min_le_left _ _) le_self_add
   · rw [min_eq_right h]
     exact min_le_right _ _
-
-theorem start_sum_leF {wbar : ℝ≥0∞} (hw : wbar ≤ 1) (y : ℕ) (φ c : ℝ≥0∞) (hh : startNearF wbar y ≤ c) :
-    ∑ j ∈ Finset.range y, min 1 ((j : ℝ≥0∞) * rateS +
-        ((j : ℝ≥0∞) * (startNearF wbar j + φ) + signatureLimit * φ) + (j : ℝ≥0∞) * ν) ≤
-      nearSumF y (c + rateS + ν) + y * (y * φ + signatureLimit * φ) := by
-  unfold nearSumF
-  calc ∑ j ∈ Finset.range y, min 1 ((j : ℝ≥0∞) * rateS +
-        ((j : ℝ≥0∞) * (startNearF wbar j + φ) + signatureLimit * φ) + (j : ℝ≥0∞) * ν)
-      ≤ ∑ j ∈ Finset.range y, (min 1 ((j : ℝ≥0∞) * (c + rateS + ν)) + ((y : ℝ≥0∞) * φ + signatureLimit * φ)) := by
-        refine Finset.sum_le_sum fun j hj => ?_
-        have hjy : (j : ℝ≥0∞) ≤ (y : ℝ≥0∞) := by exact_mod_cast (Finset.mem_range.1 hj).le
-        have hc : startNearF wbar j ≤ c := le_trans (startNearF_mono hw (Finset.mem_range.1 hj).le) hh
-        refine le_trans (min_le_min le_rfl ?_) (min_one_add_leF _ _)
-        calc (j : ℝ≥0∞) * rateS + ((j : ℝ≥0∞) * (startNearF wbar j + φ) + signatureLimit * φ) + (j : ℝ≥0∞) * ν
-            = (j : ℝ≥0∞) * (startNearF wbar j + rateS + ν) + ((j : ℝ≥0∞) * φ + signatureLimit * φ) := by ring
-          _ ≤ (j : ℝ≥0∞) * (c + rateS + ν) + ((y : ℝ≥0∞) * φ + signatureLimit * φ) := by gcongr
-    _ = _ := by
-        rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, nsmul_eq_mul]
 
 theorem rateS_eqF : rateS = ENNReal.ofReal ((2 - 1 / (H0.scanM : ℝ)) / 2 ^ digestBits) := by
   have hM : (1 : ℝ) ≤ (H0.scanM : ℝ) := by exact_mod_cast H0.scanM_pos

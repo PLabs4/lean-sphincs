@@ -32,32 +32,6 @@ theorem Numeric.one_add_le {ρ x : ℝ} (h : Numeric ρ x) (hx : 0 ≤ x) : 1 + 
   have hv0 : (0 : ℝ) ≤ (numChains : ℝ) := Nat.cast_nonneg _
   nlinarith [h.contact, mul_nonneg hv0 hx]
 
-theorem Numeric.of_chainBound {v : ℕ} (hv : numChains ≤ v) {ρ x : ℝ} (hx : 0 ≤ x) (hlow : 3 / 2 ≤ ρ)
-    (hhigh : ρ ≤ 2) (henc : 1 + ((v * (v - 1) : ℕ) : ℝ) * (2 - ρ) * x ≤ ρ)
-    (hcontact : 1 + ((v + 2 : ℕ) : ℝ) * x ≤ ρ) (hsmall : (v : ℝ) * x ≤ 1) : Numeric ρ x where
-  low := hlow
-  high := hhigh
-  enc := by
-    have hnb : ((neighborBound : ℕ) : ℝ) ≤ ((v * (v - 1) : ℕ) : ℝ) :=
-      Nat.cast_le.2 (Nat.mul_le_mul hv (Nat.sub_le_sub_right hv 1))
-    have h2 : 0 ≤ (2 - ρ) * x := mul_nonneg (by linarith) hx
-    have h3 : (neighborBound : ℝ) * ((2 - ρ) * x) ≤ ((v * (v - 1) : ℕ) : ℝ) * ((2 - ρ) * x) :=
-      mul_le_mul_of_nonneg_right hnb h2
-    calc 1 + (neighborBound : ℝ) * (2 - ρ) * x = 1 + (neighborBound : ℝ) * ((2 - ρ) * x) := by ring
-      _ ≤ 1 + ((v * (v - 1) : ℕ) : ℝ) * ((2 - ρ) * x) := by linarith
-      _ = 1 + ((v * (v - 1) : ℕ) : ℝ) * (2 - ρ) * x := by ring
-      _ ≤ ρ := henc
-  contact := by
-    have hc : (numChains : ℝ) + 2 ≤ ((v + 2 : ℕ) : ℝ) := by
-      have : ((numChains + 2 : ℕ) : ℝ) ≤ ((v + 2 : ℕ) : ℝ) := Nat.cast_le.2 (by omega)
-      simpa using this
-    have h3 : ((numChains : ℝ) + 2) * x ≤ ((v + 2 : ℕ) : ℝ) * x := mul_le_mul_of_nonneg_right hc hx
-    linarith
-  small := by
-    have hc : (numChains : ℝ) ≤ (v : ℝ) := Nat.cast_le.2 hv
-    have h3 : (numChains : ℝ) * x ≤ (v : ℝ) * x := mul_le_mul_of_nonneg_right hc hx
-    linarith
-
 theorem ν_eq_ofReal : ν = ENNReal.ofReal ((2 : ℝ) ^ digestBits)⁻¹ := by
   rw [ENNReal.ofReal_inv_of_pos (by positivity), ENNReal.ofReal_pow (by norm_num)]
   simp [ν]

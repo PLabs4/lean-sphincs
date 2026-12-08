@@ -492,12 +492,6 @@ theorem endValue_le (s : St) (y : ℕ) : endValue K.payoff s ≤ K.pot y s := by
         unfold pot latent
         exact le_add_right le_self_add
 
-theorem endValue_le_cap (total y : ℕ) (s : St) : endValue K.payoff s ≤ K.potCap total y s := by
-  unfold potCap
-  split_ifs
-  · exact K.endValue_le s y
-  · exact le_top
-
 end Ctx
 
 end leanSphincs.Security.PotentialA

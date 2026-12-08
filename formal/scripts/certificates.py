@@ -2,11 +2,15 @@
 """Generate the certificates of the FORS lifetimes of leanSphincs: Proof/Certificates/H34.lean (H34/) and
 Proof/LifetimesH34.lean. Exact rational arithmetic; floats only choose parameters.
 
-The key: hash values of 18 bytes (D = 144, the target q / 2^143), WOTS+C of 36 chains of length 16 (target sum
-340), a hypertree of three layers 22 + 6 + 6 (H = 34), FORS of 18 trees of height 9. A key keeps the instances
-idx < 2^r, r = `subtreeHeight`: r = 34 (the automated users) or r = 21 (the standard users: 2^9 leaves of the top
-layer). The variable `b` of this script and the tags `b34`, `b21` of the Lean names hold r. LIMITS pins, per r,
-the signature limit N at 143 bits and the split lx of the two routes that prove it.
+The key: hash values of 18 bytes (D = 144), WOTS+C of 36 chains of length 16 (target sum 340), a hypertree of
+three layers 22 + 6 + 6 (H = 34), FORS of 18 trees of height 9. A key keeps the instances idx < 2^r,
+r = `subtreeHeight`: r = 34 (the automated users) or r = 21 (the standard users: 2^9 leaves of the top layer). The
+variable `b` of this script and the tags `b34`, `b21` of the Lean names hold r. LIMITS pins, per r, the signature
+limit N at 143 bits and the split lx of the two routes that prove it.
+
+The count: only the adversary's own hash calls and those of the final verification are charged (key generation
+and the signer are free). The checks are stated at a level x = q + VERIFY, q the adversary's own hash calls and
+VERIFY = 822 those of one verification; the target is (q + VERIFY + 2) / 2^143 (`SecurityBits`).
 
 Usage (Python 3.12 or later and numpy):
     python3 scripts/certificates.py regen [ROOT] [--jobs N]   # every generated file, under ROOT
@@ -16,7 +20,7 @@ For each kept subtree (r, N, lx), with qh = floor(2^(D + lx)):
   * a Poisson table (rate_of; checkPT, checkRateD);
   * the small route at qh: an option (checkOptD), the near certificate (checkOptN) and the check at graded rates
     checkSmallLD (Checkers/Levels.lean);
-  * the large route: a cover of every budget in [qh + 1, 2^(D - 1)] (checkCoverWD, checkCoverHD).
+  * the large route: a cover of every level in [qh + 1, 2^(D - 1)] (checkCoverWD, checkCoverHD).
 The functions below mirror the Lean checkers exactly (Fractions). The Lean files store the scalars of each table,
 option and near certificate; poisOf, buildOptD and buildOptND (Certificates/Build.lean, BuildLevels.lean) rebuild
 them as fill_poisT, fill_opt and make_optN do here.
@@ -190,14 +194,17 @@ ELOW = Fr(27182818283, 10 ** 10)
 
 # ---------------- the parameter set ----------------
 #
-# Hash values of N_BYTES bytes: a digest has D = 8 n bits and the target is q / 2^(D - 1). The WOTS+C code has
-# CHAINS = v chains of length CHAIN_LENGTH = w; VC is the chain bound v of the small-route checks. LEAF is the hash
-# calls of key generation per leaf of the top layer (`Prefix.leafCost`: 1 + v (w - 1) + 2 = 543, the SHAKE256 call of
-# the chain starts, the chain steps, the leaf hash and its tree node); it enters only the keygen credit K (kcredit).
+# Hash values of N_BYTES bytes: a digest has D = 8 n bits. The WOTS+C code has CHAINS = v chains of length
+# CHAIN_LENGTH = w and target sum TARGET_SUM; VC is the chain bound v of the small-route checks.
 #
 # The key is a hypertree of layers, top first, of total height H = TOTAL. A kept subtree `b` (the library's
 # `subtreeHeight`, r) keeps 2^(b - (H - t)) of the 2^t leaves of the top layer, t = TOP, and everything below them:
-# 2^b of the 2^H instances. The routes read the instances only through b and H; the layers change only K.
+# 2^b of the 2^H instances. The routes read the instances only through b and H.
+#
+# The level x of a check is the number of charged hash calls: the adversary's own and the VERIFY calls of the final
+# verification. The two routes bound the advantage at the level x by (x + CUSHION) / 2^(D - 1) plus the guesses of
+# the seed and of `SK.prf` among the 2^70 hash calls that are not charged, less than 1 / 2^(D - 1): the closing
+# theorem (`det_bitsFLHD`, Own/Closing.lean) gives (q + SLACK) / 2^(D - 1) for q hash calls of the adversary.
 
 KEY = 'leanSphincs'
 N_BYTES = 18
@@ -205,7 +212,7 @@ D = 8 * N_BYTES
 LEVEL = D - 1
 CHAINS, CHAIN_LENGTH = 36, 16
 VC = CHAINS
-LEAF = 1 + CHAINS * (CHAIN_LENGTH - 1) + 2
+TARGET_SUM = 340
 LAYERS = (22, 6, 6)
 TOP, TOTAL = LAYERS[0], sum(LAYERS)
 KQ = Fr(1, 2 ** TOTAL)
@@ -224,20 +231,25 @@ KEPT = tuple(LIMITS)
 assert KEPT[0] == TOTAL and all(TOTAL - TOP < b <= TOTAL for b in KEPT)
 
 def slackOf(D):
-    """the exponent of the slack term (q + K + N) / 2^slackOf(D) of the checks (H0.slackOf, Checkers/Levels.lean)"""
+    """the exponent of the slack term (x + K + N) / 2^slackOf(D) of the checks (H0.slackOf, Checkers/Levels.lean)"""
     return min(D + 72, 254)
 
 def topKept(b):
     """the height of the kept part of the top layer (`keptHeight topLayer`): b less the layers below the top one"""
     return b - (TOTAL - TOP)
 
-def kcredit(b):
-    """Key generation in hash calls (`Prefix.keygenHashCost`): LEAF per leaf of the kept part of the top layer (one
-    tree node per leaf: the node that the kept part does not have stands for the key derivation), 1 per level of
-    the top layer above it and, when there is such a level, the SHAKE256 call of the surrogates."""
-    kt = topKept(b)
-    assert 0 < kt <= TOP
-    return LEAF * 2 ** kt + (TOP - kt) + (1 if kt < TOP else 0)
+# The cushion of the large-route checks, the argument `K` of the Lean checkers (checkEntryFD, checkCoverWD,
+# checkCoverHD, checkCoversHD): at a level x an entry has the slack (x + CUSHION + N) / 2^slackOf(D) and the target
+# (x + CUSHION) / 2^(D - 1), and the covers reach every level x with x + CUSHION < 2^(D - 1). The unit pays the
+# additive terms of the bounds (the cap terms of the scan signer; it is not a count of hash calls).
+CUSHION = 1
+
+# One verification in hash calls (`Security.verifierHashCalls`): digestCalls + forsTrees (1 + forsHeight) + 1 +
+# numLayers (2 + verifierChainSteps) + totalHeight, with verifierChainSteps = v (w - 1) - TARGET_SUM. SLACK is the
+# constant of the lifetimes: VERIFY, the cushion and one unit for the hash calls that are not charged.
+VERIFY = (N_BYTES + 31) // 32 + FK * (1 + FA) + 1 + len(LAYERS) * (2 + CHAINS * (CHAIN_LENGTH - 1) - TARGET_SUM) + TOTAL
+SLACK = VERIFY + CUSHION + 1
+assert (VERIFY, SLACK) == (822, 824)
 def betaWQ(qb): return Fr(2 * (2 ** D - qb) + 1, 2 ** (2 * D))
 
 # ---------------- the moment tables ----------------
@@ -809,8 +821,8 @@ def contactC(b, cN):
 def entry_ok(b, N, o, qa, qb):
     if not (2 * qb <= 2 ** D): return False
     if not (o.cthr <= betaWQ(qb)): return False
-    lhs = qb * o.B + Fr(qb + kcredit(b) + N, 2 ** slackOf(D))
-    rhs = Fr(qa, 2 ** D) ** 2 + Fr(kcredit(b), 2 ** (D - 1))
+    lhs = qb * o.B + Fr(qb + CUSHION + N, 2 ** slackOf(D))
+    rhs = Fr(qa, 2 ** D) ** 2 + Fr(CUSHION, 2 ** (D - 1))
     return lhs <= rhs
 
 GRID = 64
@@ -1053,7 +1065,7 @@ def assemble_covers(b, segs, results):
         if cv is None: return None
         (heavy if hv else covers).append(cv)
         qstart = qtop + 1
-    return covers, heavy, 2 ** (D - 1) <= qstart + kcredit(b)
+    return covers, heavy, 2 ** (D - 1) <= qstart + CUSHION
 
 # ---------------- Lean output ----------------
 
@@ -1111,10 +1123,11 @@ HEADER = '''import Proof.Certificates.BuildLevels
 
 /-! Certificates for the FORS lifetimes at %(level)d bits (generated by `scripts/certificates.py`, checked by the
 kernel with `decide +kernel`): total height %(h)d%(shape)s, FORS with %(k)d trees of height %(a)d, hash values of
-%(n)d bytes, WOTS+C of %(v)d chains of length %(w)d (%(leaf)d hash calls of key generation per leaf). For each kept
-subtree: a Poisson table, the small-route option, the near certificate and `checkSmallLD` at
-`qh ≈ 2^(%(D)d + lx)`, and a cover of every larger budget up to `2^%(D1)d`. Tables, options and near certificates
-are rebuilt from their scalars (`poisOf`, `buildOptD`, `buildOptND`). -/
+%(n)d bytes, WOTS+C of %(v)d chains of length %(w)d. The levels of the checks count the adversary's own hash calls
+and those of the final verification. For each kept subtree: a Poisson table, the small-route option, the near
+certificate and `checkSmallLD` at `qh ≈ 2^(%(D)d + lx)`, and a cover of every larger level up to `2^%(D1)d`, checked
+with the cushion `K = %(cushion)d`. Tables, options and near certificates are rebuilt from their scalars (`poisOf`,
+`buildOptD`, `buildOptND`). -/
 
 namespace leanSphincs.Security.H0
 
@@ -1131,7 +1144,7 @@ def shape_words():
 
 def words(**kw):
     """the words of a header"""
-    return dict(level=LEVEL, n=N_BYTES, D=D, D1=D - 1, v=CHAINS, w=CHAIN_LENGTH, leaf=LEAF, h=TOTAL, k=FK, a=FA,
+    return dict(level=LEVEL, n=N_BYTES, D=D, D1=D - 1, v=CHAINS, w=CHAIN_LENGTH, cushion=CUSHION, verify=VERIFY, slack=SLACK, h=TOTAL, k=FK, a=FA,
                 shape=shape_words(), **kw)
 
 def cover_def(name, qtop, tab, opts, entries):
@@ -1356,47 +1369,49 @@ def pname(c):
     return 'kept%d' % c['b']
 
 # Every lifetime is a theorem for every `Params` whose fields are those of the key, as hypotheses (hD hv hH hb hk
-# ha hK hN, and hb0: the top layer keeps a leaf): the theorems of the two keys discharge them.
+# ha hV hN, and hb0: the top layer keeps a leaf): the theorems of the two keys discharge them.
 
 LIFETIMES_PARAM_HEADER = '''module
 
-public import Proof.Certificates.Closing
+public import Proof.Own.Closing
 public import Proof.Certificates.H%(h)d
 
 @[expose] public section
 
 /-! Proofs of the lifetimes at %(level)d bits of the key of height %(h)d (generated by `scripts/certificates.py`,
-key `%(key)s`). Each theorem holds for every `Params` with the key's fields: the digest size, the chain bound, the
-total height, `r = subtreeHeight` (the top layer keeps `2^(r - %(below)d)` of its `2^%(t)d` leaves), the FORS
-shape, the keygen credit `K = Prefix.keygenHashCost` (`%(leaf)d · 2^(r - %(below)d) + (%(t)d - (r - %(below)d))`,
-and one more when the top layer is pruned) and the limit `N`. Each applies the closing theorem of
-`Certificates/Closing.lean` to the certificates of the kept subtree (`Certificates/H%(h)d.lean`). -/
+key `%(key)s`), at the adversary's own count: an adversary that itself makes at most `q` hash calls forges with
+probability at most `(q + %(slack)d) / 2^%(level)d`, where %(slack)d is the %(verify)d hash calls of one verification and 2
+(`SecurityBits`, `Rom/Game.lean`). Each theorem holds for every `Params` with the key's fields: the digest
+size, the chain bound, the total height, `r = subtreeHeight` (the top layer keeps `2^(r - %(below)d)` of its `2^%(t)d`
+leaves), the FORS shape, the hash calls of a verification and the limit `N`. Each applies the closing theorem of
+`Own/Closing.lean` to the certificates of the kept subtree (`Certificates/H%(h)d.lean`), checked with the cushion
+`K = %(cushion)d`. -/
 
 namespace leanSphincs.LifetimesH%(h)d
 
 open Security ForsPotential
 '''
 
-def param_binders(b, N, K):
+def param_binders(b, N):
     """the hypotheses of a lifetime stated for every `Params` with the key's fields"""
     out = ('(P : Params) (hb0 : 0 < keptHeight topLayer) (hD : digestBits = %d)\n    (hv : numChains ≤ %d) '
            '(hH : totalHeight = %d) (hb : subtreeHeight = %d) (hk : forsTrees = %d) (ha : forsHeight = %d)\n    '
            % (D, VC, TOTAL, b, FK, FA))
-    return out + '(hK : Prefix.keygenHashCost = %d) (hN : signatureLimit = %d)' % (K, N)
+    return out + '(hV : verifierHashCalls = %d) (hN : signatureLimit = %d)' % (VERIFY, N)
 
 def emit_lifetimes_param(certs, path):
     out = [LIFETIMES_PARAM_HEADER % words(key=KEY, below=TOTAL - TOP, t=TOP)]
     for c in certs:
-        b, N, K = c['b'], c['N'], c['K']
+        b, N = c['b'], c['N']
         tag = tag_of(c)
-        out.append("/-- %s, `K = %d`. -/" % (upper1(describe(c)), K))
+        out.append("/-- %s. -/" % upper1(describe(c)))
         names = ', '.join('H0.' + n for n in c['cover_names'][''])
         hnames = ', '.join('H0.' + n for n in c['cover_names']['h'])
-        out.append('theorem %s_bits %s :\n    BudgetedBits P %d :=' % (pname(c), param_binders(b, N, K), LEVEL))
-        out.append(('  @det_bitsFLHD P hb0 %d %d %d %d %d %d %d %d hD hv hH hb hk ha hK hN\n    %d\n'
+        out.append('theorem %s_bits %s :\n    SecurityBits P %d %d := by' % (pname(c), param_binders(b, N), LEVEL, SLACK))
+        out.append(("  have h := @det_bitsFLHD P hb0 %d %d %d %d %d %d %d hD hv hH hb hk ha hN\n    %d\n"
                     '    H0.segs_%s H0.tab_%s H0.small_%s H0.near_%s H0.cut_%s H0.tab_%s_ok H0.rate_%s_ok H0.small_%s_ok\n'
-                    '    H0.near_%s_ok H0.check_%s_ok [%s] [%s] H0.covers_%s_ok\n')
-                   % (D, VC, TOTAL, b, FK, FA, K, N, c['qh'], tag, tag, tag, tag, tag, tag, tag, tag, tag, tag, names,
+                    '    H0.near_%s_ok H0.check_%s_ok [%s] [%s] H0.covers_%s_ok\n  rwa [hV] at h\n')
+                   % (D, VC, TOTAL, b, FK, FA, N, c['qh'], tag, tag, tag, tag, tag, tag, tag, tag, tag, tag, names,
                       hnames, tag))
     out.append('end leanSphincs.LifetimesH%d\n' % TOTAL)
     open(path, 'w').write('\n'.join(out))
@@ -1463,7 +1478,7 @@ def regen(root, jobs):
         assert s is not None, ('small route', b)
         r = assemble_covers(b, [(t[3], t[4], t[5]) for t in tsegs], [E.get(t) for t in tsegs])
         assert r is not None and r[2], ('large route', b)
-        certs.append(dict(K=kcredit(b), b=b, N=N, qh=s['qh'], segs=s['segs'], t=s['t'], o=s['o'], on=s['on'],
+        certs.append(dict(K=CUSHION, b=b, N=N, qh=s['qh'], segs=s['segs'], t=s['t'], o=s['o'], on=s['on'],
                           J=s['J'], covers=r[0], heavy=r[1]))
     d = os.path.join(root, 'Proof', 'Certificates')
     os.makedirs(d, exist_ok=True)

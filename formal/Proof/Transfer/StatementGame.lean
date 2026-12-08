@@ -151,19 +151,6 @@ theorem plainForgeryGame_eq_withWin (scheme : SignatureScheme Seed PK SK M Sig) 
   refine bind_congr fun verified ↦ ?_
   simp [SignatureScheme.withWin, hL, Bool.and_comm]
 
-/-- The total permutation calls of the game without counts. -/
-theorem plainForgeryGame_cost (scheme : SignatureScheme Seed PK SK M Sig)
-    (main : PK → OracleComp (RandomPermutationOracles + (M →ₒ Option Sig)) (M × Sig))
-    {K s V q n : ℕ}
-    (hK : ∀ seed, QueryCostAtMost (scheme.generateKeys seed) permutationCallCost K)
-    (hs : ∀ sk m, QueryCostAtMost (scheme.sign sk m) permutationCallCost s)
-    (hV : ∀ pk m signature, QueryCostAtMost (scheme.verify pk m signature) permutationCallCost V)
-    (hq : ∀ pk, QueryCostAtMost (main pk) adversaryPermutationCost q)
-    (hn : ∀ pk, QueryCostAtMost (main pk) signingRequestCost n) :
-    QueryCostAtMost (plainForgeryGame scheme main) permutationCallCost (K + (q + s * n) + V) := by
-  rw [plainForgeryGame_eq_withWin scheme n main hn]
-  exact forgeryGameWithWin_cost (scheme.withWin n) main hK hs (fun pk f ↦ hV pk f.1 f.2) hq hn
-
 /-- Security of the scheme with the winning condition of `withWin` is security in the game without
 counts, with bounds on every path. -/
 theorem stronglyUnforgeable_of_withWin (scheme : SignatureScheme Seed PK SK M Sig)

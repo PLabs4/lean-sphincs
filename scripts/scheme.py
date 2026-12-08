@@ -25,7 +25,7 @@ import spec
 # ---------------------------------------------------------------- the parameters, which spec.py defines
 
 N = spec.N        # bytes of a hash value
-BITS = 8 * N - 1  # the security level: formal/Statements/Security.lean bounds a forgery by (q + slack) / 2^143
+BITS = 8 * N - 1  # the security level: formal/Statements/Security.lean bounds a forgery by q / 2^143
 LAYERS = spec.LAYERS[::-1]  # the heights of the layers, top first
 TOP, LOWER = LAYERS[0], LAYERS[1:]
 HEIGHT = sum(LAYERS)  # h: 2^h FORS instances

@@ -49,16 +49,6 @@ theorem start_pinv (hclean : ∀ p call, initial (pblk parameter data p call) = 
   exact ⟨List.nodup_nil, fun p => ⟨fun h => absurd h (by simp), fun h => absurd h (hnot p)⟩,
     fun p h => absurd h (hnot p), fun p _ call => hnone p call⟩
 
-theorem start_count (hclean : ∀ p call, initial (pblk parameter data p call) = none) (known : Knowledge Coordinate)
-    (budget : ℕ) : CountInv parameter data budget (DebtState.start initial known) budget := by
-  intro m
-  have : cachedCount parameter data m (DebtState.start initial known) = 0 := by
-    unfold cachedCount
-    rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-    intro ρ _ h
-    exact h (hclean (m, ρ) firstCall)
-  rw [this, zero_add]
-
 theorem start_prepared (known : Knowledge Coordinate) : Prepared initial (DebtState.start initial known) :=
   fun _ _ h => h
 
@@ -235,7 +225,7 @@ theorem stopped_le_interp (hb : 0 < keptHeight topLayer) (adversary : Adversary)
           rw [Functor.map_map]
         rw [hcomp, prEvent_map]
 
-/-- Keygen cost credited before the adversary runs. -/
+/-- The hash calls of key generation, taken from the interpreter budget before the adversary runs. -/
 abbrev keygenCost : ℕ := Prefix.keygenHashCost
 
 end Chain

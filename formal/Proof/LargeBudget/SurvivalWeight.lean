@@ -149,52 +149,6 @@ noncomputable def wpays (state : DebtState D R ι) : (SourceCostSpec D R ι).Dom
   | .inl (.inr (.inl bytes)) => if tg.digest bytes then weight tg initial state else 0
   | _ => 0
 
-/-- Expected weighted payments of an interpreted run. -/
-noncomputable def wflag {α : Type} (computation : OracleComp (SourceCostSpec D R ι) α) :
-    ℕ → DebtState D R ι → ℝ≥0∞ :=
-  OracleComp.construct (C := fun _ => ℕ → DebtState D R ι → ℝ≥0∞) (fun _ _ _ => 0)
-    (fun input _ next budget state =>
-      if sourceCost input ≤ budget then
-        ∑' result, Pr{let x ← costStep model input state}[x = result] *
-          (wpays tg initial state input + next result.1 (budget - sourceCost input) result.2)
-      else 0) computation
-
-theorem wflag_pure {α : Type} (value : α) (budget : ℕ) (state : DebtState D R ι) :
-    wflag tg initial model (pure value : OracleComp (SourceCostSpec D R ι) α) budget state = 0 := rfl
-
-theorem wflag_query_bind {α : Type} (input : (SourceCostSpec D R ι).Domain)
-    (next : (SourceCostSpec D R ι).Range input → OracleComp (SourceCostSpec D R ι) α)
-    (budget : ℕ) (state : DebtState D R ι) :
-    wflag tg initial model (liftM ((SourceCostSpec D R ι).query input) >>= next) budget state =
-      if sourceCost input ≤ budget then
-        ∑' result, Pr{let x ← costStep model input state}[x = result] *
-          (wpays tg initial state input + wflag tg initial model (next result.1) (budget - sourceCost input) result.2)
-      else 0 := rfl
-
-theorem wflag_bind {α β : Type} (first : OracleComp (SourceCostSpec D R ι) α)
-    (next : α → OracleComp (SourceCostSpec D R ι) β) :
-    ∀ budget (state : DebtState D R ι),
-      wflag tg initial model (first >>= next) budget state =
-        wflag tg initial model first budget state +
-          ∑' o1, Pr{let x ← interp tg initial model first budget state}[x = o1] *
-            o1.1.1.elim 0 (fun value => wflag tg initial model (next value) (budget - traceCost o1.1.2.2.1) o1.2) := by
-  induction first using OracleComp.inductionOn with
-  | pure value =>
-      intro budget state
-      rw [pure_bind, wflag_pure, interp_pure, OracleComp.tsum_prEvent_pure_mul, zero_add]
-      simp only [Option.elim, traceCost, List.map_nil, List.sum_nil, Nat.sub_zero]
-  | query_bind input rest ih =>
-      intro budget state
-      rw [bind_assoc, wflag_query_bind, wflag_query_bind, interp_query_bind]
-      split_ifs with hcost
-      · rw [OracleComp.tsum_prEvent_bind_mul, ← tsum_add]
-        refine tsum_congr fun r => ?_
-        rw [OracleComp.tsum_prEvent_map_mul, ih r.1 (budget - sourceCost input) r.2]
-        simp only [traceCost_append, recorded_cost, Nat.sub_sub]
-        ring
-      · rw [OracleComp.tsum_prEvent_pure_mul]
-        simp
-
 /-! ### Weighted saturation -/
 
 section SatW
@@ -331,55 +285,6 @@ theorem step_goodW (total : ℕ) (htotal : (total : ℝ) + 1 < spaceReal) (payme
                             exact inv_readOutside tg initial bytes state probes hinv result hresult
                           · rw [costStep_inl, lazyStep_other model bytes state query hp canonical hk heq]
                             exact readOutside_step tg initial htrunc bytes state probes rest hinv hbudget
-
-/-- Weighted saturation: the budget-weighted survival weight plus the weighted baseline payments
-never exceed the expected final survival weight. -/
-theorem saturationW (total : ℕ) (htotal : (total : ℝ) + 1 < spaceReal) (payment : ℝ≥0∞)
-    (hpayment : ∀ probes remaining, probes + remaining + 1 ≤ total →
-      payment ≤ budget probes remaining - budget probes (remaining + 1))
-    {α : Type} (computation : OracleComp (SourceCostSpec D R ι) α) :
-    ∀ (remaining : ℕ) (state : DebtState D R ι) (probes : ℕ),
-      Inv tg initial state probes → probes + remaining ≤ total →
-      budget probes remaining * weight tg initial state +
-          payment * wflag tg initial model computation remaining state ≤
-        ∑' out, Pr{let x ← interp tg initial model computation remaining state}[x = out] * weight tg initial out.2 := by
-  induction computation using OracleComp.inductionOn with
-  | pure value =>
-      intro remaining state probes _ hsum
-      rw [wflag_pure, interp_pure, OracleComp.tsum_prEvent_pure_mul, mul_zero, add_zero]
-      refine mul_le_of_le_one_left' (budget_le_one probes remaining ?_)
-      have h : ((probes + remaining : ℕ) : ℝ) ≤ total := by exact_mod_cast hsum
-      push_cast at h
-      linarith
-  | query_bind input next ih =>
-      intro remaining state probes hinv hsum
-      rw [wflag_query_bind, interp_query_bind]
-      split_ifs with hcost
-      · obtain ⟨probes', hsum', hsupport, hstep⟩ := step_goodW tg initial model hcompat htrunc total htotal
-          payment hpayment input state probes remaining hinv hcost hsum
-        rw [OracleComp.tsum_prEvent_bind_mul]
-        simp only [OracleComp.tsum_prEvent_map_mul]
-        exact combine (costStep model input state) (fun result => weight tg initial result.2)
-          (fun result => wflag tg initial model (next result.1) (remaining - sourceCost input) result.2)
-          (fun result => ∑' out, Pr{let x ← (interp tg initial model (next result.1)
-            (remaining - sourceCost input) result.2)}[x = out] * weight tg initial out.2) _ payment _ _ hstep
-          fun result hresult => ih result.1 _ result.2 probes' (hsupport result hresult) hsum'
-      · rw [OracleComp.tsum_prEvent_pure_mul, mul_zero, add_zero]
-        refine mul_le_of_le_one_left' (budget_le_one probes remaining ?_)
-        have h : ((probes + remaining : ℕ) : ℝ) ≤ total := by exact_mod_cast hsum
-        push_cast at h
-        linarith
-
-theorem saturationW_start (total : ℕ) (htotal : (total : ℝ) + 1 < spaceReal) (payment : ℝ≥0∞)
-    (hpayment : ∀ probes remaining, probes + remaining + 1 ≤ total →
-      payment ≤ budget probes remaining - budget probes (remaining + 1))
-    {α : Type} (computation : OracleComp (SourceCostSpec D R ι) α) (known : Knowledge ι) :
-    budget 0 total + payment * wflag tg initial model computation total (DebtState.start initial known) ≤
-      ∑' out, Pr{let x ← interp tg initial model computation total (DebtState.start initial known)}[x = out] *
-        weight tg initial out.2 := by
-  have h := saturationW tg initial model hcompat htrunc total htotal payment hpayment computation total
-    (DebtState.start initial known) 0 (inv_start tg initial known) (by omega)
-  rwa [weight_start, mul_one] at h
 
 end SatW
 
