@@ -348,7 +348,7 @@ theorem small_seedFree_boundF (hb : 0 < keptHeight topLayer) (adversary : Advers
 /-- Small budgets, deterministic signer: the bound of `small_seedFree_boundF` with a failing share of at most
 `2^-n` and the guesses of the seed `2 q / 2^256`. -/
 theorem det_smallF (hb : 0 < keptHeight topLayer) (adversary : Game.Adversary) (q : ℕ)
-    (hbound : Game.HasHashQueryBound adversary q) (hq : q < 2 ^ 256)
+    (hq : q < 2 ^ 256)
     (ρ : ℝ) (hN : Numeric ρ (((q - keygenCost : ℕ) : ℝ) / 2 ^ digestBits))
     (κ : ℚ) (hκ0 : 0 ≤ κ) (hκ1 : κ ≤ 1) (hκ : 2 - ρ +
       (signatureLimit : ℝ) * (((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) ≤ (κ : ℝ))
@@ -361,10 +361,10 @@ theorem det_smallF (hb : 0 < keptHeight topLayer) (adversary : Game.Adversary) (
     (g : ℚ) (hg : nearSumF (q - keygenCost) (ENNReal.ofReal (cN : ℝ) + rateS + ν) ≤
       ((q - keygenCost : ℕ) : ℝ≥0∞) * ENNReal.ofReal (g : ℝ))
     (n : ℕ) (hn : n ≤ 512) :
-    Game.forgeAdvantage adversary ≤
+    Game.budgetedAdvantage adversary q ≤
       smallMainFF ρ q B (κ * g) + smallFailF q * (2 : ℝ≥0∞)⁻¹ ^ n +
         2 * lam (H0.LmaxOf (q - keygenCost)) 0 (q - keygenCost) + 2 * ((q : ℝ≥0∞) / 2 ^ 256) := by
-  refine le_trans (Det.forgeAdvantage_le_seedFree adversary q hbound _ fun (gs : Absorb.STab) =>
+  refine le_trans (Det.budgetedAdvantage_le_seedFree adversary q _ fun (gs : Absorb.STab) =>
     small_seedFree_boundF hb (Memo.memoAdv (Absorb.absorb gs adversary)) (Memo.memoAdv_noRepeat _) q hq ρ hN
       κ hκ0 hκ1 hκ B cN hfair hval hnear g hg)
     (add_le_add ?_ le_rfl)
@@ -422,8 +422,8 @@ theorem det_small_caseW (hb0 : 0 < keptHeight topLayer) (H b a N : ℕ)
     (hval : ∀ β : ℝ≥0∞, ENNReal.ofReal (cthr : ℝ) ≤ β →
       startExcessO (H0.wbarOf (q - keygenCost)) β (q - keygenCost) ≤ ENNReal.ofReal (B : ℝ))
     (hnear : startNearF (H0.wbarOf (q - keygenCost)) (q - keygenCost) ≤ ENNReal.ofReal (cN : ℝ))
-    (adversary : Game.Adversary) (hbound : Game.HasHashQueryBound adversary q) :
-    Game.forgeAdvantage adversary ≤ ENNReal.ofReal ((q : ℝ) * W / 2 ^ digestBits) := by
+    (adversary : Game.Adversary) :
+    Game.budgetedAdvantage adversary q ≤ ENNReal.ofReal ((q : ℝ) * W / 2 ^ digestBits) := by
   have hNs' : signatureLimit ≤ 2 ^ (H0.slackOf digestBits - digestBits - 2) := hN ▸ hNs
   have hMb : H0.scanMb H b = H0.scanM := by
     unfold H0.scanMb H0.scanM
@@ -480,7 +480,7 @@ theorem det_small_caseW (hb0 : 0 < keptHeight topLayer) (H b a N : ℕ)
       field_simp
     rw [hκR, he]
   have hG := slackOf_digestBits
-  refine le_trans (det_smallF hb0 adversary q hbound hq (ρ : ℝ) hnum' κ hκ0 hκ1 hκq B cN hfair
+  refine le_trans (det_smallF hb0 adversary q hq (ρ : ℝ) hnum' κ hκ0 hκ1 hκq B cN hfair
     (hval _ (ENNReal.ofReal_le_ofReal hcthr)) hnear c (by rw [hrate]; exact nearSumF_le_cap cNc hcNc0 hJ hqh1 hs)
     (H0.slackOf digestBits + 1) (by omega)) ?_
   exact small_closeW q qh hq1 hs hqh hNs' (ρ : ℝ) (by linarith [hnum.low]) B (κ * c) hB hc2 W hW hcheck'
@@ -498,12 +498,12 @@ theorem det_small_caseD (hb0 : 0 < keptHeight topLayer) (D v H b a N : ℕ)
     (hval : ∀ β : ℝ≥0∞, ENNReal.ofReal (cthr : ℝ) ≤ β →
       startExcessO (H0.wbarOf (q - keygenCost)) β (q - keygenCost) ≤ ENNReal.ofReal (B : ℝ))
     (hnear : startNearF (H0.wbarOf (q - keygenCost)) (q - keygenCost) ≤ ENNReal.ofReal (cN : ℝ))
-    (adversary : Game.Adversary) (hbound : Game.HasHashQueryBound adversary q) :
-    Game.forgeAdvantage adversary ≤ (q : ℝ≥0∞) / ((2 ^ (D - 1) : ℕ) : ℝ≥0∞) := by
+    (adversary : Game.Adversary) :
+    Game.budgetedAdvantage adversary q ≤ (q : ℝ≥0∞) / ((2 ^ (D - 1) : ℕ) : ℝ≥0∞) := by
   obtain ⟨hnum, hqh, hNs, hcthr, hB, hc, hqh1, hJ, hpayR, hcheck⟩ := checkSmallFD_sound hD hv hsmall
   subst hD
   refine le_trans (det_small_caseW hb0 H b a N hH hb ha hN qh ρ cthr B cN J 2 le_rfl hnum hqh hNs hcthr hB hc
-    hqh1 hJ hpayR hcheck q hq1 hq hs hfair hval hnear adversary hbound) (le_of_eq ?_)
+    hqh1 hJ hpayR hcheck q hq1 hq hs hfair hval hnear adversary) (le_of_eq ?_)
   have h := ofReal_budget_bits q (digestBits - 1) digestBits (Nat.sub_le _ _)
   rw [show digestBits - (digestBits - 1) = 1 by have := digestBits_pos; omega, pow_one] at h
   exact h

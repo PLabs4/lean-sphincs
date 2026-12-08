@@ -353,13 +353,13 @@ set_option maxRecDepth 100000 in
 holds at the budget after key generation, with a slack term `(q + N) 2^-G`, `G ≤ 254`
 (`slackOf digestBits` in the certificates), the advantage is at most `q / 2^(digestBits - 1)`. -/
 theorem det_largeW (hb : 0 < keptHeight topLayer) (G : ℕ) (hG : G ≤ 254) (adversary : Game.Adversary) (q : ℕ)
-    (hbound : Game.HasHashQueryBound adversary q) (hq : q < 2 ^ (digestBits - 1)) (hK : keygenCost ≤ q)
+    (hq : q < 2 ^ (digestBits - 1)) (hK : keygenCost ≤ q)
     (hfairq : q - keygenCost + 2 ^ 32 + (H0.scanM - 1) * H0.LmaxOf (q - keygenCost) + (2 * H0.scanM - 1) ≤ 2 ^ digestBits)
     (hH0 : (1 - budget 0 (q - keygenCost)) + ((q - keygenCost : ℕ) : ℝ≥0∞) *
         startExcessO (H0.wbarOf (q - keygenCost)) (baselineW (q - keygenCost)) (q - keygenCost) +
         ((q - keygenCost + keygenCost + signatureLimit : ℕ) : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ G ≤
       ((q - keygenCost + keygenCost : ℕ) : ℝ≥0∞) / 2 ^ (digestBits - 1)) :
-    Game.forgeAdvantage adversary ≤ q / 2 ^ (digestBits - 1) := by
+    Game.budgetedAdvantage adversary q ≤ q / 2 ^ (digestBits - 1) := by
   set q' := q - keygenCost with hq'
   have hK1 := one_le_keygenCost
   have hsum : q' + keygenCost = q := by omega
@@ -371,7 +371,7 @@ theorem det_largeW (hb : 0 < keptHeight topLayer) (G : ℕ) (hG : G ≤ 254) (ad
   have hmain := fun (gs : Absorb.STab) => large_seedFree_boundW hb (Memo.memoAdv (Absorb.absorb gs adversary)) (Memo.memoAdv_noRepeat _) q
     (lt_two_pow_256 hq) (fun _ _ _ _ _ hprep => targetingAll hb _ _ _ _ _ hprep)
     (fun _ _ _ _ _ hprep => prepared_clean _ _ _ _ _ hprep) (H0.wbarOf q') (H0.LmaxOf q') (H0.fair_of q' hfairq) htotal
-  refine le_trans (Det.forgeAdvantage_le_seedFree adversary q hbound _ hmain) ?_
+  refine le_trans (Det.budgetedAdvantage_le_seedFree adversary q _ hmain) ?_
   have hslack := large_slack_le q' q G hG (by omega) (lam (H0.LmaxOf q') 0 q')
     (H0.lam_start_le_pow q' (G + 1) (by omega))
   rw [hsum] at hH0

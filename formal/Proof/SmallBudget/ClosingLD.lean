@@ -58,8 +58,8 @@ theorem det_small_caseLD (hb0 : 0 < keptHeight topLayer) (D v H b a N : ℕ)
     (hval : ∀ β : ℝ≥0∞, ENNReal.ofReal (cthr : ℝ) ≤ β →
       startExcessO (H0.wbarOf (q - keygenCost)) β (q - keygenCost) ≤ ENNReal.ofReal (B : ℝ))
     (hnear : startNearF (H0.wbarOf (q - keygenCost)) (q - keygenCost) ≤ ENNReal.ofReal (cN : ℝ))
-    (adversary : Game.Adversary) (hbound : Game.HasHashQueryBound adversary q) :
-    Game.forgeAdvantage adversary ≤ (q : ℝ≥0∞) / ((2 ^ (D - 1) : ℕ) : ℝ≥0∞) := by
+    (adversary : Game.Adversary) :
+    Game.budgetedAdvantage adversary q ≤ (q : ℝ≥0∞) / ((2 ^ (D - 1) : ℕ) : ℝ≥0∞) := by
   subst hD
   obtain ⟨⟨top0, r0⟩, rest, rfl⟩ : ∃ s rest, segs = s :: rest := by
     cases segs with
@@ -217,7 +217,7 @@ theorem det_small_caseLD (hb0 : 0 < keptHeight topLayer) (D v H b a N : ℕ)
     exact this
   have hNs' : signatureLimit ≤ 2 ^ (H0.slackOf digestBits - digestBits - 2) := hN ▸ hNs
   have hG := slackOf_digestBits
-  refine le_trans (det_smallL hb0 adversary q hbound hq ρ hρ0 hNy (r0 : ℝ) κ hκ0 hκ1 hκ hdrop B cN hfair hval'
+  refine le_trans (det_smallL hb0 adversary q hq ρ hρ0 hNy (r0 : ℝ) κ hκ0 hκ1 hκ hdrop B cN hfair hval'
     hnear (H0.slackOf digestBits + 1) (by omega)) ?_
   -- the closed form
   have hMb : H0.scanMb H b = H0.scanM := by

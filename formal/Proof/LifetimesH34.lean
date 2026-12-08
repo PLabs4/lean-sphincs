@@ -20,7 +20,7 @@ open Security ForsPotential
 theorem kept34_bits (P : Params) (hb0 : 0 < keptHeight topLayer) (hD : digestBits = 144)
     (hv : numChains ≤ 36) (hH : totalHeight = 34) (hb : subtreeHeight = 34) (hk : forsTrees = 18) (ha : forsHeight = 9)
     (hK : Prefix.keygenHashCost = 2277507072) (hN : signatureLimit = 1480000000) :
-    SecurityBits P 143 :=
+    BudgetedBits P 143 :=
   @det_bitsFLHD P hb0 144 36 34 34 18 9 2277507072 1480000000 hD hv hH hb hk ha hK hN
     114200827903792103961904710224798231298048
     H0.segs_h34_b34 H0.tab_h34_b34 H0.small_h34_b34 H0.near_h34_b34 H0.cut_h34_b34 H0.tab_h34_b34_ok H0.rate_h34_b34_ok H0.small_h34_b34_ok
@@ -30,7 +30,7 @@ theorem kept34_bits (P : Params) (hb0 : 0 < keptHeight topLayer) (hD : digestBit
 theorem kept21_bits (P : Params) (hb0 : 0 < keptHeight topLayer) (hD : digestBits = 144)
     (hv : numChains ≤ 36) (hH : totalHeight = 34) (hb : subtreeHeight = 21) (hk : forsTrees = 18) (ha : forsHeight = 9)
     (hK : Prefix.keygenHashCost = 278030) (hN : signatureLimit = 715800) :
-    SecurityBits P 143 :=
+    BudgetedBits P 143 :=
   @det_bitsFLHD P hb0 144 36 34 21 18 9 278030 715800 hD hv hH hb hk ha hK hN
     477350732157781196274723236447182437482496
     H0.segs_h34_b21 H0.tab_h34_b21 H0.small_h34_b21 H0.near_h34_b21 H0.cut_h34_b21 H0.tab_h34_b21_ok H0.rate_h34_b21_ok H0.small_h34_b21_ok

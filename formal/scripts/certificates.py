@@ -1392,7 +1392,7 @@ def emit_lifetimes_param(certs, path):
         out.append("/-- %s, `K = %d`. -/" % (upper1(describe(c)), K))
         names = ', '.join('H0.' + n for n in c['cover_names'][''])
         hnames = ', '.join('H0.' + n for n in c['cover_names']['h'])
-        out.append('theorem %s_bits %s :\n    SecurityBits P %d :=' % (pname(c), param_binders(b, N, K), LEVEL))
+        out.append('theorem %s_bits %s :\n    BudgetedBits P %d :=' % (pname(c), param_binders(b, N, K), LEVEL))
         out.append(('  @det_bitsFLHD P hb0 %d %d %d %d %d %d %d %d hD hv hH hb hk ha hK hN\n    %d\n'
                     '    H0.segs_%s H0.tab_%s H0.small_%s H0.near_%s H0.cut_%s H0.tab_%s_ok H0.rate_%s_ok H0.small_%s_ok\n'
                     '    H0.near_%s_ok H0.check_%s_ok [%s] [%s] H0.covers_%s_ok\n')

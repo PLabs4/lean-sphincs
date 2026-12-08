@@ -288,14 +288,14 @@ set_option maxRecDepth 100000 in
 large-budget inequality `hH0` holds at the budget after key generation, with a slack term
 `(q + N) 2^-G`, `G ≤ 254`, the advantage is at most `q / 2^(digestBits - 1)`. -/
 theorem det_largeH (hb : 0 < keptHeight topLayer) (G : ℕ) (hG : G ≤ 254) (adversary : Game.Adversary) (q : ℕ)
-    (hbound : Game.HasHashQueryBound adversary q) (hq : q < 2 ^ (digestBits - 1)) (hK : keygenCost ≤ q)
+    (hq : q < 2 ^ (digestBits - 1)) (hK : keygenCost ≤ q)
     (wbar : ℝ≥0∞) (Lmax : ℕ) (hfair : FairS wbar ((q - keygenCost) / 2) Lmax)
     (hlam : lam Lmax 0 (q - keygenCost) ≤ (2 : ℝ≥0∞)⁻¹ ^ (G + 1))
     (hH0 : (1 - budget 0 (q - keygenCost)) + ((q - keygenCost : ℕ) : ℝ≥0∞) *
         startExcessH wbar (baselineW (q - keygenCost)) (q - keygenCost) +
         ((q - keygenCost + keygenCost + signatureLimit : ℕ) : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ G ≤
       ((q - keygenCost + keygenCost : ℕ) : ℝ≥0∞) / 2 ^ (digestBits - 1)) :
-    Game.forgeAdvantage adversary ≤ q / 2 ^ (digestBits - 1) := by
+    Game.budgetedAdvantage adversary q ≤ q / 2 ^ (digestBits - 1) := by
   set q' := q - keygenCost with hq'
   have hK1 := one_le_keygenCost
   have hsum : q' + keygenCost = q := by omega
@@ -307,7 +307,7 @@ theorem det_largeH (hb : 0 < keptHeight topLayer) (G : ℕ) (hG : G ≤ 254) (ad
   have hmain := fun (gs : Absorb.STab) => large_seedFree_boundH hb (Memo.memoAdv (Absorb.absorb gs adversary)) (Memo.memoAdv_noRepeat _) q
     (lt_two_pow_256 hq) (fun _ _ _ _ _ hprep => targetingAll hb _ _ _ _ _ hprep)
     (fun _ _ _ _ _ hprep => prepared_clean _ _ _ _ _ hprep) wbar Lmax hfair htotal
-  refine le_trans (Det.forgeAdvantage_le_seedFree adversary q hbound _ hmain) ?_
+  refine le_trans (Det.budgetedAdvantage_le_seedFree adversary q _ hmain) ?_
   have hslack := large_slack_le q' q G hG (by omega) (lam Lmax 0 q') hlam
   rw [hsum] at hH0
   calc _ ≤ (((1 - budget 0 q') + (q' : ℝ≥0∞) * startExcessH wbar (baselineW q') q' +
