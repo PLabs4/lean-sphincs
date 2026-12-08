@@ -23,7 +23,7 @@ says which kinds are charged to the adversary. The theorems are in the mode `{di
 adversary's own calls of `π` and `π⁻¹` and the calls of `π` of the final verification are charged;
 key generation and the signer are not. An adversary that makes at most `N` signing requests and whose
 charged work is at most `q ≥ 1`, each with probability one, forges with probability at most
-`q · 2^-143`: there is no additive term. The same bound holds in every mode that charges more kinds
+`q · 2^-143`. The same bound holds in every mode that charges more kinds
 (`StronglyUnforgeable.mono_mode`).
 
 Obligation: the scheme is stateless, so the application must stop a key after `N` signatures.
@@ -42,7 +42,7 @@ makes at most 715,800 signing requests and whose calls of `π` and `π⁻¹`, wi
 final verification, are at most `q` forges with probability at most `q · 2^-143`. Key generation and
 the signer are not charged to `q`. -/
 theorem standardUsers :
-    StronglyUnforgeable (Spec.scheme .standard) 715_800 {.direct, .verifier} 0 143 :=
+    StronglyUnforgeable (Spec.scheme .standard) 715_800 {.direct, .verifier} 143 :=
   stronglyUnforgeable_directVerifier (Spec.stronglyUnforgeable_of_rpm .standard Rpm.standardUsers)
     (Spec.verify_accept_calls .standard) le_rfl
 
@@ -51,7 +51,7 @@ that makes at most 1,480,000,000 signing requests and whose calls of `π` and `�
 `π` of the final verification, are at most `q` forges with probability at most `q · 2^-143`. Key
 generation and the signer are not charged to `q`. -/
 theorem automatedUsers :
-    StronglyUnforgeable (Spec.scheme .automated) 1_480_000_000 {.direct, .verifier} 0 143 :=
+    StronglyUnforgeable (Spec.scheme .automated) 1_480_000_000 {.direct, .verifier} 143 :=
   stronglyUnforgeable_directVerifier (Spec.stronglyUnforgeable_of_rpm .automated Rpm.automatedUsers)
     (Spec.verify_accept_calls .automated) le_rfl
 

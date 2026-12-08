@@ -11,7 +11,7 @@ In the counting mode `{direct, verifier}` the verification of the adversary's ou
 its bound `q`. An accepting verification makes at least `V` calls of `π` (`AcceptCost`), so on a run
 that the adversary wins its own calls are at most `q - V`: the adversary cut to `q - V` calls wins as
 often, and security with bounds on every path and a slack of at most `V` gives security in this mode
-with no slack (`stronglyUnforgeable_directVerifier`).
+(`stronglyUnforgeable_directVerifier`).
 -/
 
 open OracleComp OracleSpec ENNReal
@@ -49,14 +49,14 @@ theorem le_verifier_of_win {scheme : SignatureScheme Seed PK SK M Sig} {V : ℕ}
   omega
 
 /-- Security with bounds on every path and a slack of at most the cost of an accepting verification
-gives security with no slack in the mode that counts the adversary's own calls and the verification:
+gives security in the mode that counts the adversary's own calls and the verification:
 on a run that the adversary wins within `q`, the verification takes `V` of the `q`, so the adversary
 cut to `q - V` calls wins as often. -/
 theorem stronglyUnforgeable_directVerifier {scheme : SignatureScheme Seed PK SK M Sig}
     {maxSignings slack securityBits V : ℕ}
     (h : StronglyUnforgeableOnPaths scheme maxSignings slack securityBits)
     (hV : AcceptCost scheme V) (hslack : slack ≤ V) :
-    StronglyUnforgeable scheme maxSignings {.direct, .verifier} 0 securityBits := by
+    StronglyUnforgeable scheme maxSignings {.direct, .verifier} securityBits := by
   intro q _ adversary hN hq
   have hN' := (OracleComp.prEvent_eq_one_iff _ _).mp hN
   have hq' := (OracleComp.prEvent_eq_one_iff _ _).mp hq
@@ -81,9 +81,9 @@ theorem stronglyUnforgeable_directVerifier {scheme : SignatureScheme Seed PK SK 
       _ ≤ (((q - V : ℕ) : ℝ≥0∞) + slack) * (2 : ℝ≥0∞)⁻¹ ^ securityBits :=
         h (q - V) _ (fun pk ↦ truncate_permutationCost _ _ _)
           (fun pk ↦ truncate_signingCost _ _ _)
-      _ ≤ ((q : ℝ≥0∞) + (0 : ℕ)) * (2 : ℝ≥0∞)⁻¹ ^ securityBits := by
+      _ ≤ (q : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ securityBits := by
         gcongr ?_ * _
-        exact_mod_cast (by omega : q - V + slack ≤ q + 0)
+        exact_mod_cast (by omega : q - V + slack ≤ q)
   · refine le_trans (prEvent_runWithRandomPermutation_le _ (forgeryGame scheme adversary) _
       (fun _ ↦ False) fun σ ↦ prEvent_mono_of_support _ _ _ fun r hr hw ↦ ?_) (le_trans ?_ bot_le)
     · have := le_verifier_of_win hV σ adversary r hr hw.1

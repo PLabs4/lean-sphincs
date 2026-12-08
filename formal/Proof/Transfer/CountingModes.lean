@@ -13,8 +13,8 @@ public import Proof.Spec.Eager
 The statement (`Model/SufCma.lean`) counts the work of a run inside its game and asks of an adversary
 that its counts are within the bounds with probability one. The proofs establish security for
 adversaries whose queries are within the bounds on every path, in the game without counts
-(`StronglyUnforgeableOnPaths`, `Proof/Transfer/OnPaths.lean`). The second gives the first in every
-counting mode that counts the adversary's own calls of `π` and `π⁻¹` (`stronglyUnforgeable_of_onPaths`).
+(`StronglyUnforgeableOnPaths`, `Proof/Transfer/OnPaths.lean`). `Proof/Transfer/VerifierMode.lean` derives
+the first from the second, in the mode that counts the adversary's own calls and the final verification.
 
 The adversary is cut to the bounds: a query beyond a bound is not asked (`truncate`). The cut
 adversary is within the bounds on every path. Under every fixed permutation, a run of the counted
@@ -349,33 +349,12 @@ open Transfer
 
 variable {Seed PK SK M Sig : Type} [DecidableEq M] [DecidableEq Sig]
 
-/-- Security with bounds on every path gives security in every counting mode that counts the
-adversary's own calls: an adversary within the bounds with probability one wins no more often than
-the same adversary cut to the bounds, which is within them on every path. -/
-theorem stronglyUnforgeable_of_onPaths {scheme : SignatureScheme Seed PK SK M Sig}
-    {maxSignings slack securityBits : ℕ}
-    (h : StronglyUnforgeableOnPaths scheme maxSignings slack securityBits)
-    (mode : Finset QueryKind) (hmode : QueryKind.direct ∈ mode) :
-    StronglyUnforgeable scheme maxSignings mode slack securityBits := by
-  intro q _ adversary hN hq
-  refine le_trans ?_ (h q (fun pk ↦ truncate (adversary pk) q maxSignings)
-    (fun pk ↦ truncate_permutationCost _ _ _) (fun pk ↦ truncate_signingCost _ _ _))
-  have hN' := (OracleComp.prEvent_eq_one_iff _ _).mp hN
-  have hq' := (OracleComp.prEvent_eq_one_iff _ _).mp hq
-  unfold advantage
-  rw [prEvent_congr_of_support _ _
-    (fun r ↦ r.1 = true ∧ r.2 .direct ≤ q ∧ r.2 .sign ≤ maxSignings) fun r hr ↦
-      ⟨fun hw ↦ ⟨hw, (Finset.single_le_sum (fun _ _ ↦ Nat.zero_le _) hmode).trans (hq' r hr),
-        hN' r hr⟩, And.left⟩]
-  exact prEvent_runWithRandomPermutation_le _ _ _ _ fun σ ↦
-    prEvent_countedGame_le_truncate scheme σ adversary q maxSignings
-
 /-- A mode that counts more kinds charges more work to the adversary's bound: security in a mode
 gives security in every larger mode. -/
 theorem StronglyUnforgeable.mono_mode {scheme : SignatureScheme Seed PK SK M Sig}
-    {maxSignings slack securityBits : ℕ} {mode mode' : Finset QueryKind}
-    (h : StronglyUnforgeable scheme maxSignings mode slack securityBits) (hsub : mode ⊆ mode') :
-    StronglyUnforgeable scheme maxSignings mode' slack securityBits := by
+    {maxSignings securityBits : ℕ} {mode mode' : Finset QueryKind}
+    (h : StronglyUnforgeable scheme maxSignings mode securityBits) (hsub : mode ⊆ mode') :
+    StronglyUnforgeable scheme maxSignings mode' securityBits := by
   intro q hq1 adversary hN hq
   refine h q hq1 adversary hN ?_
   have hq' := (OracleComp.prEvent_eq_one_iff _ _).mp hq

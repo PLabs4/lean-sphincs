@@ -14,7 +14,7 @@ The proofs run on another form of the scheme (`Proof/Generic/`); `Proof/Spec/` p
 ## Theorems
 
 - `standardUsers` and `automatedUsers` (`Statements/Security.lean`): strong unforgeability in the random
-  permutation model, at 143 bits with no additive term.
+  permutation model, at 143 bits.
   The game counts the work of a run by kind: signing requests, the adversary's calls of the permutation, and
   the calls of key generation, of the signer and of the verification. A counting mode is the set of kinds
   charged to `q` (`Model/SufCma.lean`). The theorems are in the mode that charges the adversary's calls and
