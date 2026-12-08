@@ -2,7 +2,8 @@ module
 
 public import Proof.Rpm.Keys
 public import Proof.Spec.Main
-public import Proof.Transfer.CountingModes
+public import Proof.Spec.VerifyAccept
+public import Proof.Transfer.VerifierMode
 
 @[expose] public section
 
@@ -18,15 +19,12 @@ that every party queries, the adversary in both directions. Keccak-256 and SHAKE
 `π`, and the scheme runs over `π`.
 
 The statement (`Model/SufCma.lean`): the game counts the work of a run by kind, and a counting mode
-says which kinds are charged to the adversary. The theorems are in the mode `{direct}`: an adversary
-that makes at most `N` signing requests and itself at most `q ≥ 1` calls of `π` and `π⁻¹`, each with
-probability one, forges with probability at most `(q + slack) · 2^-143`. The slack, `2^42` or `2^51`,
-covers the work of the honest parties, which this mode does not charge to `q`: key generation, the
-verification, and `N` signatures, each at the calls of a signature whose searches end early (at most
-5,556,176 for the standard profile and 1,361,874 for the automated profile; the worst case of a
-signature is about `2^34` calls, `Statements/Costs.lean`). The runs in which a search of the signer
-goes on for longer have probability at most `2^-143` in all, which the slack covers. The same bound
-holds in every mode that charges more kinds (`StronglyUnforgeable.mono_mode`).
+says which kinds are charged to the adversary. The theorems are in the mode `{direct, verifier}`: the
+adversary's own calls of `π` and `π⁻¹` and the calls of `π` of the final verification are charged;
+key generation and the signer are not. An adversary that makes at most `N` signing requests and whose
+charged work is at most `q ≥ 1`, each with probability one, forges with probability at most
+`q · 2^-143`. The same bound holds in every mode that charges more kinds
+(`StronglyUnforgeable.mono_mode`).
 
 Obligation: the scheme is stateless, so the application must stop a key after `N` signatures.
 
@@ -39,20 +37,22 @@ namespace leanSphincs
 
 open Model
 
-/-- The standard profile has 143 bits of security: an adversary making `q` calls of `π` and `π⁻¹`
-and at most 715,800 signing requests forges with probability at most `(q + 2^42) · 2^-143`. -/
+/-- The standard profile has 143 bits of security in the mode `{direct, verifier}`: an adversary that
+makes at most 715,800 signing requests and whose calls of `π` and `π⁻¹`, with the calls of `π` of the
+final verification, are at most `q` forges with probability at most `q · 2^-143`. Key generation and
+the signer are not charged to `q`. -/
 theorem standardUsers :
-    StronglyUnforgeable (Spec.scheme .standard) 715_800 {.direct} (2 ^ 42) 143 :=
-  have onPaths : StronglyUnforgeableOnPaths (Spec.scheme .standard) 715_800 (2 ^ 42) 143 :=
-    Spec.stronglyUnforgeable_of_rpm .standard Rpm.standardUsers
-  stronglyUnforgeable_of_onPaths onPaths _ (by simp)
+    StronglyUnforgeable (Spec.scheme .standard) 715_800 {.direct, .verifier} 143 :=
+  stronglyUnforgeable_directVerifier (Spec.stronglyUnforgeable_of_rpm .standard Rpm.standardUsers)
+    (Spec.verify_accept_calls .standard) le_rfl
 
-/-- The automated profile has 143 bits of security: an adversary making `q` calls of `π` and `π⁻¹`
-and at most 1,480,000,000 signing requests forges with probability at most `(q + 2^51) · 2^-143`. -/
+/-- The automated profile has 143 bits of security in the mode `{direct, verifier}`: an adversary
+that makes at most 1,480,000,000 signing requests and whose calls of `π` and `π⁻¹`, with the calls of
+`π` of the final verification, are at most `q` forges with probability at most `q · 2^-143`. Key
+generation and the signer are not charged to `q`. -/
 theorem automatedUsers :
-    StronglyUnforgeable (Spec.scheme .automated) 1_480_000_000 {.direct} (2 ^ 51) 143 :=
-  have onPaths : StronglyUnforgeableOnPaths (Spec.scheme .automated) 1_480_000_000 (2 ^ 51) 143 :=
-    Spec.stronglyUnforgeable_of_rpm .automated Rpm.automatedUsers
-  stronglyUnforgeable_of_onPaths onPaths _ (by simp)
+    StronglyUnforgeable (Spec.scheme .automated) 1_480_000_000 {.direct, .verifier} 143 :=
+  stronglyUnforgeable_directVerifier (Spec.stronglyUnforgeable_of_rpm .automated Rpm.automatedUsers)
+    (Spec.verify_accept_calls .automated) le_rfl
 
 end leanSphincs

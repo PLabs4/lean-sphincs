@@ -165,46 +165,4 @@ theorem endValue_le_potL (ρ : ℕ → ℝ) (total y : ℕ) (s : St) : endValue 
 
 end Ctx
 
-section Sample
-
-variable (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
-  (remaining : RemainingOutputs) (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
-  (known : Knowledge Coordinate)
-
-/-- The graded linear potential on the small-budget route: with `NumericS (avgR ρ y) (ρ y) (y / 2^D)` below the
-total budget, the expected payoff and the payments `wLin` of the trace are at most `Σ_{y < total} ρ_y / 2^D`. -/
-theorem smallRoute_potentialL
-    (hknown : known ∈ support (exposeR (aboveList prepared.1)
-      (knownOf fixed)))
-    (tg : Targeting HashInput HashOutput Coordinate) (hdigest : tg.digest = ForsSigner.IsMsgInput)
-    (ρ : ℕ → ℝ) (hρ : ∀ j, 0 ≤ ρ j) (total : ℕ)
-    (hN : ∀ y < total, NumericS (avgR ρ y) (ρ y) ((y : ℝ) / 2 ^ digestBits))
-    {α : Type} (comp : OracleComp (SourceCostSpec HashInput HashOutput Coordinate) α) :
-    ∑' out, Pr{let x ← interp tg prepared.2 (sampleModel keyOutput highs) comp total (DebtState.start prepared.2 known)}[x = out] *
-      (endValue (payoffA keyOutput fixed highs remaining prepared known (ρ 0)) out.2 +
-        wlog (wLin tg.digest (IsFleafIn (truncateHash keyOutput)) ρ) total out.1.2.2.1) ≤
-      ENNReal.ofReal ((∑ j ∈ Finset.range total, ρ j) / 2 ^ digestBits) := by
-  set K := ctxA keyOutput fixed highs remaining prepared known (ρ 0) with hK
-  have hMp : (sampleModel keyOutput highs).parse = HiddenGraph.parse K.p (candidateActive) :=
-    sampleModel_parse keyOutput highs
-  have hMi := sampleModel_incoming keyOutput highs
-  have hMo := sampleModel_outgoing keyOutput highs
-  have h := interp_potentialW tg prepared.2 (sampleModel keyOutput highs) K.Inv (K.potL ρ total) K.payoff
-    (wLin tg.digest (IsFleafIn K.p) ρ)
-    (fun budget state _ => K.endValue_le_potL ρ total budget state)
-    (fun input budget state hinv hcost => K.stepL (sampleModel keyOutput highs) hMp hMi hMo tg hdigest hρ hN
-      (ctxA_sec keyOutput fixed highs remaining prepared known (ρ 0))
-      (ctxA_msg keyOutput fixed highs remaining prepared known (ρ 0)) input budget state hinv hcost)
-    (fun input state hinv => K.inv_step (sampleModel keyOutput highs) hMp hMi input state hinv)
-    comp total (DebtState.start prepared.2 known)
-    (inv_start keyOutput fixed highs remaining prepared known (ρ 0) hknown)
-  refine h.trans (le_of_eq ?_)
-  unfold Ctx.potL
-  rw [ite_eq_left le_rfl]
-  have hs := pot_start (K.withRho (avgR ρ total)) known (avgR_nonneg hρ total) total
-  rw [Ctx.withRho_rho, mul_comm, avgR_mul] at hs
-  exact hs
-
-end Sample
-
 end leanSphincs.Security.PotentialA

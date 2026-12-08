@@ -124,16 +124,16 @@ def WithinSigningLimit [DecidableEq Message] [DecidableEq Signature]
 
 /-- `securityBits` bits of SUF-CMA security up to `maxSignings` signatures in the counting mode
 `mode`: every adversary that makes at most `maxSignings` signing requests and whose work in `mode`
-is at most `q ≥ 1` wins with probability at most `(q + slack) · 2^-securityBits`. Work of a kind
-outside `mode` is not charged to `q`. -/
+is at most `q ≥ 1` wins with probability at most `q · 2^-securityBits`. Work of a kind outside `mode`
+is not charged to `q`. -/
 def StronglyUnforgeable [DecidableEq Message] [DecidableEq Signature]
     (scheme : SignatureScheme Seed PublicKey SecretKey Message Signature)
-    (maxSignings : ℕ) (mode : Finset QueryKind) (slack securityBits : ℕ) : Prop :=
+    (maxSignings : ℕ) (mode : Finset QueryKind) (securityBits : ℕ) : Prop :=
   ∀ q : ℕ, 1 ≤ q → ∀ adversary : PublicKey →
       OracleComp (RandomPermutationOracles + (Message →ₒ Option Signature)) (Message × Signature),
     WithinSigningLimit scheme maxSignings adversary →
     HasQueryBound scheme mode adversary q →
-      advantage scheme adversary ≤ ((q : ℝ≥0∞) + slack) * (2 : ℝ≥0∞)⁻¹ ^ securityBits
+      advantage scheme adversary ≤ (q : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ securityBits
 
 end leanSphincs.Model
 

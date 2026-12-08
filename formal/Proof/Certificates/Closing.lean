@@ -7,9 +7,8 @@ public import Proof.Checkers.Levels
 
 @[expose] public section
 
-/-! The certificate of the large route with one heavy message, and the closing of the two routes: a chain of
-light covers, then heavy covers (`checkCoversHD`), with the small-route check, gives the deterministic signer
-`D - 1` bits at digests of `D` bits (`det_bitsFHD`, `det_bitsFLHD`). -/
+/-! The certificate of the large route with one heavy message: the heavy coin, the soundness of a heavy cover,
+and of a chain of light covers, then heavy covers (`checkCoversHD_sound`). -/
 
 open ENNReal NNReal
 
@@ -173,36 +172,6 @@ theorem startExcessH_le_optD (H b k a N qtop : ℕ) (t : PoisT) (o : Opt)
     (signatureLimit + 1) q (rate_le_tableHD H b N qtop t hr hH hb hN q hq) β hβc
   exact h
 
-theorem bound_of_entryHD (H b k a K N qtop : ℕ) (t : PoisT) (opts : List Opt)
-    (hr : checkRateHD digestBits H b N qtop t = true) (ht : checkPT t = true)
-    (hopts : ∀ o ∈ opts, checkOptD digestBits H b k a t o = true) (hH : totalHeight = H)
-    (hb : subtreeHeight = b) (hk : forsTrees = k) (ha : forsHeight = a) (hK : Prefix.keygenHashCost = K)
-    (hN : signatureLimit = N) (e : EntryF) (he : checkEntryFD digestBits K N opts e = true) (q : ℕ) (hqa : e.1 ≤ q)
-    (hqb : q ≤ e.2.1) (hqt : q ≤ qtop) :
-    (1 - HiddenDebt.budget 0 q) + (q : ℝ≥0∞) * ForsPotential.startExcessH (wbarH q) (HiddenDebt.baselineW q) q +
-        ((q + Prefix.keygenHashCost + signatureLimit : ℕ) : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ slackOf digestBits ≤
-      ((q + Prefix.keygenHashCost : ℕ) : ℝ≥0∞) / 2 ^ (digestBits - 1) :=
-  bound_of_entryX K N opts (fun o ho => opt_B_nonneg (hopts o ho)) hK hN e he q hqa hqb _ fun o ho hβc =>
-    startExcessH_le_optD H b k a N qtop t o hr ht (hopts o ho) hH hb hk ha hN q hqt _ hβc
-
-/-- The FORS H-term bound with the spare slot at the weighted baseline from a heavy cover
-certificate, for every budget `qstart ≤ q' ≤ qtop`. -/
-theorem h0H_bound_of_coverD (H b k a K N qstart : ℕ) (cover : CoverW)
-    (hcov : checkCoverHD digestBits H b k a K N qstart cover = true)
-    (hH : totalHeight = H) (hb : subtreeHeight = b) (hk : forsTrees = k) (ha : forsHeight = a)
-    (hK : Prefix.keygenHashCost = K) (hN : signatureLimit = N) (q' : ℕ) (hq0 : qstart ≤ q')
-    (hq : q' ≤ cover.qtop) :
-    (1 - HiddenDebt.budget 0 q') +
-        (q' : ℝ≥0∞) * ForsPotential.startExcessH (wbarH q') (HiddenDebt.baselineW q') q' +
-        ((q' + Prefix.keygenHashCost + signatureLimit : ℕ) : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ slackOf digestBits ≤
-      ((q' + Prefix.keygenHashCost : ℕ) : ℝ≥0∞) / 2 ^ (digestBits - 1) := by
-  simp only [checkCoverHD, Bool.and_eq_true, List.all_eq_true] at hcov
-  obtain ⟨⟨⟨hr, ht⟩, hopts⟩, hchain⟩ := hcov
-  obtain ⟨e, -, h1, h2, h3⟩ :=
-    chainFD_sound digestBits K N cover.qtop cover.opts cover.entries qstart hchain q' hq0 hq
-  exact bound_of_entryHD H b k a K N cover.qtop cover.tab cover.opts hr ht hopts hH hb hk ha hK hN e h3 q'
-    h1 h2 hq
-
 theorem fair_of_coverHD (H b k a K N qstart : ℕ) (cover : CoverW)
     (hcov : checkCoverHD digestBits H b k a K N qstart cover = true)
     (hH : totalHeight = H) (hb : subtreeHeight = b) (q' : ℕ) (hq : q' ≤ cover.qtop) :
@@ -240,7 +209,7 @@ theorem checkCoversHeavyD_sound (D H b k a K N : ℕ) : ∀ (heavy : List H0.Cov
       · obtain ⟨c', hc', hrest⟩ := checkCoversHeavyD_sound D H b k a K N rest (c.qtop + 1) h.2 q' (by omega) h1
         exact ⟨c', List.mem_cons_of_mem _ hc', hrest⟩
 
-/-- Every budget from `qstart` on with `q' + keygenCost < 2^(D - 1)` lies in a checked cover of the chain. -/
+/-- Every level from `qstart` on with `q' + K < 2^(D - 1)` lies in a checked cover of the chain. -/
 theorem checkCoversHD_sound (D H b k a K N : ℕ) (heavy : List H0.CoverW) :
     ∀ (light : List H0.CoverW) (qstart : ℕ),
     checkCoversHD D H b k a K N qstart light heavy = true → ∀ q', qstart ≤ q' →
@@ -256,97 +225,6 @@ theorem checkCoversHD_sound (D H b k a K N : ℕ) (heavy : List H0.CoverW) :
           ⟨c', hc', hrest⟩ | hheavy
         · exact Or.inl ⟨c', List.mem_cons_of_mem _ hc', hrest⟩
         · exact Or.inr hheavy
-
-set_option maxRecDepth 100000 in
-/-- The bound `q / 2^(D - 1)` at every budget `q < 2^(D - 1)` with `qs ≤ q - keygenCost`, `qs` the
-start of a checked chain of light covers, then heavy covers. -/
-theorem det_large_caseD (hb0 : 0 < keptHeight topLayer) (D H b k a K N : ℕ) (hD : digestBits = D)
-    (hH : totalHeight = H) (hb : subtreeHeight = b) (hk : forsTrees = k) (ha : forsHeight = a)
-    (hK : Prefix.keygenHashCost = K) (hN : signatureLimit = N)
-    (qs : ℕ) (covers heavy : List H0.CoverW) (hcov : checkCoversHD D H b k a K N qs covers heavy = true)
-    (q : ℕ) (adversary : Game.Adversary)
-    (hq : q < 2 ^ (D - 1)) (hs : qs ≤ q - keygenCost) (hKq : keygenCost ≤ q) :
-    Game.budgetedAdvantage adversary q ≤ q / ((2 ^ (D - 1) : ℕ) : ℝ≥0∞) := by
-  subst hD
-  have hkg : keygenCost = K := hK
-  have hG : H0.slackOf digestBits ≤ 254 := Nat.min_le_right _ _
-  have e1 : (q - keygenCost) + Prefix.keygenHashCost = q - keygenCost + keygenCost := rfl
-  rcases checkCoversHD_sound digestBits H b k a K N heavy covers qs hcov (q - keygenCost)
-    hs (by rw [← hkg]; omega) with ⟨cover, -, qs', hcv, hqs, hqt⟩ | ⟨cover, -, qs', hcv, hqs, hqt⟩
-  · have hcovb := H0.h0W_bound_of_coverD H b k a K N qs' cover hcv hH hb hk ha hK hN
-      (q - keygenCost) hqs hqt
-    have hfairq := H0.fair_of_coverD H b k a K N qs' cover hcv hH hb (q - keygenCost) hqt
-    have h := det_largeW hb0 (H0.slackOf digestBits) hG adversary q hq hKq hfairq (by
-      rw [e1] at hcovb
-      exact hcovb)
-    refine le_trans h (le_of_eq ?_)
-    rw [Nat.cast_pow, Nat.cast_ofNat]
-  · have hcovb := H0.h0H_bound_of_coverD H b k a K N qs' cover hcv hH hb hk ha hK hN
-      (q - keygenCost) hqs hqt
-    have hfairq := H0.fair_of_coverHD H b k a K N qs' cover hcv hH hb (q - keygenCost) hqt
-    have h := det_largeH hb0 (H0.slackOf digestBits) hG adversary q hq hKq (H0.wbarH (q - keygenCost))
-      (H0.LmaxOf (q - keygenCost)) (H0.fair_ofH (q - keygenCost) hfairq)
-      (H0.lam_start_le_pow (q - keygenCost) _ (by omega)) (by
-      rw [e1] at hcovb
-      exact hcovb)
-    refine le_trans h (le_of_eq ?_)
-    rw [Nat.cast_pow, Nat.cast_ofNat]
-
-set_option maxRecDepth 100000 in
-/-- `D - 1` bits for the deterministic signer at digests of `D` bits and at most `v` chains, from the
-small-route check at `qh` and a checked chain of light then heavy covers of the large budgets from `qh + 1`. -/
-theorem det_bitsFHD (hb0 : 0 < keptHeight topLayer) (D v H b k a K N : ℕ)
-    (hD : digestBits = D) (hv : numChains ≤ v)
-    (hH : totalHeight = H) (hb : subtreeHeight = b) (hk : forsTrees = k) (ha : forsHeight = a)
-    (hK : Prefix.keygenHashCost = K) (hN : signatureLimit = N)
-    (qh : ℕ) (ρ : ℚ) (t : H0.PoisT) (o : H0.Opt) (on : H0.OptN) (J : ℕ) (hpt : H0.checkPT t = true)
-    (hrt : H0.checkRateD D H b N qh t = true) (ho : H0.checkOptD D H b k a t o = true)
-    (hon : H0.checkOptN H k a t on = true)
-    (hsmall : checkSmallFD D v H b a N qh ρ o.cthr o.B (2 ^ b * on.En) J = true)
-    (covers heavy : List H0.CoverW) (hcov : checkCoversHD D H b k a K N (qh + 1) covers heavy = true) :
-    Game.HasBudgetedSecurityBits (D - 1) := by
-  subst hD
-  intro q hq1 adversary
-  by_cases hbig : 2 ^ (digestBits - 1) ≤ q
-  · refine le_trans (prEvent_le_one _) ?_
-    rw [ENNReal.le_div_iff_mul_le (Or.inl (by positivity)) (Or.inl (ENNReal.natCast_ne_top _)), one_mul]
-    exact_mod_cast hbig
-  have hq : q < 2 ^ (digestBits - 1) := Nat.lt_of_not_le hbig
-  by_cases hs : q - keygenCost ≤ qh
-  · exact det_small_caseD hb0 digestBits v H b a N rfl hv hH hb ha hN qh ρ o.cthr o.B (2 ^ b * on.En) J hsmall
-      q hq1 (lt_two_pow_256 hq) hs (H0.fair_of_rateD H b N qh t hrt hH hb _ hs)
-      (fun β hβ => H0.startExcessO_le_optD H b k a N qh t o hrt hpt ho hH hb hk ha hN _ hs β hβ)
-      (H0.hNearOf_leD H b k a N qh hH hb hk ha hN t on hrt hpt hon _ hs) adversary
-  · exact det_large_caseD hb0 digestBits H b k a K N rfl hH hb hk ha hK hN (qh + 1) covers heavy hcov q
-      adversary hq (by omega) (by omega)
-
-set_option maxRecDepth 100000 in
-/-- `D - 1` bits with the small route at graded rates: `det_bitsFHD` with `checkSmallLD` in place of
-`checkSmallFD`. -/
-theorem det_bitsFLHD (hb0 : 0 < keptHeight topLayer) (D v H b k a K N : ℕ)
-    (hD : digestBits = D) (hv : numChains ≤ v)
-    (hH : totalHeight = H) (hb : subtreeHeight = b) (hk : forsTrees = k) (ha : forsHeight = a)
-    (hK : Prefix.keygenHashCost = K) (hN : signatureLimit = N)
-    (qh : ℕ) (segs : List (ℕ × ℚ)) (t : H0.PoisT) (o : H0.Opt) (on : H0.OptN) (J : ℕ) (hpt : H0.checkPT t = true)
-    (hrt : H0.checkRateD D H b N qh t = true) (ho : H0.checkOptD D H b k a t o = true)
-    (hon : H0.checkOptN H k a t on = true)
-    (hsmall : checkSmallLD D v H b a N qh segs o.cthr o.B (2 ^ b * on.En) J = true)
-    (covers heavy : List H0.CoverW) (hcov : checkCoversHD D H b k a K N (qh + 1) covers heavy = true) :
-    Game.HasBudgetedSecurityBits (D - 1) := by
-  subst hD
-  intro q hq1 adversary
-  by_cases hbig : 2 ^ (digestBits - 1) ≤ q
-  · refine le_trans (prEvent_le_one _) ?_
-    rw [ENNReal.le_div_iff_mul_le (Or.inl (by positivity)) (Or.inl (ENNReal.natCast_ne_top _)), one_mul]
-    exact_mod_cast hbig
-  have hq : q < 2 ^ (digestBits - 1) := Nat.lt_of_not_le hbig
-  by_cases hs : q - keygenCost ≤ qh
-  · exact det_small_caseLD hb0 digestBits v H b a N rfl hv hH hb ha hN qh segs o.cthr o.B (2 ^ b * on.En) J hsmall
-      q hq1 (lt_two_pow_256 hq) hs (H0.fair_of_rateD H b N qh t hrt hH hb _ hs)
-      (fun β hβ => H0.startExcessO_le_optD H b k a N qh t o hrt hpt ho hH hb hk ha hN _ hs β hβ)
-      (H0.hNearOf_leD H b k a N qh hH hb hk ha hN t on hrt hpt hon _ hs) adversary
-  · exact det_large_caseD hb0 digestBits H b k a K N rfl hH hb hk ha hK hN (qh + 1) covers heavy hcov q
-      adversary hq (by omega) (by omega)
 
 end leanSphincs.Security.ForsPotential
 

@@ -9,8 +9,8 @@ public import Proof.Transfer.AdvBudget
 @[expose] public section
 
 /-! The random-oracle theorems in the form of the transfer: the library's game is the transfer's generic
-experiment for `scheme` (`experiment_eq`), so `bits` bits of classical security are its hypothesis
-(`romBound_of_bits`). `shakeXofReading` states how SHAKE256 is read in the two models. -/
+experiment for `scheme` (`experiment_eq`), so `bits` bits of security at the adversary's own count are its
+hypothesis (`romBoundOwn_of_bits`). `shakeXofReading` states how SHAKE256 is read in the two models. -/
 
 open OracleComp OracleSpec ENNReal leanSphincs.Model leanSphincs.Transfer
 
@@ -172,19 +172,25 @@ theorem experiment_eq
   unfold Game.experiment romExperiment
   rw [countedOracle_eq, gameCore_eq]
 
-/-- If the scheme has `bits` bits of classical security in the library's game, an adversary whose generic
-experiment makes at most `q ≥ 1` hash calls, the honest parties' included, wins with at most `q / 2^bits`. -/
-theorem romBound_of_bits {bits : ℕ} (h : Game.HasClassicalSecurityBits bits) (q : ℕ)
-    (hq : 1 ≤ q)
-    (main : PublicKey → OracleComp (World HashOutput ShakeOutput + SigningSpec) SignedMessage)
-    (hsupp : ∀ r ∈ support (romExperiment shakePrefix scheme main), r.2 ≤ q) :
-    Pr{let r ← romExperiment shakePrefix scheme main}[r.1 = true] ≤
-      q / ((2 ^ bits : ℕ) : ℝ≥0∞) := by
-  have hbound : Game.HasHashQueryBound ⟨main⟩ q := by
+/-- The adversary's own hash calls are counted the same way in the library's game and in the transfer. -/
+theorem ownHashCost_eq :
+    Game.ownHashCost = (advHashCalls : (World HashOutput ShakeOutput + SigningSpec).Domain → ℕ) := by
+  funext t
+  rcases t with (_ | _) | _ <;> rfl
+
+/-- `bits` bits of security at the adversary's own count in the library's game, with the constant `slack`,
+are the transfer's hypothesis for `scheme`, with at most `2^70` hash calls of the honest parties. -/
+theorem romBoundOwn_of_bits {bits slack : ℕ} (h : Game.HasSecurityBits bits slack) (maxRequests : ℕ) :
+    RomBoundOwn shakePrefix scheme bits slack maxRequests (2 ^ 70) := by
+  intro q main hq _ hsupp
+  have hown : Game.HasOwnQueryBound ⟨main⟩ q := fun pk ↦ by
+    rw [ownHashCost_eq]
+    exact hq pk
+  have hbound : Game.HasHashQueryBound ⟨main⟩ (q + 2 ^ 70) := by
     intro r hr
     rw [experiment_eq] at hr
     exact hsupp r hr
-  have := h q hq ⟨main⟩ hbound
+  have := h q ⟨main⟩ hown hbound
   rw [Game.forgeAdvantage, experiment_eq] at this
   exact this
 

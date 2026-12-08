@@ -10,16 +10,16 @@ one written here. `#check` and `#print` do not show instance arguments (the key)
 
 /--
 info: leanSphincs.standardUsers : leanSphincs.Model.StronglyUnforgeable
-  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.standard) 715800 {leanSphincs.Model.QueryKind.direct}
-  (2 ^ 42) 143
+  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.standard) 715800
+  {leanSphincs.Model.QueryKind.direct, leanSphincs.Model.QueryKind.verifier} 143
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanSphincs.standardUsers
 
 /--
 info: leanSphincs.automatedUsers : leanSphincs.Model.StronglyUnforgeable
-  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.automated) 1480000000 {leanSphincs.Model.QueryKind.direct}
-  (2 ^ 51) 143
+  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.automated) 1480000000
+  {leanSphincs.Model.QueryKind.direct, leanSphincs.Model.QueryKind.verifier} 143
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanSphincs.automatedUsers
@@ -493,9 +493,9 @@ info: def leanSphincs.Model.StronglyUnforgeable : {Seed PublicKey SecretKey Mess
   [DecidableEq Message] →
     [DecidableEq Signature] →
       leanSphincs.Model.SignatureScheme Seed PublicKey SecretKey Message Signature →
-        ℕ → Finset leanSphincs.Model.QueryKind → ℕ → ℕ → Prop :=
+        ℕ → Finset leanSphincs.Model.QueryKind → ℕ → Prop :=
 fun {Seed PublicKey SecretKey Message Signature} [DecidableEq Message] [DecidableEq Signature] scheme maxSignings mode
-    slack securityBits =>
+    securityBits =>
   ∀ (q : ℕ),
     1 ≤ q →
       ∀
@@ -505,7 +505,7 @@ fun {Seed PublicKey SecretKey Message Signature} [DecidableEq Message] [Decidabl
               (Message × Signature)),
         leanSphincs.Model.WithinSigningLimit scheme maxSignings adversary →
           leanSphincs.Model.HasQueryBound scheme mode adversary q →
-            leanSphincs.Model.advantage scheme adversary ≤ (↑q + ↑slack) * 2⁻¹ ^ securityBits
+            leanSphincs.Model.advantage scheme adversary ≤ ↑q * 2⁻¹ ^ securityBits
 -/
 #guard_msgs (whitespace := lax) in
 #print leanSphincs.Model.StronglyUnforgeable

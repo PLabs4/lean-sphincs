@@ -68,7 +68,10 @@ def checkOptD (D H b k a : ℕ) (t : PoisT) : Opt → Bool
 
 end leanSphincs.Security.H0
 
-/-! ### The covers of the large route -/
+/-! ### The covers of the large route
+
+A cover is checked at levels: a level is a number of paid hash calls, the adversary's own and those of the final
+verification. The argument `K` is a cushion added to the level; the certificates are checked at `K = 1`. -/
 
 namespace leanSphincs.Security.ForsPotential
 
@@ -91,7 +94,7 @@ def checkRateD (D H b N qtop : ℕ) (t : PoisT) : Bool :=
   decide (qtop + 2 ^ 32 + (scanMb H b - 1) * lmaxB H b qtop + (2 * scanMb H b - 1) ≤ 2 ^ D) &&
     decide ((N : ℚ) / 2 ^ b + ((2 * scanMb H b - 1 : ℕ) : ℚ) * qtop / (scanMb H b * denBD D H b qtop * 2 ^ b) ≤ t.mu)
 
-/-- The check of one entry, with the keygen credit `K`. -/
+/-- The check of one entry, with the cushion `K`. -/
 def checkEntryFD (D K N : ℕ) (opts : List Opt) (e : EntryF) : Bool :=
   match opts[e.2.2]? with
   | none => false
@@ -131,7 +134,7 @@ namespace leanSphincs.Security.ForsPotential
 
 open leanSphincs.Base.H0 leanSphincs.Security.H0
 
-/-- A chain of heavy covers, up to every budget `q'` with `q' + keygenCost < 2^(D - 1)`. -/
+/-- A chain of heavy covers, up to every level `q'` with `q' + K < 2^(D - 1)`. -/
 def checkCoversHeavyD (D H b k a K N : ℕ) : ℕ → List H0.CoverW → Bool
   | qstart, [] => decide (2 ^ (D - 1) ≤ qstart + K)
   | qstart, c :: heavy =>
@@ -142,24 +145,6 @@ def checkCoversHD (D H b k a K N : ℕ) : ℕ → List H0.CoverW → List H0.Cov
   | qstart, [], heavy => checkCoversHeavyD D H b k a K N qstart heavy
   | qstart, c :: light, heavy =>
       H0.checkCoverWD D H b k a K N qstart c && checkCoversHD D H b k a K N (c.qtop + 1) light heavy
-
-/-! ### The small route -/
-
-/-- The capped near forecast per query at the right end `qh` of the small budgets, with the cut `J ≤ qh`. -/
-def nearCapD (qh J : ℕ) (cN : ℚ) : ℚ := ((qh : ℚ) - J + cN * ((J : ℚ) * ((J : ℚ) - 1) / 2)) / qh
-
-/-- The rational small-route check at the right end `qh` of the small budgets. The contact term is
-`2 - ρ + N rate` times `nearCapD qh J c`, `c = cN + (2 M - 1) / (M 2^D) + 2^-D`, `M = 2^(H - b)`. -/
-def checkSmallFD (D v H b a N qh : ℕ) (ρ cthr B cN : ℚ) (J : ℕ) : Bool :=
-  decide (3 / 2 ≤ ρ) && decide (ρ ≤ 2) &&
-    decide (1 + ((v * (v - 1) : ℕ) : ℚ) * (2 - ρ) * ((qh : ℚ) / 2 ^ D) ≤ ρ) &&
-    decide (1 + ((v + 2 : ℕ) : ℚ) * ((qh : ℚ) / 2 ^ D) ≤ ρ) &&
-    decide ((v : ℚ) * ((qh : ℚ) / 2 ^ D) ≤ 1) && decide (qh ≤ 2 ^ (D - 1)) &&
-    decide (N ≤ 2 ^ (slackOf D - D - 2)) &&
-    decide (cthr ≤ ρ / 2 ^ D) && decide (0 ≤ B) && decide (0 ≤ cN) && decide (1 ≤ qh) && decide (J ≤ qh) &&
-    decide ((N : ℚ) / (2 ^ b * 2 ^ a) ≤ ρ - 1) &&
-    decide (ρ + 2 ^ D * B + (2 - ρ + (N : ℚ) / (2 ^ b * 2 ^ a)) *
-      nearCapD qh J (cN + ((2 * H0.scanMb H b - 1 : ℕ) : ℚ) / ((H0.scanMb H b : ℚ) * 2 ^ D) + 1 / 2 ^ D) + 1 / 2 ^ 60 ≤ 2)
 
 /-! ### The small route at graded rates
 

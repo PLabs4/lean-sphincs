@@ -2,13 +2,12 @@ module
 
 public import Proof.Rpm.Bridge
 public import Proof.Rpm.Cost
-public import Proof.Transfer.StatementGame
 
 @[expose] public section
 
-/-! From the random-oracle model to the random-permutation model. `rpm_of_bits`: `bits` bits in the library's
-game give `Q / 2^bits + Q² / 2^509` at `Q ≥ 1` calls of `π` and `π⁻¹` in all. `stronglyUnforgeable_of_bits`:
-`(q + C + 1) · 2^-bits` at the adversary's own count `q`, `C = keygenCost + N · signCost + verifierCost`.
+/-! From the random-oracle model to the random-permutation model. `stronglyUnforgeable_of_ownBits`: `bits`
+bits at the adversary's own count in the library's game, with the constant `slack`, give
+`(q + slack + 1) · 2^-bits` at the adversary's own count `q` of calls of `π` and `π⁻¹`.
 The adversary makes at most `N = signatureLimit` signing requests on every path: the game without counts
 (`plainForgeryGame`) is then the game of `scheme` over `π`, whose winning condition has the limit
 (`plainForgeryGame_rpmScheme`). -/
@@ -19,61 +18,26 @@ namespace leanSphincs.Rpm
 
 variable [Params]
 
-/-- The random-oracle bound in the random-permutation model, at the game's total of permutation calls. -/
-theorem rpm_of_bits {bits : ℕ}
-    (h : Game.HasClassicalSecurityBits bits) (Q : ℕ) (hQ1 : 1 ≤ Q)
-    (adversary : PublicKey →
-      OracleComp (RandomPermutationOracles + SigningSpec) (Message × Signature))
-    (hn : ∀ pk, QueryCostAtMost (adversary pk) signingRequestCost signatureLimit)
-    (hQ : QueryCostAtMost (plainForgeryGame rpmScheme adversary) permutationCallCost Q) :
-    Pr{let b ← runWithRandomPermutation (plainForgeryGame rpmScheme adversary)}[b = true] ≤
-      (Q : ℝ≥0∞) / ((2 ^ bits : ℕ) : ℝ≥0∞) + (Q : ℝ≥0∞) ^ 2 / 2 ^ 509 := by
-  rw [plainForgeryGame_rpmScheme adversary hn] at hQ ⊢
-  have key := rpm_bound keccakReading shakeXofReading scheme
-    (fun q ↦ ((max q 1 : ℕ) : ℝ≥0∞) / ((2 ^ bits : ℕ) : ℝ≥0∞))
-    (fun q main hsupp ↦ romBound_of_bits h (max q 1) (le_max_right _ _) main
-      (fun r hr ↦ (hsupp r hr).trans (le_max_left _ _)))
-    (fun pk ↦ signedMessage <$> adversary pk) Q hQ
-  rw [max_eq_left hQ1] at key
-  exact key
-
 open _root_.leanSphincs.Rpm.Cost in
-/-- The same at the adversary's own count: `StronglyUnforgeableOnPaths` with the constant `C + 1`, `C` the
-honest parties' worst-case permutation calls with `N` signatures. -/
-theorem stronglyUnforgeable_of_bits {bits k : ℕ}
-    (h : Game.HasClassicalSecurityBits bits)
-    (hbits : bits ≤ k) (hk : 2 * k + 2 + bits ≤ 509)
-    (hsmall : keygenCost + signatureLimit * signCost + verifierCost ≤ 2 ^ k) :
-    StronglyUnforgeableOnPaths rpmScheme signatureLimit
-      (keygenCost + signatureLimit * signCost + verifierCost + 1) bits := by
+/-- The random-oracle bound at the adversary's own count, in the random-permutation model:
+`StronglyUnforgeableOnPaths` with the constant `slack + 1`, when the honest parties make at most `2^70`
+permutation calls with `N` signatures. -/
+theorem stronglyUnforgeable_of_ownBits {bits slack : ℕ}
+    (h : Game.HasSecurityBits bits slack)
+    (hlow : 70 ≤ bits) (hhigh : 3 * bits + 2 ≤ 509)
+    (hhonest : keygenCost + signatureLimit * signCost + verifierCost ≤ 2 ^ 70) :
+    StronglyUnforgeableOnPaths rpmScheme signatureLimit (slack + 1) bits := by
+  have hW : StronglyUnforgeableWithWin schemeOverPermutation signatureLimit (slack + 1) bits :=
+    stronglyUnforgeable_of_romBoundOwn keccakReading shakeXofReading scheme (k := bits) le_rfl
+      (by omega) (romBoundOwn_of_bits h signatureLimit)
+      (fun seed ↦ rpmScheme_generateKeys seed ▸ rpm_keygen_cost seed)
+      (fun sk r ↦ rpmScheme_sign sk r ▸ rpm_sign_cost sk r)
+      (fun pk f ↦ rpmScheme_verify pk f.message f.signature ▸
+        rpm_verify_cost pk f.message f.signature)
+      (hhonest.trans (Nat.pow_le_pow_right (by norm_num) hlow)) hhonest
   intro q main hq hn
-  have hK1 : 1 ≤ keygenCost := by
-    simp only [keygenCost, shakeCost, leanSphincs.Cost.shakeCallCost, leanSphincs.Cost.callCost]
-    omega
-  rcases le_or_gt q (2 ^ k) with hcap | hcap
-  · have hQ : QueryCostAtMost (plainForgeryGame rpmScheme main) permutationCallCost
-        (keygenCost + (q + signCost * signatureLimit) + verifierCost) :=
-      plainForgeryGame_cost rpmScheme main rpm_keygen_cost
-        (fun sk r ↦ rpm_sign_cost sk r) (fun pk m signature ↦ rpm_verify_cost pk m signature) hq hn
-    have hQeq : keygenCost + (q + signCost * signatureLimit) + verifierCost =
-        q + (keygenCost + signatureLimit * signCost + verifierCost) := by ring
-    rw [hQeq] at hQ
-    have hQle : q + (keygenCost + signatureLimit * signCost + verifierCost) ≤ 2 ^ (k + 1) := by
-      have h2 : 2 ^ (k + 1) = 2 ^ k + 2 ^ k := by ring
-      omega
-    have key := rpm_of_bits h _ (by omega) main hn hQ
-    refine key.trans ?_
-    have := add_sq_le_succ (q := q) (slack := keygenCost + signatureLimit * signCost + verifierCost)
-      hQle hk
-    push_cast at this ⊢
-    exact this
-  · have := le_succ_mul_inv_two_pow_of_pow_lt
-      (p := Pr{let b ← runWithRandomPermutation (plainForgeryGame rpmScheme main)}[b = true])
-      (prEvent_le_one _) hbits
-      (Q := q + (keygenCost + signatureLimit * signCost + verifierCost)) (by omega)
-    refine this.trans (le_of_eq ?_)
-    push_cast
-    ring
+  rw [plainForgeryGame_rpmScheme main hn]
+  exact hW q _ (fun pk ↦ isWeightBound_map _ (hq pk)) (fun pk ↦ isWeightBound_map _ (hn pk))
 
 theorem stronglyUnforgeable_mono_slack {Seed PK SK M Sig : Type} [DecidableEq M] [DecidableEq Sig]
     {S : SignatureScheme Seed PK SK M Sig} {maxSignings slack slack' bits : ℕ}

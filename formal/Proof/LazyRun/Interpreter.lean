@@ -6,7 +6,7 @@ public import Proof.LazyRun.RichProgram
 @[expose] public section
 
 /-! One interpreter for cost-level computations: the lazy comparison step, the weighted budget
-cap, the reveals, the cost trace and the saturation payments at once. -/
+cap, the reveals, the cost trace and the ordinary queries at once. -/
 
 open OracleComp OracleSpec ENNReal
 
@@ -99,30 +99,6 @@ theorem lazyRun_wrapped {α : Type} (computation : OracleComp (SourceCostSpec D 
         rw [trace_map, erase_map, lazyRun_map, erase_map, lazyRun_map, ih, Functor.map_map,
           Functor.map_map, Functor.map_map]
       · rfl
-
-/-- Flagged digest touches: digest queries made before any hit was decided. -/
-noncomputable def flaggedCount (touches : List (D × Bool)) : ℕ :=
-  (touches.filter fun entry => decide (tg.digest entry.1) && entry.2).length
-
-omit [Fintype ι] [SampleableType R] in
-theorem flaggedCount_append (first second : List (D × Bool)) :
-    flaggedCount tg (first ++ second) = flaggedCount tg first + flaggedCount tg second := by
-  simp [flaggedCount, List.filter_append]
-
-omit [Fintype ι] [SampleableType R] in
-theorem flaggedCount_touch (state : DebtState D R ι) (input : (SourceCostSpec D R ι).Domain) :
-    flaggedCount tg (touch tg initial state input) = pays tg initial state input := by
-  rcases input with (draw | (bytes | coordinate)) | amount
-  · rfl
-  · simp only [touch, pays, flaggedCount, List.filter_cons, List.filter_nil]
-    by_cases hd : tg.digest bytes <;> by_cases hr : Realized tg initial state <;> simp [hd, hr]
-  · rfl
-  · rfl
-
-noncomputable def expectedFlagged {α : Type} (computation : OracleComp (SourceCostSpec D R ι) α)
-    (budget : ℕ) (state : DebtState D R ι) : ℝ≥0∞ :=
-  ∑' out, Pr{let x ← interp tg initial model computation budget state}[x = out] *
-    (flaggedCount tg out.1.2.2.2 : ℝ≥0∞)
 
 /-- Continue an interpreted run with a second computation, after the first one ended normally. -/
 noncomputable def interpThen {α β : Type} (next : α → OracleComp (SourceCostSpec D R ι) β) (budget : ℕ)

@@ -59,8 +59,8 @@ section
 /-!
 # SUF-CMA security at the adversary's own count, with two hash functions
 
-A random-oracle bound at the adversary's own count (`RomBoundAdv`) gives
-`StronglyUnforgeableWithWin`.
+A random-oracle bound at the adversary's own count (`RomBoundOwn`, or `RomBoundAdv` without the bound
+on the experiment's count) gives `StronglyUnforgeableWithWin`.
 -/
 
 open OracleComp OracleSpec MeasureTheory
@@ -123,6 +123,17 @@ def RomBoundAdv (cut : K → R₂ → R₂) (S : SchemeWithTwoHashes R₁ R₂ K
   ∀ q (main : PK → OracleComp (World R₁ R₂ + (Req →ₒ Resp)) F),
     (∀ pk, QueryCostAtMost (main pk) advHashCalls q) →
     (∀ pk, QueryCostAtMost (main pk) requestCalls maxRequests) →
+      Pr{let r ← romExperiment cut S main}[r.1 = true] ≤
+        ((q : ℝ≥0∞) + slack) / ((2 ^ bits : ℕ) : ℝ≥0∞)
+
+/-- `RomBoundAdv` for the adversaries whose experiment makes at most `q + honest` hash calls in all, the
+honest parties' included. -/
+def RomBoundOwn (cut : K → R₂ → R₂) (S : SchemeWithTwoHashes R₁ R₂ K Seed PK SK Req Resp F)
+    (bits slack maxRequests honest : ℕ) : Prop :=
+  ∀ q (main : PK → OracleComp (World R₁ R₂ + (Req →ₒ Resp)) F),
+    (∀ pk, QueryCostAtMost (main pk) advHashCalls q) →
+    (∀ pk, QueryCostAtMost (main pk) requestCalls maxRequests) →
+    (∀ r ∈ support (romExperiment cut S main), r.2 ≤ q + honest) →
       Pr{let r ← romExperiment cut S main}[r.1 = true] ≤
         ((q : ℝ≥0∞) + slack) / ((2 ^ bits : ℕ) : ℝ≥0∞)
 
@@ -421,32 +432,33 @@ theorem rpm_bound (S : SchemeWithTwoHashes R₁ R₂ K Seed PK SK Req Resp F) (�
   obtain ⟨h1, h2⟩ := forgeryGame_le_rom e₁ R S main Q hQ
   exact h1.trans (add_le_add (hrom Q _ h2) le_rfl)
 
-/-- Security at the adversary's own count: if `RomBoundAdv` holds with `slack`, and key
+/-- Security at the adversary's own count: if `RomBoundOwn` holds with `slack` and `honest`, and key
 generation, signing and verification over `π` make at most `K`, `s` and `V` permutation calls with
-`K + maxRequests · s + V ≤ 2^k`, `bits ≤ k` and `2k + 2 + bits ≤ 509`, then the scheme is strongly
-unforgeable over `π` at `bits` bits with the constant `slack + 1`. -/
-theorem stronglyUnforgeable_of_romBoundAdv (S : SchemeWithTwoHashes R₁ R₂ K Seed PK SK Req Resp F)
-    {bits slack maxRequests K s V k : ℕ} (hbits : bits ≤ k) (hk : 2 * k + 2 + bits ≤ 509)
-    (hrom : RomBoundAdv R.cut S bits slack maxRequests)
+`K + maxRequests · s + V` at most `2^k` and at most `honest`, `bits ≤ k` and `2k + 2 + bits ≤ 509`, then
+the scheme is strongly unforgeable over `π` at `bits` bits with the constant `slack + 1`. -/
+theorem stronglyUnforgeable_of_romBoundOwn (S : SchemeWithTwoHashes R₁ R₂ K Seed PK SK Req Resp F)
+    {bits slack maxRequests honest K s V k : ℕ} (hbits : bits ≤ k) (hk : 2 * k + 2 + bits ≤ 509)
+    (hrom : RomBoundOwn R.cut S bits slack maxRequests honest)
     (hK : ∀ seed, QueryCostAtMost ((S.overPermutation e₁ R.len R.rd).generateKeys seed)
       permutationCallCost K)
     (hs : ∀ sk r, QueryCostAtMost ((S.overPermutation e₁ R.len R.rd).sign sk r) permutationCallCost s)
     (hV : ∀ pk f, QueryCostAtMost ((S.overPermutation e₁ R.len R.rd).verify pk f) permutationCallCost V)
-    (hsmall : K + maxRequests * s + V ≤ 2 ^ k) :
+    (hsmall : K + maxRequests * s + V ≤ 2 ^ k) (hhonest : K + maxRequests * s + V ≤ honest) :
     StronglyUnforgeableWithWin (S.overPermutation e₁ R.len R.rd) maxRequests (slack + 1) bits := by
   intro q main hq hn
   rcases le_or_gt q (2 ^ k) with hcap | hcap
   · set Q := K + (q + s * maxRequests) + V with hQdef
     have hQ : QueryCostAtMost (forgeryGameWithWin (S.overPermutation e₁ R.len R.rd) main) permutationCallCost Q :=
       forgeryGameWithWin_cost _ main hK hs hV hq hn
+    have hcomm : s * maxRequests = maxRequests * s := Nat.mul_comm _ _
     have hQle : Q ≤ 2 ^ (k + 1) := by
-      have h1 : s * maxRequests = maxRequests * s := Nat.mul_comm _ _
       have h2 : 2 ^ (k + 1) = 2 ^ k + 2 ^ k := by ring
       omega
-    obtain ⟨h1, -⟩ := forgeryGame_le_rom e₁ R S main Q hQ
+    obtain ⟨h1, h2⟩ := forgeryGame_le_rom e₁ R S main Q hQ
     have hrom' := hrom q (romAdvOf e₁ R main)
       (fun pk ↦ romAdvOf_advHashCalls e₁ R main q pk (hq pk))
       (fun pk ↦ romAdvOf_requestCalls e₁ R main maxRequests pk (hn pk))
+      (fun r hr ↦ (h2 r hr).trans (by omega))
     refine (h1.trans (add_le_add hrom' le_rfl)).trans ?_
     exact add_sq_le_succ hQle hk
   · have := le_succ_mul_inv_two_pow_of_pow_lt
@@ -456,6 +468,19 @@ theorem stronglyUnforgeable_of_romBoundAdv (S : SchemeWithTwoHashes R₁ R₂ K 
     refine this.trans (le_of_eq ?_)
     push_cast
     ring
+
+/-- The same from `RomBoundAdv`, which has no bound on the experiment's count. -/
+theorem stronglyUnforgeable_of_romBoundAdv (S : SchemeWithTwoHashes R₁ R₂ K Seed PK SK Req Resp F)
+    {bits slack maxRequests K s V k : ℕ} (hbits : bits ≤ k) (hk : 2 * k + 2 + bits ≤ 509)
+    (hrom : RomBoundAdv R.cut S bits slack maxRequests)
+    (hK : ∀ seed, QueryCostAtMost ((S.overPermutation e₁ R.len R.rd).generateKeys seed)
+      permutationCallCost K)
+    (hs : ∀ sk r, QueryCostAtMost ((S.overPermutation e₁ R.len R.rd).sign sk r) permutationCallCost s)
+    (hV : ∀ pk f, QueryCostAtMost ((S.overPermutation e₁ R.len R.rd).verify pk f) permutationCallCost V)
+    (hsmall : K + maxRequests * s + V ≤ 2 ^ k) :
+    StronglyUnforgeableWithWin (S.overPermutation e₁ R.len R.rd) maxRequests (slack + 1) bits :=
+  stronglyUnforgeable_of_romBoundOwn e₁ R S hbits hk (fun q main hq hn _ ↦ hrom q main hq hn)
+    hK hs hV hsmall le_rfl
 
 end SufCma
 
