@@ -10,8 +10,8 @@
 - evm/gas.json measures that verifier with those tests (their hashes);
 - the Lean sources are the ones built last (formal/BUILT).
 
-The proofs are checked by `lake build`, not here: it also runs formal/AxiomsCheck.lean (no `sorry`, no axiom
-beyond Lean's three). formal/StatementsCheck.lean states the security level, the
+The proofs are checked by `lake build`, not here: it also runs formal/AxiomsCheck.lean (the theorems use no
+`sorry` and no axiom beyond Lean's three). formal/StatementsCheck.lean states the security level, the
 limits, the parameters, the size and the costs to Lean, which fails to build if a theorem or a definition differs.
 """
 
