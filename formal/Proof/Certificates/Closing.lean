@@ -264,9 +264,9 @@ theorem det_large_caseD (hb0 : 0 < keptHeight topLayer) (D H b k a K N : ℕ) (h
     (hH : totalHeight = H) (hb : subtreeHeight = b) (hk : forsTrees = k) (ha : forsHeight = a)
     (hK : Prefix.keygenHashCost = K) (hN : signatureLimit = N)
     (qs : ℕ) (covers heavy : List H0.CoverW) (hcov : checkCoversHD D H b k a K N qs covers heavy = true)
-    (q : ℕ) (adversary : Game.Adversary) (hbound : Game.HasHashQueryBound adversary q)
+    (q : ℕ) (adversary : Game.Adversary)
     (hq : q < 2 ^ (D - 1)) (hs : qs ≤ q - keygenCost) (hKq : keygenCost ≤ q) :
-    Game.forgeAdvantage adversary ≤ q / ((2 ^ (D - 1) : ℕ) : ℝ≥0∞) := by
+    Game.budgetedAdvantage adversary q ≤ q / ((2 ^ (D - 1) : ℕ) : ℝ≥0∞) := by
   subst hD
   have hkg : keygenCost = K := hK
   have hG : H0.slackOf digestBits ≤ 254 := Nat.min_le_right _ _
@@ -276,7 +276,7 @@ theorem det_large_caseD (hb0 : 0 < keptHeight topLayer) (D H b k a K N : ℕ) (h
   · have hcovb := H0.h0W_bound_of_coverD H b k a K N qs' cover hcv hH hb hk ha hK hN
       (q - keygenCost) hqs hqt
     have hfairq := H0.fair_of_coverD H b k a K N qs' cover hcv hH hb (q - keygenCost) hqt
-    have h := det_largeW hb0 (H0.slackOf digestBits) hG adversary q hbound hq hKq hfairq (by
+    have h := det_largeW hb0 (H0.slackOf digestBits) hG adversary q hq hKq hfairq (by
       rw [e1] at hcovb
       exact hcovb)
     refine le_trans h (le_of_eq ?_)
@@ -284,7 +284,7 @@ theorem det_large_caseD (hb0 : 0 < keptHeight topLayer) (D H b k a K N : ℕ) (h
   · have hcovb := H0.h0H_bound_of_coverD H b k a K N qs' cover hcv hH hb hk ha hK hN
       (q - keygenCost) hqs hqt
     have hfairq := H0.fair_of_coverHD H b k a K N qs' cover hcv hH hb (q - keygenCost) hqt
-    have h := det_largeH hb0 (H0.slackOf digestBits) hG adversary q hbound hq hKq (H0.wbarH (q - keygenCost))
+    have h := det_largeH hb0 (H0.slackOf digestBits) hG adversary q hq hKq (H0.wbarH (q - keygenCost))
       (H0.LmaxOf (q - keygenCost)) (H0.fair_ofH (q - keygenCost) hfairq)
       (H0.lam_start_le_pow (q - keygenCost) _ (by omega)) (by
       rw [e1] at hcovb
@@ -304,9 +304,9 @@ theorem det_bitsFHD (hb0 : 0 < keptHeight topLayer) (D v H b k a K N : ℕ)
     (hon : H0.checkOptN H k a t on = true)
     (hsmall : checkSmallFD D v H b a N qh ρ o.cthr o.B (2 ^ b * on.En) J = true)
     (covers heavy : List H0.CoverW) (hcov : checkCoversHD D H b k a K N (qh + 1) covers heavy = true) :
-    Game.HasClassicalSecurityBits (D - 1) := by
+    Game.HasBudgetedSecurityBits (D - 1) := by
   subst hD
-  intro q hq1 adversary hbound
+  intro q hq1 adversary
   by_cases hbig : 2 ^ (digestBits - 1) ≤ q
   · refine le_trans (prEvent_le_one _) ?_
     rw [ENNReal.le_div_iff_mul_le (Or.inl (by positivity)) (Or.inl (ENNReal.natCast_ne_top _)), one_mul]
@@ -316,9 +316,9 @@ theorem det_bitsFHD (hb0 : 0 < keptHeight topLayer) (D v H b k a K N : ℕ)
   · exact det_small_caseD hb0 digestBits v H b a N rfl hv hH hb ha hN qh ρ o.cthr o.B (2 ^ b * on.En) J hsmall
       q hq1 (lt_two_pow_256 hq) hs (H0.fair_of_rateD H b N qh t hrt hH hb _ hs)
       (fun β hβ => H0.startExcessO_le_optD H b k a N qh t o hrt hpt ho hH hb hk ha hN _ hs β hβ)
-      (H0.hNearOf_leD H b k a N qh hH hb hk ha hN t on hrt hpt hon _ hs) adversary hbound
+      (H0.hNearOf_leD H b k a N qh hH hb hk ha hN t on hrt hpt hon _ hs) adversary
   · exact det_large_caseD hb0 digestBits H b k a K N rfl hH hb hk ha hK hN (qh + 1) covers heavy hcov q
-      adversary hbound hq (by omega) (by omega)
+      adversary hq (by omega) (by omega)
 
 set_option maxRecDepth 100000 in
 /-- `D - 1` bits with the small route at graded rates: `det_bitsFHD` with `checkSmallLD` in place of
@@ -332,9 +332,9 @@ theorem det_bitsFLHD (hb0 : 0 < keptHeight topLayer) (D v H b k a K N : ℕ)
     (hon : H0.checkOptN H k a t on = true)
     (hsmall : checkSmallLD D v H b a N qh segs o.cthr o.B (2 ^ b * on.En) J = true)
     (covers heavy : List H0.CoverW) (hcov : checkCoversHD D H b k a K N (qh + 1) covers heavy = true) :
-    Game.HasClassicalSecurityBits (D - 1) := by
+    Game.HasBudgetedSecurityBits (D - 1) := by
   subst hD
-  intro q hq1 adversary hbound
+  intro q hq1 adversary
   by_cases hbig : 2 ^ (digestBits - 1) ≤ q
   · refine le_trans (prEvent_le_one _) ?_
     rw [ENNReal.le_div_iff_mul_le (Or.inl (by positivity)) (Or.inl (ENNReal.natCast_ne_top _)), one_mul]
@@ -344,9 +344,9 @@ theorem det_bitsFLHD (hb0 : 0 < keptHeight topLayer) (D v H b k a K N : ℕ)
   · exact det_small_caseLD hb0 digestBits v H b a N rfl hv hH hb ha hN qh segs o.cthr o.B (2 ^ b * on.En) J hsmall
       q hq1 (lt_two_pow_256 hq) hs (H0.fair_of_rateD H b N qh t hrt hH hb _ hs)
       (fun β hβ => H0.startExcessO_le_optD H b k a N qh t o hrt hpt ho hH hb hk ha hN _ hs β hβ)
-      (H0.hNearOf_leD H b k a N qh hH hb hk ha hN t on hrt hpt hon _ hs) adversary hbound
+      (H0.hNearOf_leD H b k a N qh hH hb hk ha hN t on hrt hpt hon _ hs) adversary
   · exact det_large_caseD hb0 digestBits H b k a K N rfl hH hb hk ha hK hN (qh + 1) covers heavy hcov q
-      adversary hbound hq (by omega) (by omega)
+      adversary hq (by omega) (by omega)
 
 end leanSphincs.Security.ForsPotential
 

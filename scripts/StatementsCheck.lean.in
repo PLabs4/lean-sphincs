@@ -11,7 +11,7 @@ one written here. `#check` and `#print` do not show instance arguments (the key)
 /--
 info: leanSphincs.standardUsers : leanSphincs.Model.StronglyUnforgeable
   (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.standard) @LIMIT_STANDARD@ {leanSphincs.Model.QueryKind.direct}
-  (2 ^ 54) @BITS@
+  (2 ^ 42) @BITS@
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanSphincs.standardUsers
@@ -19,7 +19,7 @@ info: leanSphincs.standardUsers : leanSphincs.Model.StronglyUnforgeable
 /--
 info: leanSphincs.automatedUsers : leanSphincs.Model.StronglyUnforgeable
   (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.automated) @LIMIT_AUTOMATED@ {leanSphincs.Model.QueryKind.direct}
-  (2 ^ 65) @BITS@
+  (2 ^ 51) @BITS@
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanSphincs.automatedUsers

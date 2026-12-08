@@ -93,7 +93,7 @@ theorem small_seedFree_boundL (hb : 0 < keptHeight topLayer) (adversary : Advers
 
 /-- Small budgets at graded rates, deterministic signer, with a failing share of at most `2^-n`. -/
 theorem det_smallL (hb : 0 < keptHeight topLayer) (adversary : Game.Adversary) (q : ℕ)
-    (hbound : Game.HasHashQueryBound adversary q) (hq : q < 2 ^ 256)
+    (hq : q < 2 ^ 256)
     (ρ : ℕ → ℝ) (hρ0 : ∀ j, 0 ≤ ρ j)
     (hN : ∀ y < q - keygenCost, NumericS (avgR ρ y) (ρ y) ((y : ℝ) / 2 ^ digestBits))
     (ρc : ℝ) (κ : ℕ → ℝ) (hκ0 : ∀ j, 0 ≤ κ j) (hκ1 : ∀ j, κ j ≤ 1)
@@ -107,10 +107,10 @@ theorem det_smallL (hb : 0 < keptHeight topLayer) (adversary : Game.Adversary) (
       ENNReal.ofReal (B : ℝ))
     (hnear : startNearF (H0.wbarOf (q - keygenCost)) (q - keygenCost) ≤ ENNReal.ofReal (cN : ℝ))
     (n : ℕ) (hn : n ≤ 512) :
-    Game.forgeAdvantage adversary ≤
+    Game.budgetedAdvantage adversary q ≤
       smallMainL ρ κ q B cN + smallFailF q * (2 : ℝ≥0∞)⁻¹ ^ n +
         2 * lam (H0.LmaxOf (q - keygenCost)) 0 (q - keygenCost) + 2 * ((q : ℝ≥0∞) / 2 ^ 256) := by
-  refine le_trans (Det.forgeAdvantage_le_seedFree adversary q hbound _ fun (gs : Absorb.STab) =>
+  refine le_trans (Det.budgetedAdvantage_le_seedFree adversary q _ fun (gs : Absorb.STab) =>
     small_seedFree_boundL hb (Memo.memoAdv (Absorb.absorb gs adversary)) (Memo.memoAdv_noRepeat _) q hq
       ρ hρ0 hN ρc κ hκ0 hκ1 hκ hdrop B cN hfair hval hnear)
     (add_le_add ?_ le_rfl)

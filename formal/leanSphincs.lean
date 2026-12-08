@@ -163,6 +163,7 @@ public import Proof.Reduction.Swap
 public import Proof.Reduction.TwoOracles
 public import Proof.Reduction.UntilSeed
 public import Proof.Reduction.WinValue
+public import Proof.Rom.Budgeted
 public import Proof.Rom.Game
 public import Proof.Rom.Security
 public import Proof.Rpm.Bridge
@@ -215,6 +216,10 @@ public import Proof.SeedGame.Statement
 public import Proof.SeedGame.Transfer
 public import Proof.SeedGame.Tree
 public import Proof.SeedGame.Wald
+public import Proof.ShortSearches.Calculus
+public import Proof.ShortSearches.Rom
+public import Proof.ShortSearches.Rpm
+public import Proof.ShortSearches.Signer
 public import Proof.Signing.Classes
 public import Proof.Signing.Costed
 public import Proof.Signing.Defs

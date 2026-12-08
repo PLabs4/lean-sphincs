@@ -4,11 +4,12 @@ public import Proof.Reduction.WinValue
 public import Proof.Reduction.AbsorbAgree
 public import Proof.Reduction.Swap
 public import Proof.Seed.Keys
+public import Proof.Rom.Budgeted
 
 @[expose] public section
 
 /-! Seed elimination for the deterministic-randomizer game: the game agrees with its seed-free form until
-a query names the seed or `SK.prf` (`forgeAdvantage_le_seedFree`). -/
+a query names the seed or `SK.prf` (`budgetedAdvantage_le_seedFree`). -/
 
 open OracleComp OracleSpec ENNReal
 
@@ -773,17 +774,16 @@ theorem hits_term_le (adversary : Adversary) (q : Nat) :
 
 /-- Seed elimination with two random oracles: if, for every table of SHAKE256 answers `gs`, the
 seed-free capped win of the internalized memoizing adversary absorbed at `gs` is at most `B`, the
-SUF-CMA advantage is at most `B` plus `2 q / 2^256`, for naming the hidden seed or `SK.prf`. -/
-theorem forgeAdvantage_le_seedFree (adversary : Game.Adversary) (q : Nat)
-    (hbound : Game.HasHashQueryBound adversary q) (B : ℝ≥0∞)
+probability of a win within `q` hash queries is at most `B` plus `2 q / 2^256`, for naming the hidden
+seed or `SK.prf`. The adversary's runs need not be bounded: the capped runs of the seed-free game
+account for the runs of at most `q` hash queries. -/
+theorem budgetedAdvantage_le_seedFree (adversary : Game.Adversary) (q : Nat) (B : ℝ≥0∞)
     (hB : ∀ (gs : STab),
       Pr{let x ← seedFreeExperiment (internalize (Memo.memoAdv (absorb gs adversary))) q}[Win x] ≤
         B) :
-    Game.forgeAdvantage adversary ≤ B + 2 * (q / (2 : ℝ≥0∞) ^ 256) := by
-  unfold Game.forgeAdvantage
+    Game.budgetedAdvantage adversary q ≤ B + 2 * (q / (2 : ℝ≥0∞) ^ 256) := by
+  unfold Game.budgetedAdvantage
   calc
-    _ = Pr{let result ← Game.experiment adversary}[result.1 = true ∧ result.2 ≤ q] :=
-      prEvent_congr_of_support _ _ _ fun result hresult => ⟨fun h => ⟨h, hbound result hresult⟩, And.left⟩
     _ = Pr{let result ← (do
           let gs ← ($ᵗ STab : ProbComp STab)
           @experiment _ (tableOf gs) (absorb gs adversary))}[result.1 = true ∧ result.2 ≤ q] :=

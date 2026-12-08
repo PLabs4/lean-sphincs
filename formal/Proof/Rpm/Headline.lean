@@ -6,8 +6,9 @@ public import Proof.Rom.Security
 @[expose] public section
 
 /-! The claims in the random-permutation model. `stronglyUnforgeableRpm_of` gives the form at the adversary's
-own count, with bounds on every path (`StronglyUnforgeableOnPaths`), from which the headline theorems of
-`Statements/Security.lean` follow; `SecurityBitsRpm` is the form at the total count of the game. -/
+own count, with bounds on every path (`StronglyUnforgeableOnPaths`) and the honest parties' worst case as slack;
+the headline theorems of `Statements/Security.lean` have the smaller slack of `Proof/ShortSearches/Rpm.lean`
+(`Proof/Rpm/Keys.lean`). `SecurityBitsRpm` is the form at the total count of the game. -/
 
 namespace leanSphincs
 
