@@ -8,7 +8,7 @@ The unit of every cost is the Keccak-f permutation: a call of l bytes to Keccak-
 floor(l / 136) + 1 of them, and SHAKE256 one more per further 136 bytes of output.
 
 A key keeps a subtree of 2^b leaves of the top layer (the nodes above it are pseudorandom surrogates) and grinds
-the randomizer of a signature until its index lands in it, 2^(22 - b) attempts on average, one permutation each; the
+the randomizer of a signature until its index lands in it, 2^(TOP - b) attempts on average, one permutation each; the
 two lower trees of a signature are rebuilt when it is made. The signing costs assume a cache of tree nodes
 (PROFILES); the lifetimes are the limits formal/ proves (LIMITS).
 """
@@ -40,14 +40,13 @@ ADRS = len(spec.adrs(0, 0, 0))   # FIPS 205's compressed address (ADRSc), 22 byt
 RATE = 136  # bytes Keccak-256 (and SHAKE256) absorbs per Keccak-f permutation
 
 # The two pruning profiles: the height b of the subtree of the top layer a key keeps, and the cache of tree nodes its
-# signing cost assumes, in KiB (the whole top layer, 2^(TOP + 1) - 1 nodes of 18 bytes, would be 144 MiB).
+# signing cost assumes, in KiB (the whole top layer, 2^(TOP + 1) - 1 nodes of 18 bytes, is ~9 MiB).
 PROFILES = [
     dict(name="standard users", kept=spec.STANDARD, cache_kib=16),
-    dict(name="automated users", kept=spec.AUTOMATED, cache_kib=1024),
+    dict(name="automated users", kept=spec.AUTOMATED, cache_kib=9 * 1024),
 ]
-# The signature limits proved in Lean at 143 bits, by profile (formal/Statements/Security.lean: the theorems
-# standardUsers and automatedUsers); formal/StatementsCheck.lean, which scripts/check.py writes, states them to Lean.
-LIMITS = {spec.STANDARD: 715_800, spec.AUTOMATED: 1_480_000_000}
+# Cover-attack signature limits at 143 bits, by profile (not yet proved in Lean for this parameter set).
+LIMITS = {spec.STANDARD: 421_000, spec.AUTOMATED: 36_000_000}
 
 
 def reach(b):
@@ -100,9 +99,9 @@ def derive(count):
 WOTS_DERIVE = derive(CHAINS)                         # the chain starts of a one-time key: one call
 FORS_TREE_DERIVE = derive(2**FORS_HEIGHT)            # the leaf secrets of one FORS tree: one call
 WOTS_PK = call(CHAINS * N)                           # the one-time public key, from its chain ends
-FRAME = len(spec.FRAME)  # 0x00, the length of the context, the context (40 bytes): FIPS 205's framing of the message
-RND_LENGTH = 32 + N + FRAME + MESSAGE     # PRF_msg over SK.prf || P || M' (128 bytes): the randomizer
-DIGEST_LENGTH = 3 * N + FRAME + MESSAGE   # the digest, R || P || root || M' (132 bytes)
+FRAME = len(spec.FRAME)  # 0x00, the length of the context, the context (41 bytes): FIPS 205's framing of the message
+RND_LENGTH = 32 + N + FRAME + MESSAGE     # PRF_msg over SK.prf || P || M' (129 bytes): the randomizer
+DIGEST_LENGTH = 3 * N + FRAME + MESSAGE   # the digest, R || P || root || M' (133 bytes)
 RND, DIGEST = cost(RND_LENGTH), cost(DIGEST_LENGTH)
 KEYS = DERIVE            # P and SK.prf from SK.seed: one SHAKE256(tag || 0^6 || b || ADRS(type 9) || S), 50 bytes read; the kept subtree is the first 2^b top leaves
 ENCODING = call(N + 4)   # the WOTS+C encoding of what a one-time key signs, per counter
@@ -192,7 +191,7 @@ def main():
     print(f"EVM: calldata {CALLDATA:,} bytes, execution {execution_gas():,} gas (the largest measured on a sample)")
     for p in PROFILES:
         b = p["kept"]
-        print(f"{p['name']}, 2^{b} top leaves: {LIMITS[b]:,} signatures at {BITS} bits (proved in Lean); "
+        print(f"{p['name']}, 2^{b} top leaves: {LIMITS[b]:,} signatures at {BITS} bits (cover-attack estimate); "
               f"key generation {keygen(b):,} permutations in {keygen_calls(b):,} hash calls; "
               f"signing {math.ceil(sign(b, p['cache_kib'] * 1024)):,} ({p['cache_kib']} KiB cache; grinding {grind(b):,}, "
               f"lower trees {LOWER_TREES:,})")

@@ -4,9 +4,9 @@
     python3 scripts/check.py --write   writes src/LeanSphincs.sol and test/LeanSphincs.t.sol (needs pycryptodome)
     python3 evm/gen.py --measure       runs `forge test` and writes gas.json
 
-The scheme is spec.py's, the reference: hash values of 18 bytes, FORS of 18 trees of height 9, three layers of
-trees of heights 6, 6 and 22 (bottom first) of WOTS+C keys of 36 chains of length 16 whose digits sum to 340,
-messages of 36 bytes, signatures of 5,826 bytes. Every key and signature here is made and checked by spec.py, run
+The scheme is spec.py's, the reference: hash values of 18 bytes, FORS of 16 trees of height 10, three layers of
+trees of heights 5, 5 and 18 (bottom first) of WOTS+C keys of 36 chains of length 16 whose digits sum to 338,
+messages of 36 bytes, signatures of 5,646 bytes. Every key and signature here is made and checked by spec.py, run
 with pycryptodome's Keccak-256 and hashlib's SHAKE256 in place of its pure-Python sponge.
 
 src/LeanSphincs.sol is the verifier, `verify(bytes32 P, bytes32 root, bytes32 m0, bytes32 m1, bytes sig)`, in
@@ -20,7 +20,7 @@ gas of one verification, and checks that tampered calls are rejected: a bit of e
 bit of the key, the message and the counters, other lengths, signatures whose bottom one-time key signs at a sum
 one below and one above the target, and signatures made for a root that differs in one bit, a bit in each of its
 bytes. It also checks the verifier's sum of the digits of a WOTS+C code against a plain sum, on edge patterns. The
-keys are of the standard profile, whose signer keeps the first 2^9 leaves of the top tree (a verifier does not
+keys are of the standard profile, whose signer keeps the first 2^10 leaves of the top tree (a verifier does not
 depend on the profile): every signature lands in those leaves, so the high bits of its index are zero.
 
 The gas of the verifier is that of a call to it from a contract, the account warm (a cold account adds 2,500):
@@ -164,15 +164,13 @@ def verifier_source():
     The place of the value is read in a constant, `byte(bit, 0x283a...)`, and the sibling's is their sum minus
     it: 6 gas for the place, where a multiplication by 18 and an addition would take 14.
 
-    The digest input is R | P | root | 0x00 | 40 | the context | m at 0x00, 0x12, 0x24, 0x36 and 0x60: R (the
+    The digest input is R | P | root | 0x00 | len(context) | context | m at 0x00, 0x12, 0x24, 0x36 and 0x36 + len(FRAME): R (the
     first word of the signature), P and the root are words written in that order, each over the tail of the one
-    before, then the 42 bytes of the frame (two constant words, the second ending at 0x60), m0 at 0x60 and m1 at
-    0x80; 0x84 bytes are hashed, and P is then written back at 0. The input runs 36 bytes into the region of the
-    one-time key at 0x60 (with the tail of m1, to 0xa0), which is written only afterwards: its P, its address and
-    its first chain end cover 0x60 to 0xa8. The
-    digest is read as spec.py's `digest` reads it: FORS index c is its bits 9c to 9c + 8 (bit 0 the most
-    significant), the bottom tree the low 28 bits of its bytes 21 to 24, the leaf of that tree the low 6 bits of
-    its byte 25.
+    before, then the frame (two constant words, the second ending right before m0), m0 and m1; 0x85 bytes are hashed,
+    and P is then written back at 0. The input runs into the region of the one-time key at 0x60, which is written only
+    afterwards: its P, its address and its first chain end cover 0x60 to 0xa8. The digest is read as spec.py's `digest`
+    reads it: FORS index c is its bits 10c to 10c + 9 (bit 0 the most significant), the bottom tree the low 23 bits of
+    its bytes 20 to 22, the leaf of that tree the low 5 bits of its byte 23.
 
     Two regions: the scratch space above, up to 0x60 (after the digest, the last byte written is at 0x59, the tail
     of a value on the right of a node), and from LEAF on, one buffer: the input of the FORS key (P | ADRS | the
@@ -210,6 +208,10 @@ def verifier_source():
     # chain and the step, set by `mstore8`, a byte
     assert max(len(LAYERS), V, W) <= 256 and max(spec.WOTS_PK, spec.TREE, spec.FORS_TREE, spec.FORS_ROOTS, spec.ENCODING) < 256
     assert sum(LAYERS[1:]) <= 64 and max(LAYERS) <= 32 and K << A <= 2**32
+    md = (K * A + 7) // 8
+    tree_bits, leaf_bits = sum(LAYERS[1:]), LAYERS[0]
+    tb, lb = (tree_bits + 7) // 8, (leaf_bits + 7) // 8
+    assert md + tb + lb <= 32
     fail = "{ mstore(0, 0) return(0, 32) }"
 
     def step(j):
@@ -317,7 +319,7 @@ contract LeanSphincs {{
 {paths}
             if iszero(eq(sig.length, {spec.SIG})) {fail}
             let p := sig.offset
-            // the digest: keccak256(R | P | root | 0x00 | 40 | context | m), m the 36 bytes of m0 and m1's first 4
+            // the digest: keccak256(R | P | root | 0x00 | {len(spec.CONTEXT)} | context | m), m the 36 bytes of m0 and m1's first 4
             mstore(0x00, calldataload(p))
             mstore({N:#x}, P)
             mstore({2 * N:#x}, root)
@@ -327,8 +329,8 @@ contract LeanSphincs {{
             mstore({3 * N + len(spec.FRAME) + 32:#x}, m1)
             let d0 := keccak256(0, {3 * N + len(spec.FRAME) + 36:#x})
             mstore(0x00, P)
-            let tree := and(shr(56, d0), 0xfffffff)
-            let leaf := and(shr(48, d0), 0x3f)
+            let tree := and(shr({256 - 8 * (md + tb)}, d0), {(1 << tree_bits) - 1:#x})
+            let leaf := and(shr({256 - 8 * (md + tb + lb)}, d0), {(1 << leaf_bits) - 1:#x})
             let tail := shl(176, shr(112, P))            // the bytes 8 to 17 of P, above every address
             let lay := or(tail, shl(104, tree))          // layer 0, the bottom tree
             // FORS, at the address of the bottom one-time key
