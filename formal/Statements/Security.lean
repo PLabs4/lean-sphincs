@@ -38,20 +38,20 @@ namespace leanSphincs
 open Model
 
 /-- The standard profile has 143 bits of security in the mode `{direct, verifier}`: an adversary that
-makes at most 307,800 signing requests and whose calls of `π` and `π⁻¹`, with the calls of `π` of the
+makes at most 340,000 signing requests and whose calls of `π` and `π⁻¹`, with the calls of `π` of the
 final verification, are at most `q` forges with probability at most `q · 2^-143`. Key generation and
 the signer are not charged to `q`. -/
 theorem standardUsers :
-    StronglyUnforgeable (Spec.scheme .standard) 307_800 {.direct, .verifier} 143 :=
+    StronglyUnforgeable (Spec.scheme .standard) 340_000 {.direct, .verifier} 143 :=
   stronglyUnforgeable_directVerifier (Spec.stronglyUnforgeable_of_rpm .standard Rpm.standardUsers)
     (Spec.verify_accept_calls .standard) le_rfl
 
 /-- The automated profile has 143 bits of security in the mode `{direct, verifier}`: an adversary
-that makes at most 32,480,000 signing requests and whose calls of `π` and `π⁻¹`, with the calls of
+that makes at most 32,610,000 signing requests and whose calls of `π` and `π⁻¹`, with the calls of
 `π` of the final verification, are at most `q` forges with probability at most `q · 2^-143`. Key
 generation and the signer are not charged to `q`. -/
 theorem automatedUsers :
-    StronglyUnforgeable (Spec.scheme .automated) 32_480_000 {.direct, .verifier} 143 :=
+    StronglyUnforgeable (Spec.scheme .automated) 32_610_000 {.direct, .verifier} 143 :=
   stronglyUnforgeable_directVerifier (Spec.stronglyUnforgeable_of_rpm .automated Rpm.automatedUsers)
     (Spec.verify_accept_calls .automated) le_rfl
 
