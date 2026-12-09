@@ -56,7 +56,9 @@ The build also runs `AxiomsCheck.lean` (the theorems, and every module `leanSphi
 `propext`, `Classical.choice` and `Quot.sound`), `StatementsCheck.lean` (the statements and the definitions they
 are stated with are the ones written there) and the known answers of `Tests/`.
 
-`scripts/certificates.py regen` writes the certificates of `Proof/` again, byte for byte (Python 3.12 or later,
-numpy).
+`python3 scripts/certificates.py regen` regenerates every certificate file in `Proof/Certificates/H28/`
+(`B28` at 32,610,000 signatures, `B20` at 340,000 signatures including its tail heavy cover) and
+`Proof/LifetimesH28.lean`, byte for byte, overwriting only the files it writes (requires Python 3.12 or later
+and `numpy`; accepts `[ROOT]` and `--jobs N`).
 
 Parts of the Keccak and permutation models are adapted from leanVM's `formal/`.

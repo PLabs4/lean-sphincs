@@ -7,10 +7,13 @@ public import Proof.Certificates.H28.B20
 kernel with `decide +kernel`): total height 28 (layers 18 + 5 + 5, top first; a key keeps the instances
 `idx < 2^r`, `2^(r - 10)` leaves of the top layer), FORS with 16 trees of height 10, hash values of
 18 bytes, WOTS+C of 36 chains of length 16. The levels of the checks count the adversary's own hash calls
-and those of the final verification. For each kept subtree: a Poisson table, the small-route option, the near
-certificate and `checkSmallLD` at `qh ≈ 2^(144 + lx)`, and a cover of every larger level up to `2^143`, checked
-with the cushion `K = 1`. Tables, options and near certificates are rebuilt from their scalars (`poisOf`,
-`buildOptD`, `buildOptND`).
+and those of the final verification.
 
-Each kept subtree is a module `H28/T.lean` (`T` from its tag: `B28` for `h28_b28`, the tag holding `r`), which imports
-the modules `Data`, `Small`, `Levels*` and `Checks*` beside it. -/
+Each kept subtree is proved by the unified Monotone-Poissonization + Cell-Thinning + Bellman checker
+(`checkUnifiedCert`, `Checkers/Unified.lean`):
+- `H28/B28.lean` (`r = 28`, 32,610,000 signatures) covers the full budget range `1 ≤ x < 2^143` in a
+  single unified certificate (`UCheck`, importing `UData`, `UEnv`, `UNear`, `UP1_*`, `UExc*`, `UCands*`,
+  `UIvs*`).
+- `H28/B20.lean` (`r = 20`, 340,000 signatures) covers `1 ≤ x ≤ qCut` (`qCut ≈ 2^141.994`) in its unified
+  certificate (`UCheck`) and closes `[qCut + 1, 2^143]` with one heavy cover (`HeavyCoverData`,
+  `HeavyCover`, checked with cushion `K = 1`). -/

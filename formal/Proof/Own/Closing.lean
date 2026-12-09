@@ -4,12 +4,19 @@ public import Proof.Unified.ThinningCert
 
 @[expose] public section
 
-/-! The closing of the two routes at the adversary's own count: from the unified certificate and a chain of light
-then heavy covers checked with the cushion 1, an adversary that itself makes at most `q` hash calls, in a game
-of at most `q + 2^70` hash calls in all, forges with probability at most
-`(q + verifierHashCalls + 2) / 2^(D - 1)` (`det_bitsUnified`). The level of the routes is
-`x = q + verifierHashCalls`; they give `(x + 1) / 2^(D - 1)`, and one more unit pays the guesses of the seed and
-of `SK.prf` among the hash calls that are not charged, at most `2 · 2^70 / 2^256`. -/
+/-! Closing theorems at the adversary's own count: an adversary that itself makes at most `q` hash calls, in
+a game of at most `q + 2^70` hash calls in all, forges with probability at most
+`(q + verifierHashCalls + 2) / 2^(D - 1)`. The level of the routes is `x = q + verifierHashCalls`; they give
+`(x + 1) / 2^(D - 1)`, and one more unit pays the guesses of the seed and of `SK.prf` among the hash calls
+that are not charged, at most `2 · 2^70 / 2^256`.
+
+The active lifetimes (`Proof/LifetimesH28.lean`) use the unified Monotone-Poissonization + Cell-Thinning +
+Bellman route (`UnifiedCert`, `Checkers/Unified.lean`):
+- `det_bitsUnifiedFull`: a single unified certificate covering the entire range `1 ≤ x < 2^(D - 1)`
+  (used for `r = 28`, 32,610,000 signatures);
+- `det_bitsUnified`: a unified certificate covering `1 ≤ x ≤ cert.qCut` paired with a chain of covers
+  checked with cushion 1 for `cert.qCut + 1 ≤ x < 2^(D - 1)` (used for `r = 20`, 340,000 signatures, with one
+  heavy cover). -/
 
 open OracleComp OracleSpec ENNReal
 
