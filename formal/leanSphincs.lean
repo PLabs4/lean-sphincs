@@ -331,6 +331,7 @@ public import Proof.Signing.SearchCount
 public import Proof.Signing.SearchRule
 public import Proof.Signing.Searches
 public import Proof.Signing.Sign
+public import Proof.Signing.Spec
 public import Proof.Signing.Transfer
 public import Proof.SmallBudget.Closing
 public import Proof.SmallBudget.ClosingLD
