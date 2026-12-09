@@ -183,7 +183,7 @@ def expLow(u, J, P):
 
 ELOW = Fr(27182818283, 10 ** 10)
 
-# ---------------- scheme constants (leanSphincs H=28) ----------------
+# ---------------- scheme constants (leanSPHINCS H=28) ----------------
 
 N_BYTES = 18
 D = 8 * N_BYTES

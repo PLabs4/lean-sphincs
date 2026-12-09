@@ -1,4 +1,4 @@
-# leanSphincs
+# leanSPHINCS
 
 A stateless hash-based signature scheme for Ethereum, with a Lean 4 proof of its security.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the unified FORS lifetime certificates of leanSphincs:
+"""Generate the unified FORS lifetime certificates of leanSPHINCS:
   - Proof/Certificates/H28.lean
   - Proof/Certificates/H28/B28.lean and H28/B28/{UData,UEnv,UNear,UP1_*,UExc*,UCands*,UIvs*,UCheck}.lean
   - Proof/Certificates/H28/B20.lean and H28/B20/{UData,UEnv,UNear,UP1_*,UExc*,UCands*,UIvs*,UCheck,HeavyCoverData,HeavyCover}.lean
@@ -89,7 +89,7 @@ PROFILES = (
     (20, 340000, 5553492967727470354312102768816222653927344, 2.8, 3.2, 5e-8, True),
 )
 
-# ---- Scheme constants (leanSphincs H=28) ----
+# ---- Scheme constants (leanSPHINCS H=28) ----
 D = 144
 V = 36
 H = 28

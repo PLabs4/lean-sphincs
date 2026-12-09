@@ -39,7 +39,7 @@ instance shakeOverPermutation : HasQuery ShakeCallSpec (OracleComp RandomPermuta
   query := fun (x, read) ↦
     (fun bytes ↦ shakeReading bytes.toList) <$> shake256OverPermutation x read.bytes
 
-/-- leanSphincs over the random permutation: the uniform seed, key generation, the deterministic
+/-- leanSPHINCS over the random permutation: the uniform seed, key generation, the deterministic
 signer and the verifier with their hash calls computed over `π`. -/
 noncomputable def rpmScheme :
     SignatureScheme MasterSeed PublicKey Seeded.SecretKey Message Signature where

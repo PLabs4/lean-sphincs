@@ -6,7 +6,7 @@ public import Proof.Spec.Costs
 @[expose] public section
 
 /-!
-# leanSphincs: the costs of the honest parties
+# leanSPHINCS: the costs of the honest parties
 
 Key generation and verification make a fixed number of calls of `π` (`fixedCosts…`). Signing is
 bounded for a message chosen by an adversary that sees the public key, makes its own calls of `π`

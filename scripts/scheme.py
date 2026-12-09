@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The cost model of leanSphincs: the size of a signature and what key generation, signing and verification cost,
+"""The cost model of leanSPHINCS: the size of a signature and what key generation, signing and verification cost,
 for the parameters of formal/Scheme/Spec.lean.
 
     python3 scripts/scheme.py            prints them
@@ -171,7 +171,7 @@ def execution_gas():
 
 
 def main():
-    print(f"leanSphincs: {BITS} bits, hash values of {N} bytes; layers {' + '.join(map(str, LAYERS))} = {HEIGHT}, "
+    print(f"leanSPHINCS: {BITS} bits, hash values of {N} bytes; layers {' + '.join(map(str, LAYERS))} = {HEIGHT}, "
           f"FORS {FORS_TREES}x{FORS_HEIGHT}, WOTS+C {CHAINS} chains of length {CHAIN_LENGTH}, T = {TARGET_SUM} "
           f"({TRIES:,.0f} counters expected)")
     print(f"signature {SIZE:,} bytes; verification {VERIFY} Keccak-f permutations in {VERIFY_CALLS} hash calls")

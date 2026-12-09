@@ -8,7 +8,7 @@ public import Proof.Transfer.VerifierMode
 @[expose] public section
 
 /-!
-# leanSphincs: the strong unforgeability (SUF-CMA) theorems
+# leanSPHINCS: the strong unforgeability (SUF-CMA) theorems
 
 The SUF-CMA game (`Model/SufCma.lean`): the game counts the work of a run by kind, and a counting mode
 says which kinds are charged to the adversary. The theorems are in the mode `{direct, verifier}`: the

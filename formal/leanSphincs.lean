@@ -415,9 +415,9 @@ public import Statements.RandomPermutationModel
 public import Statements.Security
 
 /-!
-# leanSphincs
+# leanSPHINCS
 
 `Model/`: the setting (the random permutation model, signature schemes over it, correctness, the SUF-CMA
-game and strong unforgeability). `Scheme/`: leanSphincs and its hashes over the permutation.
+game and strong unforgeability). `Scheme/`: leanSPHINCS and its hashes over the permutation.
 `Statements/`: the headline theorems. `Proof/`: the proofs.
 -/

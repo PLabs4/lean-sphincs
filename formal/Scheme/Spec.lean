@@ -6,7 +6,7 @@ public import Model.SignatureScheme
 @[expose] public section
 
 /-!
-# leanSphincs
+# leanSPHINCS
 
 The scheme, over the model's permutation `π` (Keccak-f[1600]): every hash is Keccak-256 or SHAKE256,
 the sponges of `Scheme/Keccak.lean` and `Scheme/Shake.lean` over `π`. Keys, messages and signatures
@@ -294,7 +294,7 @@ def verify (pk m sig : Bytes) : Perm Bool := do
 
 /-! ### The scheme in the model -/
 
-/-- leanSphincs with a pruning profile: a uniform 32-byte seed, messages of `MSG_LEN` bytes, and
+/-- leanSPHINCS with a pruning profile: a uniform 32-byte seed, messages of `MSG_LEN` bytes, and
 signatures as bytes. -/
 noncomputable def scheme (profile : Profile) :
     SignatureScheme (Vector UInt8 32) Bytes SecretKey (Vector UInt8 MSG_LEN) Bytes where

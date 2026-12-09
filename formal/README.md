@@ -6,7 +6,7 @@ To review the result, read the following three folders.
 |---|---|
 | [`Statements/`](Statements) | The high-level theorems (see below), of LeanSphincs. |
 | [`Model/`](Model) | The random permutation model, what a signature scheme is, correctness, strong unforgeability, the costs of the honest parties. |
-| [`Scheme/`](Scheme) | The specification of leanSphincs, and the specs of Keccak-f, Keccak-256 and SHAKE256 (`Keccak.lean`, `Shake.lean`). |
+| [`Scheme/`](Scheme) | The specification of leanSPHINCS, and the specs of Keccak-f, Keccak-256 and SHAKE256 (`Keccak.lean`, `Shake.lean`). |
 
 The proofs run on another form of the scheme (`Proof/Generic/`); `Proof/Spec/` proves that it is the scheme of
 `Scheme/Spec.lean` under the byte encoding of keys, messages and signatures.

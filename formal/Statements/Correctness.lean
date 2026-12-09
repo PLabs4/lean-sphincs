@@ -5,7 +5,7 @@ public import Proof.Correctness.Spec
 @[expose] public section
 
 /-!
-# leanSphincs: correctness
+# leanSPHINCS: correctness
 
 An adversary calls `π` and `π⁻¹` and then chooses a 32-byte seed and a 36-byte message. The signer of
 `Scheme/Spec.lean`, under the keys of that seed, returns a signature of that message that the

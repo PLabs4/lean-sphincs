@@ -113,7 +113,7 @@ example : TwoHash = SchemeHashSpec := rfl
 def keccakOnly : QueryImpl HashSpec (OracleComp TwoHash) :=
   fun x ↦ liftM (TwoHash.query (.inl x))
 
-/-- leanSphincs with the two hashes: the uniform seed, key generation, the deterministic signer, the
+/-- leanSPHINCS with the two hashes: the uniform seed, key generation, the deterministic signer, the
 verifier, and the winning condition: at most `signatureLimit` requests, and a forgery that the signer
 did not return. -/
 noncomputable def scheme : SchemeWithTwoHashes HashOutput ShakeOutput ShakeRead MasterSeed PublicKey

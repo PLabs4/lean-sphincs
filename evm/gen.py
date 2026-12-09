@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The EVM verifier of leanSphincs, its test vectors and its measured gas.
+"""The EVM verifier of leanSPHINCS, its test vectors and its measured gas.
 
     python3 scripts/check.py --write   writes src/LeanSphincs.sol and test/LeanSphincs.t.sol (needs pycryptodome)
     python3 evm/gen.py --measure       runs `forge test` and writes gas.json

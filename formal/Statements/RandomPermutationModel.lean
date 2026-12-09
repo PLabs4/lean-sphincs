@@ -5,7 +5,7 @@ public import Proof.Spec.Eager
 @[expose] public section
 
 /-!
-# leanSphincs: the random permutation model
+# leanSPHINCS: the random permutation model
 
 `Model/RandomPermutationModel.lean` runs computations against a lazily sampled ideal permutation
 (`runWithRandomPermutation`): starting with no edges, each fresh forward query `π x` draws uniformly
