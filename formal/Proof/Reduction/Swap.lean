@@ -181,18 +181,6 @@ theorem evalDist_swap {β : Type} (K : STab → SecretOutputs → ProbComp β) :
 
 /-! ### The exchanged table -/
 
-theorem secretOf_swapOut (gs : STab) (outs : SecretOutputs) (p : SecretPosition) :
-    secretOf (secretSlot p).val ((tableOf (swapOut seed parameter gs outs)).fn
-      (keygenHashInput parameter (secretDomain p) seed)) = truncateHash (outs p) := by
-  rw [tableOf_fn _ (keygen_short _ _ _), secretOf_eq (secretSlot p).isLt]
-  exact swapOut_slot seed parameter gs outs p
-
-theorem swapOut_agreement (gs : STab) (material : Material) :
-    @TableAgreement _ (tableOf (swapOut seed (SeedModel.parameter material) gs material.2)) seed material :=
-  ⟨fun lay tree leaf chain => secretOf_swapOut seed _ gs material.2 (.inl (lay, tree, leaf, chain)),
-    fun index κ leaf => secretOf_swapOut seed _ gs material.2 (.inr (.inl (index, κ, leaf))),
-    fun level => secretOf_swapOut seed _ gs material.2 (.inr (.inr level))⟩
-
 theorem swapOut_other (gs : STab) (outs : SecretOutputs) (input : TwoOracles.ShortIn IsShort)
     (hinput : ¬SeedGuess.SeedHit input.1 seed) : swapOut seed parameter gs outs input = gs input := by
   rw [← joinSlots_slotEquiv (gs input), swapOut]
@@ -201,36 +189,6 @@ theorem swapOut_other (gs : STab) (outs : SecretOutputs) (input : TwoOracles.Sho
   rw [dite_eq_right]
   rintro ⟨p, hp⟩
   exact hinput ⟨parameter, secretDomain p, congrArg (fun slot => slot.1.1) hp⟩
-
-theorem swapOut_off (gs : STab) (outs : SecretOutputs) (input : TwoOracles.ShortIn IsShort)
-    (hinput : ∀ domain, input.1 ≠ keygenHashInput parameter domain seed) :
-    swapOut seed parameter gs outs input = gs input := by
-  rw [← joinSlots_slotEquiv (gs input), swapOut]
-  congr 1
-  funext j
-  rw [dite_eq_right]
-  rintro ⟨p, hp⟩
-  exact hinput _ (congrArg (fun slot => slot.1.1) hp).symm
-
-theorem secretOf_swapOut_ots (gs : STab) (outs : SecretOutputs) (lay : Layer) (tree : TreeIndex)
-    (leaf : LeafIndex) (chain : ChainIndex) :
-    secretOf chain.val ((tableOf (swapOut seed parameter gs outs)).fn
-      (keygenHashInput parameter (.ots lay tree leaf) seed)) =
-        truncateHash (outs (.inl (lay, tree, leaf, chain))) :=
-  secretOf_swapOut seed parameter gs outs (.inl (lay, tree, leaf, chain))
-
-theorem secretOf_swapOut_fors (gs : STab) (outs : SecretOutputs) (index : Index) (κ : FTree)
-    (leaf : FLeaf) :
-    secretOf leaf.val ((tableOf (swapOut seed parameter gs outs)).fn
-      (keygenHashInput parameter (.fors index κ) seed)) =
-        truncateHash (outs (.inr (.inl (index, κ, leaf)))) :=
-  secretOf_swapOut seed parameter gs outs (.inr (.inl (index, κ, leaf)))
-
-theorem secretOf_swapOut_surrogates (gs : STab) (outs : SecretOutputs) (level : Fin maxLayerHeight) :
-    secretOf (surrogateSlot level.val) ((tableOf (swapOut seed parameter gs outs)).fn
-      (keygenHashInput parameter .surrogates seed)) =
-        truncateHash (outs (.inr (.inr level))) :=
-  secretOf_swapOut seed parameter gs outs (.inr (.inr level))
 
 /-! ### The key derivation -/
 
@@ -248,26 +206,12 @@ theorem slotOf_ne_keys (p : SecretPosition) : (slotOf seed parameter p).1 ≠ ke
   rcases p with ⟨lay, tree, leaf, chain⟩ | ⟨index, κ, leaf⟩ | level <;>
     simp [secretDomain] at hd
 
-theorem swapOut_keys (gs : STab) (outs : SecretOutputs) :
-    swapOut seed parameter gs outs (keysShort seed) = gs (keysShort seed) := by
-  rw [← joinSlots_slotEquiv (gs (keysShort seed)), swapOut]
-  congr 1
-  funext j
-  rw [dite_eq_right]
-  rintro ⟨p, hp⟩
-  exact slotOf_ne_keys seed parameter p (congrArg Prod.fst hp)
-
 theorem setKeys_keys (gs : STab) (keys : ShakeOutput) : setKeys seed gs keys (keysShort seed) = keys :=
   Function.update_self _ _ _
 
 theorem setKeys_other (gs : STab) (keys : ShakeOutput) {input : TwoOracles.ShortIn IsShort}
     (h : input ≠ keysShort seed) : setKeys seed gs keys input = gs input :=
   Function.update_of_ne h _ _
-
-theorem swapIn_setKeys (gs : STab) (keys : ShakeOutput) (outs : SecretOutputs) :
-    swapIn seed parameter (setKeys seed gs keys) outs = swapIn seed parameter gs outs := by
-  funext p
-  simp only [swapIn, setKeys_other seed gs keys (slotOf_ne_keys seed parameter p)]
 
 theorem secretOf_setKeys_swapOut (gs : STab) (outs : SecretOutputs) (keys : ShakeOutput)
     (p : SecretPosition) :
@@ -292,31 +236,10 @@ theorem fn_keysInput_setKeys (gs : STab) (keys : ShakeOutput) :
   rw [keysInput, tableOf_fn _ (keygen_short _ _ _)]
   exact setKeys_keys seed gs keys
 
-theorem tableOf_setKeys_keygen (gs : STab) (keys : ShakeOutput) {parameter' : PublicParameter}
-    {domain : KeygenDomain} (hd : domain ≠ .keys) :
-    (tableOf (setKeys seed gs keys)).fn (keygenHashInput parameter' domain seed) =
-      (tableOf gs).fn (keygenHashInput parameter' domain seed) := by
-  rw [tableOf_fn _ (keygen_short _ _ _), tableOf_fn _ (keygen_short _ _ _)]
-  refine setKeys_other seed gs keys fun h => hd ?_
-  simp only [keysShort, shortOf, Subtype.mk.injEq] at h
-  exact (keygenInput_injective h).2.1
-
 theorem setKeys_swapOut_other (gs : STab) (outs : SecretOutputs) (keys : ShakeOutput)
     (input : TwoOracles.ShortIn IsShort) (hinput : ¬SeedGuess.SeedHit input.1 seed) :
     setKeys seed (swapOut seed parameter gs outs) keys input = gs input := by
   rw [setKeys_other seed _ _ (fun h => hinput ⟨keyTag, .keys, (congrArg Subtype.val h).symm⟩),
     swapOut_other seed parameter gs outs input hinput]
-
-theorem evalDist_swapOut :
-    (do
-      let gs ← ($ᵗ STab : ProbComp STab)
-      let outs ← ($ᵗ SecretOutputs : ProbComp SecretOutputs)
-      pure (swapOut seed parameter gs outs)) =ᵈ ($ᵗ STab : ProbComp STab) := by
-  have h := evalDist_swap seed parameter (fun gs _ => (pure gs : ProbComp STab))
-  refine h.symm.trans ?_
-  calc _ =ᵈ (($ᵗ STab : ProbComp STab) >>= fun gs => (pure gs : ProbComp STab)) :=
-        EvalDistEq.bind_right _ fun gs =>
-          OracleComp.EvalDistEq.bind_const _ (pure gs : ProbComp STab)
-    _ = _ := by rw [bind_pure]
 
 end leanSphincs.Security.Absorb

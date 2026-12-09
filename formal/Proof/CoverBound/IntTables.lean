@@ -143,23 +143,6 @@ theorem min_overP (a b : ℤ) (P : ℕ) : ((min a b : ℤ) : ℚ) / 2 ^ P = min 
 
 /-! ### Tables from the moment tables -/
 
-def zipTab {α β γ : Type*} (n1 : ℕ) (f : α → β → γ) (l : List α) (l' : List β) : List γ :=
-  (List.zipWith f l l').take (n1 + 1)
-
-theorem length_zipTab {α β γ : Type*} {n1 : ℕ} {f : α → β → γ} {l : List α} {l' : List β}
-    (h : n1 + 1 ≤ l.length) (h' : n1 + 1 ≤ l'.length) : (zipTab n1 f l l').length = n1 + 1 := by
-  simp [zipTab]; omega
-
-theorem getD_zipTab {α β γ : Type*} {n1 n : ℕ} {f : α → β → γ} {l : List α} {l' : List β} {a : α} {b : β} {c : γ}
-    (h : n1 + 1 ≤ l.length) (h' : n1 + 1 ≤ l'.length) (hn : n < n1 + 1) :
-    (zipTab n1 f l l').getD n c = f (l.getD n a) (l'.getD n b) := by
-  rw [getD_eq_get (by rw [length_zipTab h h']; exact hn), getD_eq_get (by omega), getD_eq_get (by omega)]
-  simp [zipTab]
-
-theorem getD_tab {L : List ℕ} {T : List ℚ} (hT : L.map (fun x : ℕ => (x : ℚ) / 2 ^ 128) = T) {n : ℕ}
-    (hn : n < L.length) : T.getD n 0 = (L.getD n 0 : ℚ) / 2 ^ 128 := by
-  rw [← hT, getD_eq_get (by simpa using hn), getD_eq_get hn]; simp
-
 abbrev p2 (k : ℕ) : ℤ := ((2 ^ k : ℕ) : ℤ)
 
 theorem p2_pos (k : ℕ) : 0 < p2 k := by unfold p2; exact_mod_cast Nat.two_pow_pos k

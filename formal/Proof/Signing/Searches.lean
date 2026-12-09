@@ -228,16 +228,4 @@ theorem costAtMost_keyMessage (P : PublicParameter) (seed : MasterSeed) (lay : L
     exact (CostAtMost.forsKey _ _ _).bind (fun _ ↦ CostAtMost.pure _ 0)
       (by simp [keyMessageCost, hbelow])
 
-theorem keyMessage_length (P : PublicParameter) (seed : MasterSeed) (lay : Layer) (tree : TreeIndex)
-    (leaf : LeafIndex) (c : Cache) :
-    ∀ o ∈ support (roRun (Seeded.keyMessage P seed lay tree leaf : OracleComp TwoHash HashInput) c),
-      o.1.length = hashBytes := by
-  intro o ho
-  unfold Seeded.keyMessage at ho
-  split at ho <;>
-  · simp only [roRun, simulateQ_bind, simulateQ_pure, StateT.run_bind, StateT.run_pure,
-      support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at ho
-    obtain ⟨_, _, rfl⟩ := ho
-    exact bytesLE_length _ _
-
 end leanSphincs.Signing

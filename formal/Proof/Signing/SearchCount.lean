@@ -90,7 +90,7 @@ theorem romSearches_le (z Mg Mc : ℝ≥0∞) (t : ℕ) (hz : 1 ≤ z) (hzt : z 
   rw [bind_pure_comp, prEvent_map]
   exact h
 
-/-- As `slowScheme`, the flag that of a failed signature or of more than `T` search queries. -/
+/-- The scheme whose flag is that of a failed signature or of more than `T` search queries. -/
 noncomputable def searchScheme (T : ℕ) (message : Message) :
     SchemeWithTwoHashes HashOutput ShakeOutput ShakeRead MasterSeed Bool Unit Unit Unit Unit where
   sample := sampleMasterSeed

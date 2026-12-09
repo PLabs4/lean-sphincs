@@ -1,8 +1,8 @@
 module
 
 public import Proof.SmallBudget.PairGuess
-public import Proof.Own.Linear
 public import Proof.Own.Saturation
+public import Proof.SmallBudget.Linear.ForsSteps
 
 @[expose] public section
 

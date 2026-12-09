@@ -62,9 +62,4 @@ theorem seedHit_probability_le (input : HashInput) :
   rw [show Fintype.card MasterSeed = 2 ^ 256 by simp, Nat.cast_pow, Nat.cast_ofNat]
   exact ENNReal.div_le_div_right (by exact_mod_cast hcard) _
 
-/-- An adaptive choice of an input, and the next state after the reply of the equality oracle. -/
-structure Trial (σ : Type) where
-  input : HashInput
-  next : Bool → σ
-
 end leanSphincs.Security.SeedGuess

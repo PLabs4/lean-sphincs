@@ -2,14 +2,16 @@ module
 
 public import Proof.SmallBudget.Contact.Pairs
 public import Proof.SmallBudget.Contact.NearWitness
-public import Proof.SmallBudget.Contact.PaidPotential
 public import Proof.SmallBudget.Contact.RevealRate
+public import Proof.SmallBudget.Linear.Payoff
+public import Proof.CoverPotential.Game
+public import Proof.Reduction.NoRepeat
 
 @[expose] public section
 
-/-! The FORS contact potential (A4) over the recorded FORS leaf queries, the contacts (`D = digestBits`, 144):
-  `Ψ = Σ_{recorded f} cw f · (settled ? 1 : min(1, sig + coin(y) + potN(y) + y 2^-D + plw f)) +
-      2^-D Σ_{j < y} κ_j min(1, coin(j) + potN(j) + j 2^-D) + lam Lmax (live landed pairs) y`. -/
+/-! Pieces of the FORS contact potential (A4) of the scan signer (`D = digestBits`, 144): the creation
+rate (`rateS`), the mass off the identity of the group of a message (`offMass`), the coin risk (`coinRiskF`)
+and its mean after a new pair (`coinRiskF_newPair`). -/
 
 open OracleComp OracleSpec ENNReal
 
@@ -32,42 +34,11 @@ theorem pairE_min_leF (F : (DigestCall → HashOutput) → ℝ≥0∞) :
     pairE (fun a => min 1 (F a)) ≤ min 1 (pairE F) :=
   tsum_min_leF _ F
 
-theorem capped_splitF {pay κ : ℝ≥0∞} (hκ : ν ≤ pay + κ * ν) (Q : ℝ≥0∞) :
-    ν * min 1 Q ≤ pay + κ * ν * Q :=
-  calc ν * min 1 Q ≤ (pay + κ * ν) * min 1 Q := mul_le_mul_left hκ _
-    _ = pay * min 1 Q + κ * ν * min 1 Q := add_mul _ _ _
-    _ ≤ pay * 1 + κ * ν * Q :=
-        add_le_add (mul_le_mul_right (min_le_left _ _) _) (mul_le_mul_right (min_le_right _ _) _)
-    _ = pay + κ * ν * Q := by rw [mul_one]
-
-theorem capped_split1F {pay κ : ℝ≥0∞} (hκ : ν ≤ pay + κ * ν) (Q : ℝ≥0∞) :
-    ν * min 1 Q ≤ pay + κ * ν * min 1 Q :=
-  calc ν * min 1 Q ≤ (pay + κ * ν) * min 1 Q := mul_le_mul_left hκ _
-    _ = pay * min 1 Q + κ * ν * min 1 Q := add_mul _ _ _
-    _ ≤ pay * 1 + κ * ν * min 1 Q := add_le_add (mul_le_mul_right (min_le_left _ _) _) le_rfl
-    _ = pay + κ * ν * min 1 Q := by rw [mul_one]
-
-theorem min_one_add_le_addF (a b : ℝ≥0∞) : min 1 (a + b) ≤ a + min 1 b := by
-  rcases le_total 1 b with h | h
-  · rw [min_eq_left h]
-    exact le_trans (min_le_left _ _) le_add_self
-  · rw [min_eq_right h]
-    exact min_le_right _ _
-
-theorem pairE_sum_range (n : ℕ) (F : (DigestCall → HashOutput) → ℕ → ℝ≥0∞) :
-    pairE (fun a => ∑ j ∈ Finset.range n, F a j) = ∑ j ∈ Finset.range n, pairE fun a => F a j := by
-  unfold pairE
-  simp only [Finset.mul_sum]
-  rw [Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
-
 /-! ### The potential -/
 
 section DefsA4
 
 variable (K : Ctx) (data : PublicData) (wbar : ℝ≥0∞) (κ : ℕ → ℝ≥0∞) (Fail : Finset (Fin (2 ^ subtreeHeight)))
-
-/-- The reveal rate of the remaining signatures. -/
-noncomputable def sigRiskF (L : QueryLog SigningSpec) : ℝ≥0∞ := ((signatureLimit - L.length : ℕ) : ℝ≥0∞) * revRate
 
 /-- The creation rate of the scan signer: `(2 − landing)/2^D` per query. -/
 noncomputable def rateS : ℝ≥0∞ := (Fintype.card Randomness : ℝ≥0∞)⁻¹ * ((1 - landing) + 1)
@@ -81,35 +52,6 @@ noncomputable def offMass (parameter : PublicParameter) (data : PublicData) (s :
 noncomputable def coinRiskF (s : State) (Ms : List Message) (L : QueryLog SigningSpec) (budget : ℕ) : ℝ≥0∞ :=
   ((live L Ms).map fun m => offMass K.p data s m).sum + budget * rateS
 
-/-- The near potential: one coin, subtree-free near witness, baseline zero, no gate. -/
-noncomputable def potNF (s : State) (P : List Pair) (Ms : List Message) (L : QueryLog SigningSpec)
-    (d : Multiset View) (k : ℕ) : ℝ≥0∞ :=
-  potG K.p data witnessNear wbar 0 Fail (fun _ => False) s P Ms L d k
-
-/-- The capped coefficient of an unsettled contact `f`. -/
-noncomputable def coefP (s : State) (P : List Pair) (Ms : List Message) (L : QueryLog SigningSpec)
-    (d : Multiset View) (budget : ℕ) (f : FIn) : ℝ≥0∞ :=
-  min 1 (sigRiskF L + coinRiskF K data s Ms L budget + potNF K data wbar Fail s P Ms L d budget +
-    (budget : ℝ≥0∞) * ν + K.plw s f)
-
-/-- The capped risk at the level `k` below the budget: coin risk, near forecast and future-pair risk. -/
-noncomputable def levelF (s : State) (P : List Pair) (Ms : List Message) (L : QueryLog SigningSpec)
-    (d : Multiset View) (k : ℕ) : ℝ≥0∞ :=
-  min 1 (coinRiskF K data s Ms L k + potNF K data wbar Fail s P Ms L d k + (k : ℝ≥0∞) * ν)
-
-noncomputable def psiCoreF : PotF := fun s P Ms L d R budget =>
-  if signatureLimit < L.length then 0
-  else K.wsum (fun f => gA R (coefP K data wbar Fail s P Ms L d budget f) f) s +
-    ν * ∑ j ∈ Finset.range budget, κ j * levelF K data wbar Fail s P Ms L d j
-
-/-- The contact potential, with the cap term of the landed pairs of unsigned messages. -/
-noncomputable def psiF (Lmax : ℕ) : PotF := fun s P Ms L d R budget =>
-  psiCoreF K data wbar κ Fail s P Ms L d R budget + lam Lmax (livePairs L P).length budget
-
-/-- The near forecast of a new pair at the start of the run. -/
-noncomputable def startNearF (k : ℕ) : ℝ≥0∞ :=
-  creations Finset.univ landing (fun I => virtualOnce Finset.univ wbar (excessW witnessNear 0) signatureLimit I 0) k []
-
 end DefsA4
 
 section Basic
@@ -120,13 +62,6 @@ theorem coinRiskF_mono (data : PublicData) (s : State) (Ms : List Message) (L : 
     (h : k ≤ k') : coinRiskF K data s Ms L k ≤ coinRiskF K data s Ms L k' := by
   unfold coinRiskF
   gcongr
-
-theorem potNF_mono (data : PublicData) (wbar : ℝ≥0∞) (Fail : Finset (Fin (2 ^ subtreeHeight))) (hw : wbar ≤ 1)
-    (s : State) (P : List Pair) (hPl : ∀ q ∈ P, LandedIn K.p data s q) (Ms : List Message)
-    (L : QueryLog SigningSpec) (d : Multiset View) {k k' : ℕ} (h : k ≤ k') :
-    potNF K data wbar Fail s P Ms L d k ≤ potNF K data wbar Fail s P Ms L d k' :=
-  potG_grow wbar 0 Fail witnessNear_props (fun _ _ _ h => h) hw ENNReal.zero_ne_top (Extends.refl s)
-    (fun _ => rfl) (fun _ _ _ => rfl) hPl Ms L d h
 
 end Basic
 
@@ -246,41 +181,12 @@ theorem offSum_addMsg {s : State} {Ms : List Message} (hM : MInv parameter data 
 
 end OffMass
 
-/-! ### The steps and the start -/
-
-/-- The drops of the level weights below `y`: a new pair moves every level down by one. -/
-noncomputable def dropK (κ : ℕ → ℝ≥0∞) (y : ℕ) : ℝ≥0∞ := ∑ j ∈ Finset.range y, (κ j - κ (j + 1))
-
-/-- The weights of the trace paid to the contact potential, at FORS leaf queries and message-digest queries. -/
-noncomputable def wA4 (K : Ctx) (κ payB : ℕ → ℝ≥0∞) : Entry HashInput → ℕ → ℝ≥0∞
-  | .inl x, y => (if IsFleafIn K.p x then ν * ((signatureLimit : ℝ≥0∞) * revRate) + payB (y - 1) else 0) +
-      (if IsMsgInput x then ν * dropK κ (y - 1) else 0)
-  | .inr _, _ => 0
-
-theorem wA4_newPair (K : Ctx) (data : PublicData) (κ payB : ℕ → ℝ≥0∞) (p : Pair) (call : DigestCall) (y : ℕ) :
-    ν * dropK κ (y - 1) ≤ wA4 K κ payB (.inl (pblk K.p data p call)) y := by
-  simp only [wA4]
-  rw [ite_eq_left (msgInput_digestInput K.p data.root p.1 p.2 call)]
-  exact le_add_self
+/-! ### A new pair -/
 
 section NewPair
 
 variable (K : Ctx) (data : PublicData) (wbar : ℝ≥0∞) (κ : ℕ → ℝ≥0∞) (Fail : Finset (Fin (2 ^ subtreeHeight))) (Qtot : ℕ)
   (model : HiddenRows.Model HashInput HashOutput Address Coordinate)
-
-theorem potNF_newPair (hw : wbar ≤ 1) {s : State} {P : List Pair} {Ms : List Message} (hP : PInv K.p data s P)
-    (hM : MInv K.p data s Ms) {p : Pair}
-    (hp0 : s.cache (pblk K.p data p firstCall) = none) (L : QueryLog SigningSpec)
-    (hrate : MsgLive L p.1 → Rate K.p data wbar s p.1) (d : Multiset View) (j : ℕ) :
-    pairE (fun u => potNF K data wbar Fail (withPair K.p data s p u) (addPair P p u) (addMsg Ms p.1) L d j) ≤
-      potNF K data wbar Fail s P Ms L d (j + 1) := by
-  unfold potNF potG
-  by_cases hL : False ∨ signatureLimit < L.length
-  · simp only [ite_eq_left hL, pairE_const, le_refl]
-  · simp only [ite_eq_right hL]
-    have h := coreG_newPair wbar 0 Fail witnessNear_props hw ENNReal.zero_ne_top hP hM hp0 L hrate d
-      (signatureLimit - L.length) j
-    rwa [add_zero] at h
 
 theorem coinRiskF_newPair {s : State} {Ms : List Message} (hM : MInv K.p data s Ms) (L : QueryLog SigningSpec)
     (p : Pair) (hp0 : s.cache (pblk K.p data p firstCall) = none) (y : ℕ) :
@@ -295,39 +201,5 @@ theorem coinRiskF_newPair {s : State} {Ms : List Message} (hM : MInv K.p data s 
     _ = _ := by push_cast; ring
 
 end NewPair
-
-section Start
-
-variable (K : Ctx) (data : PublicData) (wbar : ℝ≥0∞) (κ : ℕ → ℝ≥0∞) (Fail : Finset (Fin (2 ^ subtreeHeight)))
-
-theorem potNF_start (known : HiddenReveal.Knowledge Coordinate) (total : ℕ) :
-    potNF K data wbar Fail (DebtState.start K.initial known) [] [] [] 0 total =
-      total * (startNearF wbar total + failMass Fail) + signatureLimit * failMass Fail := by
-  unfold potNF potG
-  rw [ite_eq_right (by simp)]
-  unfold coreG
-  simp only [List.map_nil, List.sum_nil, zero_add, List.length_nil, Nat.sub_zero]
-  rfl
-
-/-- The contact potential at the start: the capped risks of the levels below the budget and the cap term. -/
-theorem psiF_start (Lmax : ℕ) (known : HiddenReveal.Knowledge Coordinate) (total : ℕ) :
-    psiF K data wbar κ Fail Lmax (DebtState.start K.initial known) [] [] [] 0 [] total =
-      ν * ∑ j ∈ Finset.range total, κ j * min 1 ((j : ℝ≥0∞) * rateS +
-        ((j : ℝ≥0∞) * (startNearF wbar j + failMass Fail) + signatureLimit * failMass Fail) + (j : ℝ≥0∞) * ν) +
-        lam Lmax 0 total := by
-  unfold psiF psiCoreF
-  rw [ite_eq_right (by simp)]
-  have hw0 : ∀ g, K.wsum g (DebtState.start K.initial known) = 0 := fun g => by
-    unfold Ctx.wsum
-    refine Finset.sum_eq_zero fun f _ => ?_
-    rw [ite_eq_right]
-    intro h
-    cases h
-  rw [hw0, zero_add]
-  unfold levelF coinRiskF live
-  simp only [potNF_start, List.filter_nil, List.map_nil, List.sum_nil, zero_add]
-  rfl
-
-end Start
 
 end leanSphincs.Security.ForsPotential

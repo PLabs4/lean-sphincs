@@ -242,9 +242,6 @@ theorem reverseBytes_reverseBytes (value : Digest) : reverseBytes (reverseBytes 
       rw [reverseBytes_byte value (by omega), show hashBytes - 1 - (hashBytes - 1 - k) = k by omega]
   rw [h, sum_digits_eq_mod, ← two_pow_digestBits_eq, Nat.mod_eq_of_lt value.isLt]
 
-theorem reverseBytes_injective : Function.Injective (reverseBytes : Digest → Digest) :=
-  Function.LeftInverse.injective reverseBytes_reverseBytes
-
 /-- The first `n` bytes of an output as a big-endian integer: its hash value, bytes reversed. -/
 theorem truncateHashBE_eq (u : HashOutput) : truncateHashBE u = reverseBytes (truncateHash u) := by
   apply BitVec.eq_of_toNat_eq

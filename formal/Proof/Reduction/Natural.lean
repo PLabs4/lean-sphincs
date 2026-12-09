@@ -344,14 +344,4 @@ theorem simulateQ_tableImpl_sign [ShakeTable] (sk : Seeded.SecretKey) (message :
       (Seeded.sign sk message : OracleComp HashSpec (Option Signature)) :=
   tableHom.map_sign sk message
 
-theorem simulateQ_tableImpl_liftM [ShakeTable] {α : Type} (x : OracleComp HashSpec α) :
-    simulateQ tableImpl (liftM x : OracleComp HashesSpec α) = x := by
-  induction x using OracleComp.inductionOn with
-  | pure value => simp only [liftM_pure, simulateQ_pure]
-  | query_bind input next ih =>
-      rw [liftM_bind, simulateQ_bind]
-      change simulateQ tableImpl (liftM (HashesSpec.query (.inl input))) >>= _ = _
-      rw [simulateQ_spec_query]
-      exact bind_congr ih
-
 end leanSphincs.Security.Natural

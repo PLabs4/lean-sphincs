@@ -224,18 +224,4 @@ theorem two_hashBytes_le : 2 * hashBytes ≤ hashBytes * numChains := by
   have := Nat.mul_le_mul_left hashBytes numChains_ge
   omega
 
-theorem hashBytes_le_mul : hashBytes ≤ hashBytes * numChains := by
-  have := two_hashBytes_le
-  omega
-
-theorem messageDigestInput_ne_keygen (parameter parameter' : PublicParameter) (root : Digest)
-    (message : Message) (randomness : Randomness) (domain : KeygenDomain)
-    (seed : MasterSeed) :
-    messageDigestInput parameter root message randomness ≠ keygenHashInput parameter' domain seed := by
-  intro h
-  have := congrArg List.length h
-  rw [messageDigestInput_length', keygenHashInput_length'] at this
-  have := hashBytes_eq
-  omega
-
 end leanSphincs.Security

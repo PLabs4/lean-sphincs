@@ -24,7 +24,6 @@ set_option maxRecDepth 10000
 set_option linter.constructorNameAsVariable false
 attribute [local instance] Classical.propDecidable
 
-
 open Completeness SeedModel _root_.leanSphincs.Security.Graph Assembly Reduce Internalize in
 attribute [local instance] sampleCellFintypeInst sampleCellDecEq hiddenTableSampleable highsSampleable
   remainingSampleable
@@ -101,73 +100,6 @@ theorem targetingA_msgF (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (hi
   split_ifs
   · rfl
   · exact sampleTargeting_msg keyOutput fixed highs remaining results x h
-
-theorem probEvent_le_endValueF (payoff : (Coordinate → Digest) → State → ℝ≥0∞) (s : State)
-    (E : (Coordinate → Digest) → Prop) (h : ∀ T, E T → payoff T s = 1) :
-    Pr{let x ← completion s.known}[E x] ≤ endValue payoff s := by
-  rw [OracleComp.prEvent_eq_tsum_ite]
-  unfold endValue
-  refine tsum_le_tsum fun T => ?_
-  split_ifs with hT
-  · rw [h T hT, mul_one]
-  · exact bot_le
-
-theorem revRate_eq : revRate = ENNReal.ofReal (2 * ((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) := by
-  unfold revRate
-  rw [ENNReal.ofReal_mul zero_le_two, ENNReal.ofReal_ofNat, ← ENNReal.ofReal_natCast,
-    ENNReal.ofReal_inv_of_pos (by positivity)]
-  push_cast
-  norm_num
-
-theorem arm_splitF (κ : ℝ) : ν ≤ ν * ENNReal.ofReal (1 - κ) + ENNReal.ofReal κ * ν :=
-  calc ν = ν * ENNReal.ofReal ((1 - κ) + κ) := by rw [sub_add_cancel, ENNReal.ofReal_one, mul_one]
-    _ ≤ ν * (ENNReal.ofReal (1 - κ) + ENNReal.ofReal κ) := mul_le_mul_right ENNReal.ofReal_add_le _
-    _ = _ := by ring
-
-theorem arm_paysF (ρ x κ : ℝ) (hκ1 : κ ≤ 1)
-    (hκ : 2 - ρ + x + 2 * (signatureLimit : ℝ) * (((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) ≤ κ) :
-    ν * ((signatureLimit : ℝ≥0∞) * revRate) + ν * ENNReal.ofReal (1 - κ) ≤
-      ENNReal.ofReal ((ρ - 1 - x) / 2 ^ digestBits) := by
-  have hm : (0 : ℝ) ≤ (signatureLimit : ℝ) * (2 * ((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) := by positivity
-  have hν : (0 : ℝ) ≤ ((2 : ℝ) ^ digestBits)⁻¹ := by positivity
-  have h1 : (0 : ℝ) ≤ 1 - κ := by linarith
-  rw [ν_eq_ofReal, revRate_eq, ← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (Nat.cast_nonneg _),
-    ← ENNReal.ofReal_mul hν, ← ENNReal.ofReal_mul hν, ← ENNReal.ofReal_add (mul_nonneg hν hm) (mul_nonneg hν h1)]
-  refine ENNReal.ofReal_le_ofReal ?_
-  rw [div_eq_inv_mul, ← mul_add]
-  exact mul_le_mul_of_nonneg_left (by linarith) hν
-
-theorem startNearF_mono {wbar : ℝ≥0∞} (hw : wbar ≤ 1) {j k : ℕ} (hjk : j ≤ k) :
-    startNearF wbar j ≤ startNearF wbar k := by
-  unfold startNearF
-  exact creations_mono_count Finset.univ_nonempty landing_le_one
-    (fun v I => virtualOnce_le_consM hw (excessW_props witnessNear_props ENNReal.zero_ne_top).1 signatureLimit I v 0)
-    (fun _ _ h => virtualOnce_perm signatureLimit h 0) hjk []
-
-theorem min_one_add_leF (a b : ℝ≥0∞) : min 1 (a + b) ≤ min 1 a + b := by
-  rcases le_total 1 a with h | h
-  · rw [min_eq_left h]
-    exact le_trans (min_le_left _ _) le_self_add
-  · rw [min_eq_right h]
-    exact min_le_right _ _
-
-theorem rateS_eqF : rateS = ENNReal.ofReal ((2 - 1 / (H0.scanM : ℝ)) / 2 ^ digestBits) := by
-  have hM : (1 : ℝ) ≤ (H0.scanM : ℝ) := by exact_mod_cast H0.scanM_pos
-  have h1M : (0 : ℝ) ≤ 1 - 1 / (H0.scanM : ℝ) := by
-    rw [sub_nonneg, div_le_one (by linarith)]; exact hM
-  have hc : (Fintype.card Randomness : ℝ≥0∞)⁻¹ = ENNReal.ofReal (1 / 2 ^ digestBits) := by
-    rw [GraphView.card_randomness, one_div, ENNReal.ofReal_inv_of_pos (by positivity)]
-    congr 1
-    rw [← ENNReal.ofReal_natCast]
-    congr 1
-    norm_num
-  have hl1 : (1 : ℝ≥0∞) - landing = ENNReal.ofReal (1 - 1 / (H0.scanM : ℝ)) := by
-    rw [H0.landing_eq_M, ENNReal.ofReal_sub _ (by positivity), ENNReal.ofReal_one]
-  unfold rateS
-  rw [hc, hl1, ← ENNReal.ofReal_one, ← ENNReal.ofReal_add h1M (by norm_num),
-    ← ENNReal.ofReal_mul (by positivity)]
-  congr 1
-  ring
 
 end Helpers
 

@@ -24,11 +24,6 @@ instance : LawfulMonad Counted := LawfulMonad.mk'
 /-- The value and the count. -/
 def Counted.run {α : Type} (x : Counted α) : α × ℕ := x
 
-theorem Counted.pure_def {α : Type} (a : α) : (pure a : Counted α) = (a, 0) := rfl
-
-theorem Counted.bind_def {α β : Type} (x : Counted α) (f : α → Counted β) :
-    x >>= f = ((f x.1).1, x.2 + (f x.1).2) := rfl
-
 /-- Two hash functions with the permutation calls of the sponges: `⌊n / 136⌋ + 1` for Keccak-256 of
 `n` bytes, and `⌊(L - 1) / 136⌋` more for SHAKE256 read to `L` bytes. -/
 def counted (H : Hashes Id) : Hashes Counted where

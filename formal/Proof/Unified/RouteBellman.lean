@@ -2,7 +2,8 @@ module
 
 public import Proof.Unified.RouteOnlyA
 public import Proof.Unified.UnarmedA4
-public import Proof.Own.RouteSmall
+public import Proof.SmallBudget.Closing
+public import Proof.Own.PairGuess
 
 @[expose] public section
 
@@ -13,8 +14,7 @@ Combines:
 - Unarmed FORS contact potential `psiU` (for `f ∉ F_arm`, armed only when `K.Armed s ∨ NearAny (livePV ...) d`),
 - Zero-cost `FCov` + `hExtraRate` compensation for unarmed FORS leaf queries.
 
-Eliminates `κ`, `dropK`, `levelF`, and `payAdv`, proving `small_seedFree_boundBellman` with a single
-induction over the entire game. -/
+Proves `small_seedFree_boundBellman` with a single induction over the entire game. -/
 
 open OracleComp OracleSpec ENNReal
 
@@ -117,11 +117,6 @@ theorem FBellmanU_eq_one_of_cover (s_cap B_min : ℝ≥0∞) (p r : ℕ) {P : Li
   have hn : NearAny P d := let ⟨pv, hpv, hc⟩ := h; ⟨pv, hpv, nearAll_of_coverAll hc⟩
   unfold FBellmanU SBellmanU SOnlyA SDelta
   rw [ite_eq_left h, ite_eq_left hn, zero_mul, zero_mul, add_zero, tsub_zero]
-
-theorem FBellmanU_eq_FOnlyA_of_near (s_cap B_min : ℝ≥0∞) (p r : ℕ) {P : List PV} {d : Multiset View}
-    (h : NearAny P d) : FBellmanU s_cap B_min p r P d = FOnlyA p r P d := by
-  unfold FBellmanU SBellmanU FOnlyA SOnlyA SDelta
-  rw [ite_eq_left h, zero_mul, add_zero]
 
 theorem FBellmanU_monoP (s_cap B_min : ℝ≥0∞) (p r : ℕ) : MonoP (FBellmanU s_cap B_min p r) where
   monoP := fun {P₁ P₂} hsub d => by

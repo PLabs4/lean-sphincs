@@ -201,16 +201,6 @@ theorem runK_expand {α : Type} (G : OracleComp KSpecH α) :
     runWithRandomPermutation (simulateQ expand G) = runKH G := by
   rw [runWithRandomPermutation, runKH, ← QueryImpl.simulateQ_compose, kImpl_compose_expand]
 
-theorem simulateQ_expand_embed {α : Type} (A : OracleComp RandomPermutationOracles α) :
-    simulateQ expand (simulateQ embed A) = A := by
-  rw [← QueryImpl.simulateQ_compose]
-  conv_rhs => rw [← simulateQ_id' A]
-  congr 1
-  funext t
-  rcases t with n | q
-  · simp [embed, expand]
-  · simp [embed, expand]
-
 theorem isWeightBound_expand {α : Type} {G : OracleComp KSpecH α} {Q : ℕ}
     (h : QueryCostAtMost G permCallsH Q) :
     QueryCostAtMost (simulateQ expand G) permutationCallCost Q := by

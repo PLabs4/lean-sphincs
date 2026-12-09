@@ -6,7 +6,7 @@ public import Proof.Unified.Bellman
 @[expose] public section
 
 /-! Per-class step inequalities for `coreWeight` and `(Armed, contactCount)`:
-  - `coreWeight_record_nonFleaf` / `coreWeight_record_fleaf_fresh`
+  - `coreWeight_record_fleaf_fresh`
   - `coreWeight_readOutside_other`
   - `coreWeight_readOutside_fleaf_tracked` / `coreWeight_readOutside_fleaf_untracked`
   - `coreWeight_readOutside_isA`
@@ -36,17 +36,6 @@ theorem nu_eq_one_div_space : ν = 1 / space := by
   unfold ν space
   rw [one_div]
 
-theorem coreWeight_mul_prob_tsum {β : Type} (c : ℝ≥0∞) (step : ProbComp β) (f : β → ℝ≥0∞)
-    (h : ∀ x ∈ support step, c ≤ f x) :
-    c ≤ ∑' x, Pr{let y ← step}[y = x] * f x := by
-  calc c = (∑' x, Pr{let y ← step}[y = x]) * c := by rw [OracleComp.tsum_prEvent_eq_one, one_mul]
-    _ = ∑' x, Pr{let y ← step}[y = x] * c := by rw [ENNReal.tsum_mul_right]
-    _ ≤ ∑' x, Pr{let y ← step}[y = x] * f x := by
-        refine tsum_le_tsum fun x => ?_
-        by_cases hx : x ∈ support step
-        · exact mul_le_mul_right (h x hx) _
-        · rw [(prEvent_eq_zero_of_not_mem_support _) hx, zero_mul, zero_mul]
-
 theorem tsum_trunc_eq_meanD (G : Digest → ℝ≥0∞) :
     (∑' u, Pr{let x ← ($ᵗ HashOutput : ProbComp HashOutput)}[x = u] * G (truncateHash u)) = meanD G :=
   mean_trunc G
@@ -75,21 +64,6 @@ theorem meanD_ite_not_eq (v : Digest) (c : ℝ≥0∞) :
   simpa only [Finset.mem_singleton, Finset.card_singleton, Nat.cast_one] using h
 
 /-! ### Recording a guess -/
-
-theorem coreWeight_record_nonFleaf (K : Ctx) {s : St} (F_arm : Set FIn) (g : Coordinate × Digest)
-    (hc : s.known g.1 = none) (probes : ℕ)
-    (hcnt : (jointDebts K s F_arm g.1).encard ≤ probes) (hp : (probes : ℝ) < spaceReal)
-    (_hnf : ∀ f : FIn, (f.inC, f.v) ≠ g) :
-    probeFactor probes * coreWeight K s F_arm ≤ coreWeight K (s.record g) F_arm := by
-  have hw := jointWeight_record_general K s F_arm F_arm g hc probes hcnt hp
-    (fleafRealized_record_imp K s F_arm g) (fleafDebts_record_sub K s F_arm g)
-  have hwots : K.WotsBad (s.record g) ↔ K.WotsBad s := Iff.rfl
-  unfold coreWeight
-  rw [uaSurvival_record]
-  simp only [hwots]
-  calc probeFactor probes * (jointWeight K s F_arm * (if K.WotsBad s then 0 else 1) * uaSurvival K s)
-      = (probeFactor probes * jointWeight K s F_arm) * (if K.WotsBad s then 0 else 1) * uaSurvival K s := by ring
-    _ ≤ _ := mul_le_mul_left (mul_le_mul_left hw _) _
 
 theorem coreWeight_record_fleaf_fresh (K : Ctx) {s : St} (F_arm : Set FIn) (f : FIn)
     (hx : s.cache (f.input K.p) = none)
@@ -736,8 +710,6 @@ theorem ccFactor_le_one (K : Ctx) (s : St) (r : ℕ) : ccFactor K s r ≤ 1 := b
   · exact pow_le_one' ccStep_le_one r
   · exact zero_le_one
 
-theorem ccFactor_zero (K : Ctx) (s : St) : ccFactor K s 0 ≤ 1 := ccFactor_le_one K s 0
-
 theorem ccFactor_anti_r (K : Ctx) (s : St) (r : ℕ) : ccFactor K s (r + 1) ≤ ccFactor K s r := by
   unfold ccFactor
   split_ifs
@@ -824,10 +796,6 @@ theorem coreWeightB_start (K : Ctx) (known : Knowledge Coordinate) (r : ℕ) :
   unfold coreWeightB ccFactor
   rw [coreWeight_start K known, hcc, ite_eq_left rfl, mul_one]
 
-theorem coreWeightB_anti_r (K : Ctx) (s : St) (F_arm : Set FIn) (r : ℕ) :
-    coreWeightB K s F_arm (r + 1) ≤ coreWeightB K s F_arm r :=
-  mul_le_mul_right (ccFactor_anti_r K s r) _
-
 theorem coreWeightB_expose_mean (K : Ctx) (s : St) (F_arm : Set FIn) (r : ℕ)
     (c : Coordinate) (hc : s.known c = none) :
     (∑' v, Pr{let x ← ($ᵗ Digest : ProbComp Digest)}[x = v] * coreWeightB K (s.expose c v) F_arm r) =
@@ -869,15 +837,6 @@ theorem coreWeightB_store_digest (K : Ctx) {s : St} {x : HashInput} (u : HashOut
     (hk : K.tg.kind x = .none) :
     coreWeightB K (s.store x u) F_arm r = coreWeightB K s F_arm r :=
   coreWeightB_store_digest_any K u F_arm r hd hk
-
-theorem coreWeightB_record_nonFleaf (K : Ctx) {s : St} (F_arm : Set FIn) (r : ℕ) (g : Coordinate × Digest)
-    (hc : s.known g.1 = none) (probes : ℕ)
-    (hcnt : (jointDebts K s F_arm g.1).encard ≤ probes) (hp : (probes : ℝ) < spaceReal)
-    (_hnf : ∀ f : FIn, (f.inC, f.v) ≠ g) :
-    probeFactor probes * coreWeightB K s F_arm r ≤ coreWeightB K (s.record g) F_arm r := by
-  unfold coreWeightB
-  rw [ccFactor_record, ← mul_assoc]
-  exact mul_le_mul_left (coreWeight_record_nonFleaf K F_arm g hc probes hcnt hp _hnf) _
 
 theorem coreWeightB_record_fleaf_fresh (K : Ctx) {s : St} (F_arm : Set FIn) (r : ℕ) (f : FIn)
     (hx : s.cache (f.input K.p) = none)
@@ -1226,10 +1185,6 @@ theorem coreLB_or (K : Ctx) {s : St} {F_arm : Set FIn} {m x : ℕ} (h : CoreLB K
   · left; unfold coreWeight jointWeight JointRealized; rw [ite_eq_left (Or.inr h3)]; simp
   exact Or.inr (h ⟨h1, h2, h3⟩)
 
-theorem coreLB_start (K : Ctx) (known : Knowledge Coordinate) (x : ℕ) :
-    CoreLB K (DebtState.start K.initial known) ∅ 0 x := fun _ => by
-  rw [pow_zero, coreWeight_start]
-
 theorem coreLB_mono_m (K : Ctx) {s : St} {F_arm : Set FIn} {m m' x : ℕ} (hm : m ≤ m') (hx : (x : ℝ) < spaceReal)
     (h : CoreLB K s F_arm m x) : CoreLB K s F_arm m' x := fun hok =>
   (pow_le_pow_of_le_one bot_le (probeFactor_le_one x hx) hm).trans (h hok)
@@ -1283,28 +1238,6 @@ theorem coreLB_expose (K : Ctx) {s : St} {F_arm : Set FIn} {m x : ℕ} (c : Coor
     rw [jointSurvival_expose K s F_arm c v hc]
     exact mul_le_of_le_one_left' (by unfold jointFactor; exact tsub_le_self)
   exact mul_le_mul_left (mul_le_mul_left h1 1) _
-
-theorem coreLB_record_nonFleaf (K : Ctx) {s : St} {F_arm : Set FIn} {m p x : ℕ} (g : Coordinate × Digest)
-    (hc : s.known g.1 = none)
-    (hcnt : (jointDebts K s F_arm g.1).encard ≤ p) (hpx : p ≤ x) (hx : (x : ℝ) < spaceReal)
-    (hnf : ∀ f : FIn, (f.inC, f.v) ≠ g) (h : CoreLB K s F_arm m x) :
-    CoreLB K (s.record g) F_arm (m + 1) x := by
-  rintro ⟨hr', hw', hf'⟩
-  have hr : ¬Realized K.tg K.initial s := fun hr0 => hr' ((realized_record K.tg K.initial s g hc).2 hr0)
-  have hw : ¬K.WotsBad s := hw'
-  have hf : ¬FleafRealized K s F_arm := by
-    intro hf0; apply hf'
-    obtain ⟨f, hfa, hfc⟩ := hf0
-    refine ⟨f, ?_, hfc⟩
-    rcases hfa with ha | hnr
-    · exact Or.inl ha
-    · exact Or.inr fun hrec => hnr (by
-        simp only [Ctx.Recd, DebtState.record, List.mem_cons] at hrec
-        exact hrec.resolve_left (hnf f))
-  have hp : (p : ℝ) < spaceReal := lt_of_le_of_lt (by exact_mod_cast hpx) hx
-  calc probeFactor x ^ (m + 1) = probeFactor x * probeFactor x ^ m := pow_succ' _ m
-    _ ≤ probeFactor p * coreWeight K s F_arm := mul_le_mul' (probeFactor_anti hpx hx) (h ⟨hr, hw, hf⟩)
-    _ ≤ coreWeight K (s.record g) F_arm := coreWeight_record_nonFleaf K F_arm g hc p hcnt hp hnf
 
 theorem coreLB_record_fleaf_fresh (K : Ctx) {s : St} {F_arm : Set FIn} {m p x : ℕ} (f : FIn)
     (hxf : s.cache (f.input K.p) = none) (hc : s.known f.inC = none)

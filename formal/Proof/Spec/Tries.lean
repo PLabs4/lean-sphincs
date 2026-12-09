@@ -53,10 +53,6 @@ theorem fst_counted {α : Type} (oa : OracleComp TwoHash α) :
   simp only [simulateQ_map] at h
   exact h
 
-theorem fval_pure {α : Type} (a : α) : fval f T (pure a : OracleComp TwoHash α) = a := rfl
-
-theorem fcnt_pure {α : Type} (a : α) : fcnt f T (pure a : OracleComp TwoHash α) = 0 := rfl
-
 theorem fval_bind {α β : Type} (oa : OracleComp TwoHash α) (g : α → OracleComp TwoHash β) :
     fval f T (oa >>= g) = fval f T (g (fval f T oa)) := by
   unfold fval

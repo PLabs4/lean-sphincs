@@ -202,19 +202,6 @@ theorem termP_mono_k (hw : w ≤ 1) {F : List PV → Multiset View → ℝ≥0�
     (fun v I => grpAllP_le_of_le s (fun P' e => virtualOnce_le_consM hw (hF.monoD P') n I v e) _ P d)
     (fun _ _ h => grpAllP_congr s (live L Ms) (fun _ e => virtualOnce_perm n h e) P d) hk []
 
-theorem termP_mono_P (hw : w ≤ 1) {F : List PV → Multiset View → ℝ≥0∞} (hF : MonoP F)
-    (s : State) (Ms : List Message) (L : QueryLog SigningSpec)
-    {P₁ P₂ : List PV} (hP : ∀ x ∈ P₁, x ∈ P₂) (d : Multiset View) (n k : ℕ) :
-    termP parameter data w s Ms L F P₁ d n k ≤ termP parameter data w s Ms L F P₂ d n k :=
-  creations_mono (fun I => (grpAllP_monoP s (virtualOnce_monoP hw hF n I) (live L Ms)).monoP hP d) k []
-
-theorem termP_congr_P (hw : w ≤ 1) {F : List PV → Multiset View → ℝ≥0∞} (hF : MonoP F)
-    (s : State) (Ms : List Message) (L : QueryLog SigningSpec)
-    {P₁ P₂ : List PV} (hP : ∀ x, x ∈ P₁ ↔ x ∈ P₂) (d : Multiset View) (n k : ℕ) :
-    termP parameter data w s Ms L F P₁ d n k = termP parameter data w s Ms L F P₂ d n k :=
-  le_antisymm (termP_mono_P hw hF s Ms L (fun x hx => (hP x).1 hx) d n k)
-    (termP_mono_P hw hF s Ms L (fun x hx => (hP x).2 hx) d n k)
-
 theorem termP_of_indep (s : State) (Ms : List Message) (L : QueryLog SigningSpec)
     (G : Multiset View → ℝ≥0∞) (P : List PV) (d : Multiset View) (n k : ℕ) :
     termP parameter data w s Ms L (fun _ e => G e) P d n k =

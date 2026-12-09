@@ -157,12 +157,6 @@ theorem surrogateTable_apply (parameter : PublicParameter) (seed : MasterSeed) (
     surrogateSlot_of_le hlow hlt]
   exact secretOf_shakePrefix_surrogates _ (by rw [← hsub, ← layerHeight_top]; omega)
 
-/-- A whole layer has no surrogate. -/
-theorem surrogateTable_of_not_lt (parameter : PublicParameter) (seed : MasterSeed) (lay : Layer)
-    (h : ¬keptHeight lay < layerHeight lay) :
-    surrogateTable f parameter seed lay = fun _ => 0 := by
-  simp only [surrogateTable, surrogates, ite_eq_right h, evalWithAnswerFn_pure]
-
 theorem eval_treePath (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
     (seed : MasterSeed) (leaf : LeafIndex) (level : Fin (layerHeight lay)) :
     evalWithAnswerFn f (Seeded.treePath parameter lay tree seed leaf

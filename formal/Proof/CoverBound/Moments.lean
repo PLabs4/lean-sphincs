@@ -68,22 +68,6 @@ theorem avgNR_prod_map (g : α → ℝ) : ∀ n X,
         funext fun x => by ring, avgR_const_mul, pow_succ]
       ring
 
-theorem avgR_prod_pi {κ β : Type} [Fintype κ] [DecidableEq κ] [Fintype β] (G : κ → β → ℝ) :
-    avgR (fun x : κ → β => ∏ c, G c (x c)) = ∏ c, avgR (G c) := by
-  unfold avgR
-  rw [Finset.prod_mul_distrib, Fintype.prod_sum, Finset.prod_const, Finset.card_univ, Fintype.card_fun,
-    Nat.cast_pow, inv_pow]
-
-theorem avgR_prod_type {β γ : Type} [Fintype β] [Fintype γ] (g : β × γ → ℝ) :
-    avgR g = avgR fun b : β => avgR fun c : γ => g (b, c) := by
-  unfold avgR
-  rw [Fintype.card_prod, Nat.cast_mul, mul_inv, Fintype.sum_prod_type, mul_assoc, Finset.mul_sum]
-
-theorem avgR_equiv {β : Type} [Fintype β] (e : α ≃ β) (g : α → ℝ) :
-    avgR g = avgR fun b : β => g (e.symm b) := by
-  unfold avgR
-  rw [Fintype.card_congr e, Equiv.sum_comp e.symm g]
-
 theorem avgR_const [Nonempty α] (c : ℝ) : avgR (fun _ : α => c) = c := by
   unfold avgR
   rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
@@ -109,7 +93,6 @@ theorem avgNR_avgR {β : Type} [Fintype β] (f : β → Multiset α → ℝ) (n 
 
 end Real
 
-
 /-! ### One tree -/
 
 noncomputable def coverR (t : FLeaf) (X : Multiset FLeaf) : ℝ := if t ∈ X then 1 else 0
@@ -117,9 +100,6 @@ noncomputable def coverR (t : FLeaf) (X : Multiset FLeaf) : ℝ := if t ∈ X th
 noncomputable def missR (t x : FLeaf) : ℝ := if x = t then 0 else 1
 
 theorem coverR_nonneg (t : FLeaf) (X : Multiset FLeaf) : 0 ≤ coverR t X := by
-  unfold coverR; split_ifs <;> norm_num
-
-theorem coverR_le_one (t : FLeaf) (X : Multiset FLeaf) : coverR t X ≤ 1 := by
   unfold coverR; split_ifs <;> norm_num
 
 theorem coverR_eq (t : FLeaf) (X : Multiset FLeaf) : coverR t X = 1 - (X.map (missR t)).prod := by

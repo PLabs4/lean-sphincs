@@ -25,7 +25,6 @@ set_option linter.unusedSectionVars false
 set_option linter.constructorNameAsVariable false
 attribute [local instance] Classical.propDecidable
 
-
 /-! ### What a run avoiding FORS leaf inputs does to FORS leaf queries -/
 
 section Avoid
@@ -283,9 +282,6 @@ theorem sign_cw_mean {m : Message} {budget : ℕ} {s : State} {R : List Coordina
       rw [h, hmass, mul_one]
     · exact le_of_eq (hcongr _)
 
-theorem settled_append {R : List Coordinate} {f : FIn} (h : Settled R f) (L : List Coordinate) :
-    Settled (R ++ L) f := List.mem_append_left _ h
-
 end Contact
 
 /-! ### Coins and capped coefficients through a signing call -/
@@ -317,28 +313,5 @@ theorem offSum_after (m : Message) (budget : ℕ) (s : State) (Ms : List Message
   rw [live_after, List.map_congr_left hkept]
 
 end Coins
-
-theorem min_one_add_min_leF (a Q : ℝ≥0∞) : min 1 (a + Q) ≤ min 1 (a + min 1 Q) := by
-  rcases le_total 1 Q with h | h
-  · rw [min_eq_left h]
-    exact le_trans (min_le_left _ _) (le_min le_rfl le_add_self)
-  · rw [min_eq_right h]
-
-theorem gA_le_one (R : List Coordinate) {C : ℝ≥0∞} (hC : C ≤ 1) (f : FIn) : gA R C f ≤ 1 := by
-  unfold gA
-  split_ifs
-  · exact le_rfl
-  · exact hC
-
-theorem le_gA_min {X w T : ℝ≥0∞} {R : List Coordinate} {f : FIn} (h1 : X ≤ w * gA R T f) (h2 : X ≤ w) :
-    X ≤ w * gA R (min 1 T) f := by
-  unfold gA at h1 ⊢
-  split_ifs at h1 ⊢
-  · exact h1
-  · rcases le_total 1 T with h | h
-    · rw [min_eq_left h, mul_one]
-      exact h2
-    · rw [min_eq_right h]
-      exact h1
 
 end leanSphincs.Security.ForsPotential

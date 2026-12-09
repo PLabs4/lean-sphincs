@@ -88,9 +88,6 @@ theorem upperHash_toNat (output : HashOutput) :
 /-- `T ‖ ADRS ‖ S`, the key derivation of the seed: its SHAKE256 answer gives `P` and `SK.prf`. -/
 def keysInput (seed : MasterSeed) : HashInput := keygenHashInput keyTag .keys seed
 
-def secretInput (seed : MasterSeed) (material : Material) (position : SecretPosition) : HashInput :=
-  keygenHashInput (parameter material) (secretDomain position) seed
-
 /-- The table of SHAKE256 answers gives the secrets of the material at the seed. -/
 def TableAgreement [ShakeTable] (seed : MasterSeed) (material : Material) : Prop :=
   (∀ lay tree leaf chain, secretOf chain.val (ShakeTable.fn

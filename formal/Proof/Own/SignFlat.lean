@@ -406,28 +406,6 @@ theorem layerSearch_state (index : Index) (lay : Layer) (budget : ℕ) (s : Stat
         OracleComp HashSpec (Option (Counter × Encoding)))
     hrow c0 r hr budget s (fun x v hx => hprep x v (hr2 x v hx)) out hout'
 
-include hprepared in
-/-- A signing call of a sample at a fixed level: for an invariant that keeps the prepared cache, it does not
-raise in expectation a potential that neither the message-digest queries nor the reveals raise. -/
-theorem flat_sign_sample {Inv : State → Prop} {Φ : State → ℝ≥0∞}
-    (hinv : ∀ input state, Inv state →
-      ∀ result ∈ support (costStep (sampleModel keyOutput highs remaining) input state), Inv result.2)
-    (hkeep : ∀ state, Inv state → Prepared prepared.2 state)
-    (hdigest : ∀ x, IsMsgInput x → ∀ state, Inv state →
-      ∑' r, Pr{let y ← ordinaryStep (sampleModel keyOutput highs remaining) x state.known state}[y = r] * Φ r.2 ≤
-        Φ state)
-    (hreveal : ∀ c state, Inv state →
-      ∑' r, Pr{let y ← sampleCoordinate c state}[y = r] * Φ r.2 ≤ Φ state)
-    (message : Message) :
-    Flat tg prepared.2 (sampleModel keyOutput highs remaining) Inv Φ
-      (signCostSource (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining) message) :=
-  flat_signCostSource tg prepared.2 (sampleModel keyOutput highs remaining) (truncateHash keyOutput)
-    (sampleData keyOutput fixed highs remaining) hinv hdigest hreveal
-    (fun index lay => flat_of_state_eq tg prepared.2 (sampleModel keyOutput highs remaining) Inv Φ _
-      fun budget state hs out hout => layerSearch_state keyOutput fixed highs remaining prepared hprepared tg
-        index lay budget state (hkeep state hs) out hout)
-    message
-
 end Sample
 
 end leanSphincs.Security.ForsPotential

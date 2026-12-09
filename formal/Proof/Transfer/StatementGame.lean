@@ -151,16 +151,6 @@ theorem plainForgeryGame_eq_withWin (scheme : SignatureScheme Seed PK SK M Sig) 
   refine bind_congr fun verified ↦ ?_
   simp [SignatureScheme.withWin, hL, Bool.and_comm]
 
-/-- Security of the scheme with the winning condition of `withWin` is security in the game without
-counts, with bounds on every path. -/
-theorem stronglyUnforgeable_of_withWin (scheme : SignatureScheme Seed PK SK M Sig)
-    {limit slack securityBits : ℕ}
-    (h : StronglyUnforgeableWithWin (scheme.withWin limit) limit slack securityBits) :
-    StronglyUnforgeableOnPaths scheme limit slack securityBits := by
-  intro q adversary hq hn
-  rw [plainForgeryGame_eq_withWin scheme limit adversary hn]
-  exact h q adversary hq hn
-
 end leanSphincs.Transfer
 
 end

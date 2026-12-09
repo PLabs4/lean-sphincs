@@ -47,10 +47,6 @@ theorem pblk_ne_of_ne {p q : Pair} (h : p ≠ q) (call call' : DigestCall) :
     pblk parameter data p call ≠ pblk parameter data q call' := fun heq =>
   h (pblk_injective parameter data heq).1
 
-theorem pblk_ne_call {p : Pair} {call call' : DigestCall} (h : call ≠ call') :
-    pblk parameter data p call ≠ pblk parameter data p call' := fun heq =>
-  h (pblk_injective parameter data heq).2
-
 theorem pcache_of_cached {s : State} {p : Pair} {u : DigestCall → HashOutput}
     (h : ∀ call, s.cache (pblk parameter data p call) = some (u call)) :
     pcache parameter data p.1 s p.2 = some u :=
@@ -427,17 +423,6 @@ variable (parameter : PublicParameter) (data : PublicData)
 theorem finalValue_abort (R : List Coordinate) (s : State) :
     finalValue parameter data tg initial R ((none, [], [], []), s) = 0 := rfl
 
-theorem finalValue_ordinary (R : List Coordinate) (x : HashInput)
-    (next : HashOutput → OracleComp CostSpec HiddenBridge.Outcome) (budget : ℕ) (hb : 1 ≤ budget) (s : State) :
-    ∑' out, Pr{let y ← interp tg initial model (liftM (CostSpec.query (.inl (.inr (.inl x)))) >>= next) budget s}[y = out] *
-        finalValue parameter data tg initial R out =
-      ∑' r, Pr{let y ← ordinaryStep model x s.known s}[y = r] *
-        ∑' out, Pr{let x ← interp tg initial model (next r.1) (budget - 1) r.2}[x = out] *
-          finalValue parameter data tg initial R out := by
-  rw [interp_ordinary, ite_eq_left hb, OracleComp.tsum_prEvent_bind_mul]
-  simp only [OracleComp.tsum_prEvent_map_mul]
-  rfl
-
 /-- Without a new pair, an ordinary query keeps the items and their views. -/
 theorem same_items {x : HashInput} {s s' : State} (hext : Extends s s') (hother : ∀ y, y ≠ x → s'.cache y = s.cache y)
     (hnot : ¬∃ (p : Pair) (call : DigestCall), x = pblk parameter data p call ∧
@@ -658,16 +643,6 @@ variable {parameter : PublicParameter} {data : PublicData} {m : Message}
 theorem pview_of_pcache {s' : State} {q : Pair} {u : DigestCall → HashOutput}
     (h0 : pcache parameter data q.1 s' q.2 = some u) : pview parameter data s' q = viewOf u := by
   simp only [pview, h0, Option.elim]
-
-theorem pview_of_cached {s' : State} {q : Pair} {u : DigestCall → HashOutput}
-    (h0 : ∀ call, s'.cache (pblk parameter data q call) = some (u call)) :
-    pview parameter data s' q = viewOf u :=
-  pview_of_pcache (pcache_of_cached parameter data h0)
-
-theorem landed_of_cached {s : State} {P : List Pair} (hP : PInv parameter data s P) {q : Pair}
-    (hq : q ∈ P) : ∃ u0, s.cache (pblk parameter data q firstCall) = some u0 ∧
-      Landed (blockIndex u0) :=
-  (hP.mem q).1 hq
 
 end SignParams
 

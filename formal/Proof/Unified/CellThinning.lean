@@ -2338,47 +2338,6 @@ theorem bellmanDelta_le_deltaCap (s_cap B_min P C : ℝ≥0∞) (r : ℕ) :
         _ = ((((neighborBound + 1 : ℕ) : ℝ≥0∞) * ν) + (1 - ((neighborBound + 1 : ℕ) : ℝ≥0∞) * ν)) * deltaCap B_min := by ring
         _ = deltaCap B_min := by rw [add_tsub_cancel_of_le neighborBound_succ_mul_nu_le_one, one_mul]
 
-theorem deltaCap_sub_bellmanDelta_mono (s_cap B_min : ℝ≥0∞) (x : ℕ) :
-    Monotone' (fun d => deltaCap B_min - bellmanDelta s_cap B_min x (price d) (priceNear d)) :=
-  fun d₁ d₂ hle => tsub_le_tsub_left (bellmanDelta_anti s_cap B_min x (price_mono d₁ d₂ hle) (priceNear_mono hle)) _
-
-theorem deltaCap_sub_bellmanDelta_indexSymm (s_cap B_min : ℝ≥0∞) (x : ℕ) :
-    IndexSymm (fun d => deltaCap B_min - bellmanDelta s_cap B_min x (price d) (priceNear d)) :=
-  indexSymm_of_price_pair fun P C => deltaCap B_min - bellmanDelta s_cap B_min x P C
-
-theorem bellmanUFn_add_deltaCap {x : ℕ} (hx : (x : ℝ) < spaceReal)
-    {s_cap B_min : ℝ≥0∞} (_hB_nt : B_min ≠ ⊤) (d : Multiset View) :
-    bellmanUFn s_cap B_min x d + deltaCap B_min =
-      (1 - budget 0 x) + excFn x d + (deltaCap B_min - bellmanDelta s_cap B_min x (price d) (priceNear d)) := by
-  have hsum1 : bellmanA 0 x (1 - price d) + bellmanDelta s_cap B_min x (price d) (priceNear d) ≤ 1 := by
-    have h1 := SBellmanU_le_one s_cap B_min 0 x (by simpa using hx) [] d
-    simpa [SBellmanU, SOnlyA, SDelta, CoverAny, NearAny] using h1
-  have hD_le : bellmanDelta s_cap B_min x (price d) (priceNear d) ≤ deltaCap B_min :=
-    bellmanDelta_le_deltaCap s_cap B_min (price d) (priceNear d) x
-  have hA_nt : bellmanA 0 x (1 - price d) ≠ ⊤ :=
-    ne_top_of_le_ne_top ENNReal.one_ne_top (le_self_add.trans hsum1)
-  have hD_nt : bellmanDelta s_cap B_min x (price d) (priceNear d) ≠ ⊤ :=
-    ne_top_of_le_ne_top ENNReal.one_ne_top (le_add_self.trans hsum1)
-  have hstep : bellmanUFn s_cap B_min x d + bellmanDelta s_cap B_min x (price d) (priceNear d) = onlyAFn x d := by
-    unfold bellmanUFn onlyAFn
-    refine ENNReal.eq_sub_of_add_eq hA_nt ?_
-    calc (1 - (bellmanA 0 x (1 - price d) + bellmanDelta s_cap B_min x (price d) (priceNear d))) +
-            bellmanDelta s_cap B_min x (price d) (priceNear d) + bellmanA 0 x (1 - price d)
-        = (1 - (bellmanA 0 x (1 - price d) + bellmanDelta s_cap B_min x (price d) (priceNear d))) +
-            (bellmanA 0 x (1 - price d) + bellmanDelta s_cap B_min x (price d) (priceNear d)) := by ring
-      _ = 1 := tsub_add_cancel_of_le hsum1
-  have hsplit_dc : deltaCap B_min = bellmanDelta s_cap B_min x (price d) (priceNear d) +
-      (deltaCap B_min - bellmanDelta s_cap B_min x (price d) (priceNear d)) :=
-    (add_tsub_cancel_of_le hD_le).symm
-  calc bellmanUFn s_cap B_min x d + deltaCap B_min
-      = (bellmanUFn s_cap B_min x d + bellmanDelta s_cap B_min x (price d) (priceNear d)) +
-          (deltaCap B_min - bellmanDelta s_cap B_min x (price d) (priceNear d)) := by
-            conv_lhs => arg 2; rw [hsplit_dc]
-            rw [add_assoc]
-    _ = onlyAFn x d + (deltaCap B_min - bellmanDelta s_cap B_min x (price d) (priceNear d)) := by rw [hstep]
-    _ = (1 - budget 0 x) + excFn x d + (deltaCap B_min - bellmanDelta s_cap B_min x (price d) (priceNear d)) := by
-          rw [onlyAFn_eq_add_excFn hx d]
-
 /-- Exact hinge-concave upper bound on `excFn x d`: if `budget 0 x ≤ (1 - b_star)^x`,
 then `excFn x d ≤ budget 0 x * (1 - (1 - (price d - b_star) / (1 - b_star))^x)`. -/
 theorem excFn_le_budget_hinge {x : ℕ} (hx : (x : ℝ) < spaceReal)

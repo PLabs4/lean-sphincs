@@ -4,7 +4,7 @@ public import Proof.Transfer.RomComm
 
 @[expose] public section
 
-/-! # Recomputing a coin-free computation in the random oracle model -/
+/-! # Query costs and coins through simulations -/
 
 set_option linter.unusedSectionVars false
 
@@ -17,84 +17,6 @@ open Model
 
 variable {ι : Type} [DecidableEq ι] {hs : OracleSpec.{0, 0} ι}
   [∀ t : hs.Domain, SampleableType (hs.Range t)]
-
-/-- A coin-free computation: every query on every path is a random-oracle query. -/
-def NoCoins {α : Type} : OracleComp (unifSpec + hs) α → Prop
-  | .pure _ => True
-  | .liftBind (.inl _) _ => False
-  | .liftBind (.inr _) k => ∀ u, NoCoins (k u)
-
-theorem noCoins_pure {α : Type} (a : α) : NoCoins (pure a : OracleComp (unifSpec + hs) α) :=
-  trivial
-
-theorem noCoins_hq_bind {α : Type} (t : ι) (k : hs.Range t → OracleComp (unifSpec + hs) α) :
-    NoCoins (hq t >>= k) ↔ ∀ u, NoCoins (k u) := Iff.rfl
-
-theorem noCoins_bind {α β : Type} {X : OracleComp (unifSpec + hs) α}
-    {f : α → OracleComp (unifSpec + hs) β} (hX : NoCoins X) (hf : ∀ a, NoCoins (f a)) :
-    NoCoins (X >>= f) := by
-  induction X using OracleComp.inductionOn with
-  | pure a => simpa using hf a
-  | query_bind t k ih =>
-    rw [bind_assoc]
-    rcases t with n | t
-    · exact hX.elim
-    · exact fun u ↦ ih u (hX u)
-
-theorem noCoins_map {α β : Type} {X : OracleComp (unifSpec + hs) α} (f : α → β)
-    (hX : NoCoins X) : NoCoins (f <$> X) := by
-  rw [map_eq_bind_pure_comp]
-  exact noCoins_bind hX fun _ ↦ trivial
-
-theorem noCoins_hq (t : ι) : NoCoins (hq (hs := hs) t) := by
-  have := (noCoins_hq_bind (hs := hs) t pure).mpr fun _ ↦ trivial
-  simpa using this
-
-/-- Recomputing a coin-free computation from any cache extending one of its final caches returns
-the same result and leaves the cache unchanged. -/
-theorem run_rerun {α : Type} (X : OracleComp (unifSpec + hs) α) (hX : NoCoins X)
-    (c : hs.QueryCache) {z : α × hs.QueryCache} (hz : z ∈ support ((simulateQ hs.romImpl X).run c))
-    (c' : hs.QueryCache) (hc' : z.2 ≤ c') : (simulateQ hs.romImpl X).run c' = pure (z.1, c') := by
-  induction X using OracleComp.inductionOn generalizing c with
-  | pure a =>
-    simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz ⊢
-    subst hz; rfl
-  | query_bind t k ih =>
-    rcases t with n | t
-    · exact hX.elim
-    have hk : ∀ u, NoCoins (k u) := hX
-    change (simulateQ hs.romImpl (hq t >>= k)).run c' = _
-    change z ∈ support ((simulateQ hs.romImpl (hq t >>= k)).run c) at hz
-    rw [simulateQ_bind, StateT.run_bind, run_hq, mem_support_bind_iff] at hz
-    obtain ⟨w, hw, hz⟩ := hz
-    obtain ⟨-, hwt⟩ := le_of_mem_support_roStep t c hw
-    have hz2 := le_of_mem_support_run (k w.1) w.2 hz
-    rw [simulateQ_bind, StateT.run_bind, run_hq, roStep_of_some (hc' (hz2 hwt)), pure_bind]
-    exact ih w.1 (hk w.1) w.2 hz
-
-theorem _root_.leanSphincs.Model.QueryCostAtMost.of_bind {ι' : Type} {spec : OracleSpec.{0, 0} ι'} {α β : Type}
-    {X : OracleComp spec α} {f : α → OracleComp spec β} {w : ι' → ℕ} {Q : ℕ}
-    (h : QueryCostAtMost (X >>= f) w Q) : QueryCostAtMost X w Q := by
-  induction X using OracleComp.inductionOn generalizing Q with
-  | pure a => trivial
-  | query_bind t k ih =>
-    rw [bind_assoc, isWeightBound_query_bind_iff] at h
-    rw [isWeightBound_query_bind_iff]
-    exact ⟨h.1, fun u ↦ ih u (h.2 u)⟩
-
-theorem _root_.leanSphincs.Model.QueryCostAtMost.of_bind_mem_support {ι' : Type} {spec : OracleSpec.{0, 0} ι'} {α β : Type}
-    {X : OracleComp spec α} {f : α → OracleComp spec β} {w : ι' → ℕ} {Q : ℕ}
-    (h : QueryCostAtMost (X >>= f) w Q) {x : α} (hx : x ∈ support X) : QueryCostAtMost (f x) w Q := by
-  induction X using OracleComp.inductionOn generalizing Q with
-  | pure a =>
-    simp only [support_pure, Set.mem_singleton_iff] at hx
-    subst hx
-    simpa using h
-  | query_bind t k ih =>
-    rw [bind_assoc, isWeightBound_query_bind_iff] at h
-    rw [mem_support_bind_iff] at hx
-    obtain ⟨u, -, hu⟩ := hx
-    exact (ih u (h.2 u) hu).mono (Nat.sub_le _ _)
 
 theorem isWeightBound_simulateQ {ι₁ ι₂ : Type} {spec₁ : OracleSpec.{0, 0} ι₁}
     {spec₂ : OracleSpec.{0, 0} ι₂} {α : Type} (impl : QueryImpl spec₁ (OracleComp spec₂))

@@ -23,7 +23,6 @@ noncomputable local instance : DecidableEq ι := Classical.decEq ι
 noncomputable local instance tableSampleable : SampleableType (ι → Digest) := SampleableType.ofFintype _
 
 abbrev Knowledge (ι : Type) := QueryCache (ι →ₒ Digest)
-abbrev ViewSpec (ι : Type) := unifSpec + ((ι →ₒ Digest) + ((ι × Digest) →ₒ Unit))
 
 noncomputable def completion (known : Knowledge ι) : ProbComp (ι → Digest) :=
   tableExtending known <$> ($ᵗ (ι → Digest) : ProbComp (ι → Digest))
@@ -78,23 +77,5 @@ theorem completion_guess (known : Knowledge ι) (coordinate : ι) (value : Diges
   rw [h2, SampleableType.prEvent_uniformSample_eq_singleton]
   rw [show Fintype.card Digest = 2 ^ digestBits by simp [digestBits], Nat.cast_pow, Nat.cast_ofNat]
   simp only [one_div]
-
-noncomputable def run {α : Type} (table : ι → Digest) (computation : OracleComp (ViewSpec ι) α) :
-    Knowledge ι → ProbComp (Option α) :=
-  OracleComp.construct (fun value _ => pure (some value))
-    (fun input _ next known =>
-      match input with
-      | .inl draw => do
-          let value ← liftM (unifSpec.query draw)
-          next value known
-      | .inr (.inl coordinate) => next (table coordinate)
-          (known.cacheQuery coordinate (table coordinate))
-      | .inr (.inr guess) =>
-          if known guess.1 = none ∧ table guess.1 = guess.2 then pure none
-          else next () known) computation
-
-omit [Fintype ι] in
-theorem run_pure {α : Type} (table : ι → Digest) (value : α) (known : Knowledge ι) :
-    run table (pure value) known = pure (some value) := rfl
 
 end leanSphincs.Security.HiddenReveal

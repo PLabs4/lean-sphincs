@@ -369,20 +369,4 @@ theorem verification_compressions (f : QueryImpl HashSpec Id) (pk : PublicKey)
     ring
   next => simp at haccept
 
-/-- No signature costs more than `verifyCost`. -/
-theorem verification_compressions_le (f : QueryImpl HashSpec Id) (pk : PublicKey)
-    (message : Message) (signature : Signature) :
-    verifyCompressions f pk message signature ≤ verifyCost := by
-  rw [verify_compressions_split]
-  set digest := evalWithAnswerFn f (messageDigest pk.parameter pk.root message
-    signature.randomness : OracleComp HashSpec MessageDigest)
-  set key := evalWithAnswerFn f (forsRecover pk.parameter (digestIndex digest) (digestLeaves digest)
-    signature.fors : OracleComp HashSpec ForsKey)
-  have hwalk := compressions_verifyLayers f pk.parameter (digestIndex digest) signature numLayers 0
-    (rootPayload key) (Nat.zero_add _) numLayers_pos (rootPayload_length key)
-  have := hwalk.1
-  rw [sum_layerCost] at this
-  rw [verifyCost]
-  omega
-
 end leanSphincs.Cost

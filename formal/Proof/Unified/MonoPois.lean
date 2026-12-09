@@ -3,7 +3,6 @@ module
 public import Proof.Unified.RouteBellman
 public import Proof.CoverBound.HTerm
 public import Proof.CoverBound.ClassLaw
-public import Proof.CoverBound.NearMoment
 public import Mathlib.Analysis.SpecialFunctions.Stirling
 
 @[expose] public section
@@ -806,4 +805,3 @@ theorem startVal_le_poisIID_mono_add (wbar : ℝ≥0∞) (hw : wbar ≤ 1) (x k_
 end MonoPoisStart
 
 end leanSphincs.Security.Unified
-

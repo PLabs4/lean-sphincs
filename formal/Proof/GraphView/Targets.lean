@@ -124,11 +124,6 @@ theorem targets_length (parameter : PublicParameter) (table : Table) (input : Ha
     (h : input.length = 3 * hashBytes + 78) : targets parameter table input = ∅ := by
   simp only [targets, parseFields_length _ _ h]
 
-theorem targets_digest (parameter : PublicParameter) (table : Table) (parameter' : PublicParameter)
-    (root : Digest) (message : Message) (randomness : Randomness) :
-    targets parameter table (messageDigestInput parameter' root message randomness) = ∅ := by
-  simp only [targets, parseFields_digest]
-
 theorem canonical_input_excluded (parameter : PublicParameter) (table : Table) (input : HashInput)
     (fields : TweakFields) (entry : Entry) (hfields : atFields parameter input fields)
     (hentry : table fields = some entry) (hcanonical : entry.canonicalInput = some input) :

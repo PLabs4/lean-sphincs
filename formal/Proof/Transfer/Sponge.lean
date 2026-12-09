@@ -332,12 +332,6 @@ instance : dualPadding.Lawful where
     subst h'
     exact List.prefix_refl _
 
-theorem dualPad_inl_ne_inr (a b : List UInt8) : dualPad (.inl a) ≠ dualPad (.inr b) := by
-  intro h
-  have h1 := dualUnpad_dualPad (.inl a)
-  rw [h, dualUnpad_dualPad] at h1
-  cases h1
-
 /-! ## The squeezing phase -/
 
 theorem KBlock.toBytes_zeroBlock : KBlock.toBytes zeroBlock = List.replicate 136 0 := by

@@ -95,11 +95,6 @@ variable {A : Type} (tg : Targeting HashInput HashOutput Coordinate) (initial : 
 def GuessCached (s : State) : Prop :=
   ∀ g ∈ s.guesses, ∃ x a v, model.parse x = some (a, v) ∧ g = (model.incoming a, v) ∧ s.cache x ≠ none
 
-theorem guessCached_start (known : HiddenReveal.Knowledge Coordinate) :
-    GuessCached model (DebtState.start initial known) := by
-  intro g hg
-  cases hg
-
 theorem guessCached_ordinary (bytes : HashInput) (s : State) (h : GuessCached model s) :
     ∀ r ∈ support (ordinaryStep model bytes s.known s), GuessCached model r.2 := by
   intro r hr g hg
@@ -126,45 +121,6 @@ theorem guessCached_ordinary (bytes : HashInput) (s : State) (h : GuessCached mo
     · exact hold hg
   · rw [h1] at hg
     exact hold hg
-
-theorem guessCached_costStep (input : (SourceCostSpec HashInput HashOutput Coordinate).Domain) (s : State)
-    (h : GuessCached model s) : ∀ r ∈ support (costStep model input s), GuessCached model r.2 := by
-  intro r hr
-  rcases input with (draw | (bytes | coordinate)) | amount
-  · change r ∈ support ((fun v => (v, s)) <$> (liftM (unifSpec.query draw) : ProbComp _)) at hr
-    rw [support_map] at hr
-    obtain ⟨v, _, rfl⟩ := hr
-    exact h
-  · rw [costStep_ordinary] at hr
-    exact guessCached_ordinary model bytes s h r hr
-  · change r ∈ support (sampleCoordinate coordinate s) at hr
-    rw [sampleCoordinate_expose _ s r hr]
-    exact h
-  · change r ∈ support (pure ((), s) : ProbComp _) at hr
-    rw [support_pure, Set.mem_singleton_iff] at hr
-    subst hr
-    exact h
-
-theorem interp_guessCached {α : Type} (computation : OracleComp CostSpec α) :
-    ∀ budget (s : State), GuessCached model s →
-      ∀ out ∈ support (interp tg initial model computation budget s), GuessCached model out.2 := by
-  induction computation using OracleComp.inductionOn with
-  | pure value =>
-      intro budget s h out hout
-      rw [interp_pure, support_pure, Set.mem_singleton_iff] at hout
-      subst hout
-      exact h
-  | query_bind input next ih =>
-      intro budget s h out hout
-      rw [interp_query_bind] at hout
-      split_ifs at hout with hcost
-      · rw [support_bind] at hout
-        simp only [Set.mem_iUnion, support_map, Set.mem_image] at hout
-        obtain ⟨result, hresult, inner, hinner, rfl⟩ := hout
-        exact ih result.1 _ result.2 (guessCached_costStep model input s h result hresult) inner hinner
-      · rw [support_pure, Set.mem_singleton_iff] at hout
-        subst hout
-        exact h
 
 end Guess
 

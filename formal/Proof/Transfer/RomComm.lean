@@ -40,38 +40,6 @@ theorem run_hq (t : ι) (c : hs.QueryCache) :
     (simulateQ hs.romImpl (hq t)).run c = roStep t c := by
   rw [hq, roSim.simulateQ_liftM_spec_query, randomOracle.run_eq]; rfl
 
-theorem le_of_mem_support_roStep (t : ι) (c : hs.QueryCache) {z : hs.Range t × hs.QueryCache}
-    (hz : z ∈ support (roStep t c)) : c ≤ z.2 ∧ z.2 t = some z.1 := by
-  rcases h : c t with _ | u
-  · rw [roStep_of_none h] at hz
-    simp only [support_bind, support_uniformSample, Set.mem_univ, support_pure,
-      Set.iUnion_true, Set.mem_iUnion, Set.mem_singleton_iff] at hz
-    obtain ⟨u, rfl⟩ := hz
-    exact ⟨QueryCache.le_cacheQuery _ h, by simp⟩
-  · rw [roStep_of_some h] at hz
-    simp only [support_pure, Set.mem_singleton_iff] at hz
-    subst hz
-    exact ⟨le_rfl, h⟩
-
-theorem romImpl_step (t : (unifSpec + hs).Domain) (c : hs.QueryCache) {z}
-    (hz : z ∈ support ((hs.romImpl t).run c)) :
-    z.2 = c ∨ ∃ s u, t = .inr s ∧ c s = none ∧ z.2 = c.cacheQuery s u := by
-  rcases t with n | s
-  · rw [roSim.run_apply_inl] at hz
-    simp only [support_map, Set.mem_image] at hz
-    obtain ⟨_, -, rfl⟩ := hz
-    exact Or.inl rfl
-  · rw [romImpl_inr_run] at hz
-    rcases h : c s with _ | v
-    · rw [roStep_of_none h] at hz
-      simp only [mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hz
-      obtain ⟨u, -, rfl⟩ := hz
-      exact Or.inr ⟨s, u, rfl, h, rfl⟩
-    · rw [roStep_of_some h] at hz
-      simp only [support_pure, Set.mem_singleton_iff] at hz
-      subst hz
-      exact Or.inl rfl
-
 theorem le_of_mem_support_run (oa : OracleComp (unifSpec + hs) α) (c : hs.QueryCache)
     {z : α × hs.QueryCache} (hz : z ∈ support ((simulateQ hs.romImpl oa).run c)) : c ≤ z.2 :=
   le_snd_of_mem_support_run_unifFwdImpl_add_withCaching uniformSampleImpl oa hz

@@ -375,11 +375,6 @@ theorem Only.treeNodes (parameter : PublicParameter) (lay : Layer) (tree : TreeI
           Short.Only.bind (Short.Only.tweakableHash32 _ _ _ (by rw [nodePayload_length]; omega))
             (fun _ => Short.Only.pure' _)))
 
-theorem Only.forsSecret (parameter : PublicParameter) (index : Index) (κ : FTree) (leaf : FLeaf)
-    (seed : MasterSeed) :
-    Short.Only (forsSecret parameter index κ leaf seed : OracleComp HashSpec Digest) :=
-  Short.Only.bind (Short.Only.deriveSecrets _ _ _ _) (fun _ => Short.Only.pure' _)
-
 theorem Only.forsSecrets (parameter : PublicParameter) (index : Index) (κ : FTree)
     (seed : MasterSeed) :
     Short.Only (forsSecrets parameter index κ seed : OracleComp HashSpec (FLeaf → Digest)) :=

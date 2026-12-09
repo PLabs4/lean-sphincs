@@ -336,11 +336,6 @@ theorem simulateQ_toK_hashM {β : Type} (X : OracleComp (TwoHashSpec R₁ R₂ K
   simp only [QueryImpl.apply_compose, hashM, simulateQ_spec_query]
   exact toK_hashM_eq e₁ R t
 
-theorem run_liftM_query_writer {ι : Type} {spec : OracleSpec ι} {L : Type} [EmptyCollection L]
-    [Append L] (t : spec.Domain) :
-    (liftM (spec.query t) : WriterT L (OracleComp spec) _).run =
-      (·, ∅) <$> (liftM (spec.query t) : OracleComp spec _) := rfl
-
 theorem run_simulateQ_writer_of_run {ι ι' : Type} {spec : OracleSpec ι} {spec' : OracleSpec ι'}
     {L β : Type} [EmptyCollection L] [Append L] [LawfulAppend L]
     (impl : QueryImpl spec (WriterT L (OracleComp spec'))) (j : QueryImpl spec (OracleComp spec'))

@@ -270,12 +270,6 @@ theorem CostAtMost.keygenFromSeed (seed : MasterSeed) :
         (CostAtMost.spineNode _ _ _ _ _ _).bind (fun _ ↦ CostAtMost.pure _ 0) le_rfl) le_rfl) le_rfl)
     (by simp only [keygenCost, treeRootCost]; omega)
 
-theorem sum_fin_ite_zero_le (F : ℕ → ℕ) (hF : ∀ l, 2 * F l ≤ F (l + 1)) (a : ℕ) :
-    ∑ level : Fin a, (if level.val = 0 then 0 else F level.val) ≤ F a := by
-  rw [Fin.sum_univ_eq_sum_range (fun l ↦ if l = 0 then 0 else F l)]
-  refine le_trans (sum_le_sum fun l _ ↦ ?_) (sum_range_le_of_double F hF a)
-  split <;> omega
-
 theorem sum_fin_ite_lt_le (T : ℕ → ℕ) (hT : ∀ l, 2 * T l ≤ T (l + 1)) (H K D : ℕ) :
     ∑ level : Fin H, (if level.val < K then T level.val else D) ≤ T K + H * D := by
   rw [Fin.sum_univ_eq_sum_range (fun l ↦ if l < K then T l else D)]

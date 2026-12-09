@@ -326,15 +326,6 @@ theorem bytes_eq (R : XofReading W₂ K r nb n₂) : nb * r = n₂ + (r * nb - n
   rw [Nat.mul_comm nb r]
   omega
 
-theorem blocks_pos (R : XofReading W₂ K r nb n₂) : 0 < nb := by
-  have h1 := R.le_blocks
-  have h2 := R.long_pos
-  rcases Nat.eq_zero_or_pos nb with h | h
-  · subst h
-    simp at h1
-    omega
-  · exact h
-
 theorem readBlocks_le (R : XofReading W₂ K r nb n₂) (k : K) : (R.len k - 1) / r + 1 ≤ nb := by
   have h1 := R.len_le k
   have h2 := R.le_blocks
@@ -393,35 +384,6 @@ theorem cut_xofJoin (R : XofReading W₂ K r nb n₂) (k : K) (v : Fin nb → Ve
       ← List.getD_eq_getElem _ 0, getD_flatMap_toList hr, hblk,
       List.getD_eq_getElem _ _ (by rw [Vector.length_toList]; exact Nat.mod_lt _ hr),
       Vector.getElem_toList]
-
-theorem xofJoin_symm_getElem (R : XofReading W₂ K r nb n₂) (s : W₂)
-    (t : Vector UInt8 (r * nb - n₂)) (i : Fin nb) (b : ℕ) (hb : b < r) :
-    ((xofJoin R).symm (s, t) i)[b] =
-      ((R.e₂.symm s).toList ++ t.toList).getD (r * i.val + b) 0 := by
-  have h : ((xofJoin R).symm (s, t) i)[b] =
-      Fin.append (fun q : Fin n₂ ↦ (R.e₂.symm s)[q.val]) (fun q : Fin (r * nb - n₂) ↦ t[q.val])
-        (finCongr R.bytes_eq (finProdFinEquiv (i, ⟨b, hb⟩))) := by
-    simp [xofJoin, arrayVectorEquivFin]
-  have hlt : r * i.val + b < r * nb := by
-    calc r * i.val + b < r * i.val + r := by omega
-      _ = r * (i.val + 1) := by ring
-      _ ≤ r * nb := Nat.mul_le_mul_left _ i.isLt
-  rw [h]
-  rcases Nat.lt_or_ge (r * i.val + b) n₂ with hp | hp
-  · have he : finCongr R.bytes_eq (finProdFinEquiv (i, ⟨b, hb⟩)) =
-        Fin.castAdd _ ⟨r * i.val + b, hp⟩ := by
-      ext
-      simp [Nat.add_comm]
-    rw [he, Fin.append_left, List.getD_append _ _ _ _ (by simpa using hp),
-      List.getD_eq_getElem _ _ (by simpa using hp), Vector.getElem_toList]
-  · have hq : r * i.val + b - n₂ < r * nb - n₂ := by omega
-    have he : finCongr R.bytes_eq (finProdFinEquiv (i, ⟨b, hb⟩)) =
-        Fin.natAdd n₂ ⟨r * i.val + b - n₂, hq⟩ := by
-      ext
-      simp
-      omega
-    rw [he, Fin.append_right, List.getD_append_right _ _ _ _ (by simpa using hp),
-      Vector.length_toList, List.getD_eq_getElem _ _ (by simpa using hq), Vector.getElem_toList]
 
 /-! ### The game read in each model -/
 
@@ -656,10 +618,6 @@ def cacheBlocks (y : Y) : (WideSpec X Y r).QueryCache → List ℕ → List (Vec
     (WideSpec X Y r).QueryCache
   | C, i :: is, v :: vs => cacheBlocks y (C.cacheQuery (.inr (y, i)) v) is vs
   | C, _, _ => C
-
-theorem cacheBlocks_nil (y : Y) (C : (WideSpec X Y r).QueryCache) (vs : List (Vector UInt8 r)) :
-    cacheBlocks y C [] vs = C := by
-  cases vs <;> rfl
 
 theorem cacheBlocks_of_ne (y : Y) (q : X ⊕ (Y × ℕ)) :
     ∀ (is : List ℕ) (vs : List (Vector UInt8 r)) (C : (WideSpec X Y r).QueryCache),

@@ -343,24 +343,4 @@ end Games
 
 end leanSphincs.Transfer
 
-namespace leanSphincs.Model
-
-open Transfer
-
-variable {Seed PK SK M Sig : Type} [DecidableEq M] [DecidableEq Sig]
-
-/-- A mode that counts more kinds charges more work to the adversary's bound: security in a mode
-gives security in every larger mode. -/
-theorem StronglyUnforgeable.mono_mode {scheme : SignatureScheme Seed PK SK M Sig}
-    {maxSignings securityBits : ℕ} {mode mode' : Finset QueryKind}
-    (h : StronglyUnforgeable scheme maxSignings mode securityBits) (hsub : mode ⊆ mode') :
-    StronglyUnforgeable scheme maxSignings mode' securityBits := by
-  intro q hq1 adversary hN hq
-  refine h q hq1 adversary hN ?_
-  have hq' := (OracleComp.prEvent_eq_one_iff _ _).mp hq
-  exact (OracleComp.prEvent_eq_one_iff _ _).mpr fun r hr ↦
-    (Finset.sum_le_sum_of_subset hsub).trans (hq' r hr)
-
-end leanSphincs.Model
-
 end

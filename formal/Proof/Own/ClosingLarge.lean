@@ -1,7 +1,6 @@
 module
 
 public import Proof.Own.Covers
-public import Proof.Own.RouteSmall
 public import Proof.Own.RouteLarge
 public import Proof.Own.RouteHeavy
 

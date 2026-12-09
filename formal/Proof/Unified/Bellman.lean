@@ -73,18 +73,6 @@ theorem budget_succ_le (probes remaining : ℕ) (hbudget : (probes + remaining +
     rw [pow_succ]; exact mul_le_of_le_one_right (pow_nonneg h1s_nn _) h1s_le
   exact mul_le_mul hord hpow (pow_nonneg h1s_nn _) (hlow.trans hord)
 
-theorem budget_le_of_le (probes before after : ℕ) (horder : before ≤ after)
-    (hbudget : (probes + after : ℝ) ≤ spaceReal) :
-    budget probes after ≤ budget probes before := by
-  obtain ⟨extra, rfl⟩ := Nat.exists_eq_add_of_le horder
-  induction extra with
-  | zero => rfl
-  | succ extra ih =>
-      have hcast : ((before + (extra + 1) : ℕ) : ℝ) = (before + extra : ℕ) + 1 := by push_cast; ring
-      rw [hcast] at hbudget
-      exact (budget_succ_le probes (before + extra) (by linarith)).trans
-        (ih (by omega) (by linarith))
-
 theorem budget_probe (probes remaining : ℕ) (hbudget : (probes + remaining + 1 : ℝ) < spaceReal) :
     budget probes (remaining + 1) = probeFactor probes * (1 - 1 / space) * budget (probes + 1) remaining := by
   have hsp : (0 : ℝ) < spaceReal := spaceReal_pos
@@ -117,22 +105,11 @@ theorem budget_probe (probes remaining : ℕ) (hbudget : (probes + remaining + 1
 noncomputable def bellmanA (p r : ℕ) (u : ℝ≥0∞) : ℝ≥0∞ :=
   min (budget p r) (u ^ r)
 
-theorem bellmanA_zero (p : ℕ) (u : ℝ≥0∞) (hp : (p : ℝ) < spaceReal) :
-    bellmanA p 0 u = 1 := by
-  unfold bellmanA budget
-  have hpos : (0 : ℝ) < spaceReal - p := by linarith
-  have h1 : (spaceReal - p - (0 : ℕ)) / (spaceReal - p) * (1 - 1 / spaceReal) ^ 0 = 1 := by
-    simp [div_self hpos.ne']
-  rw [h1, ENNReal.ofReal_one, pow_zero, min_self]
-
 theorem bellmanA_le_one (p r : ℕ) (u : ℝ≥0∞) (hb : (p + r : ℝ) < spaceReal) : bellmanA p r u ≤ 1 :=
   (min_le_left _ _).trans (budget_le_one p r hb)
 
 theorem bellmanA_le_budget (p r : ℕ) (u : ℝ≥0∞) : bellmanA p r u ≤ budget p r :=
   min_le_left _ _
-
-theorem bellmanA_le_pow (p r : ℕ) (u : ℝ≥0∞) : bellmanA p r u ≤ u ^ r :=
-  min_le_right _ _
 
 theorem bellmanA_mono_u (p r : ℕ) {u v : ℝ≥0∞} (h : u ≤ v) :
     bellmanA p r u ≤ bellmanA p r v :=
@@ -461,15 +438,6 @@ theorem bellmanDelta_step_le_enc (s_cap B_min : ℝ≥0∞) (r : ℕ) (P C : ℝ
       B_min * ν + (1 - ((neighborBound + 1 : ℕ) : ℝ≥0∞) * ν) * bellmanDelta s_cap B_min r P C :=
   (min_le_right _ _).trans (min_le_left _ _)
 
-theorem bellmanDelta_le_mul_step (s_cap B_min : ℝ≥0∞) (P C : ℝ≥0∞) :
-    ∀ r : ℕ, bellmanDelta s_cap B_min r P C ≤ (r : ℝ≥0∞) * (s_cap * ν)
-  | 0 => by simp [bellmanDelta_zero]
-  | r + 1 => by
-      calc bellmanDelta s_cap B_min (r + 1) P C
-          ≤ bellmanDelta s_cap B_min r P C + s_cap * ν := bellmanDelta_step_le_cap s_cap B_min r P C
-        _ ≤ (r : ℝ≥0∞) * (s_cap * ν) + s_cap * ν := add_le_add (bellmanDelta_le_mul_step s_cap B_min P C r) le_rfl
-        _ = ((r + 1 : ℕ) : ℝ≥0∞) * (s_cap * ν) := by push_cast; ring
-
 theorem bellmanDelta_step_le_digest (s_cap B_min : ℝ≥0∞) (r : ℕ) (P C : ℝ≥0∞) :
     bellmanDelta s_cap B_min (r + 1) P C ≤
       digestSurplus r P + (1 - (P + C)) * bellmanDelta s_cap B_min r P C :=
@@ -552,74 +520,6 @@ theorem bellman_digest_step (s_cap B_min : ℝ≥0∞) (p r : ℕ) (P C : ℝ≥
         _ = _ := by ring
 
 /-! ### Additional Bellman inequalities for `RouteBellman` -/
-
-theorem bellmanA_unparsed (p r : ℕ) (u : ℝ≥0∞) (hb : (p + r + 1 : ℝ) < spaceReal) :
-    bellmanA p (r + 1) u ≤ (1 - 1 / space) * (1 - 1 / space) * bellmanA p r u := by
-  have hsp : (0 : ℝ) < spaceReal := spaceReal_pos
-  have hpos1 : (0 : ℝ) < spaceReal - p - r := by linarith
-  have hposp : (0 : ℝ) < spaceReal - p := by
-    have : (0 : ℝ) ≤ r := Nat.cast_nonneg _
-    linarith
-  have h1s : (0 : ℝ) ≤ 1 - 1 / spaceReal := by
-    have hgt1 : (1 : ℝ) < spaceReal := by linarith [(Nat.cast_nonneg p : (0 : ℝ) ≤ p), (Nat.cast_nonneg r : (0 : ℝ) ≤ r)]
-    rw [sub_nonneg, div_le_one hsp]; linarith
-  have hfresh : (1 : ℝ≥0∞) - 1 / space = ENNReal.ofReal (1 - 1 / spaceReal) := by
-    rw [ENNReal.ofReal_sub _ (by positivity), ENNReal.ofReal_one, ENNReal.ofReal_div_of_pos hsp, ENNReal.ofReal_one]
-    congr 1; unfold space spaceReal; rw [ENNReal.ofReal_pow (by norm_num), ENNReal.ofReal_ofNat]
-  have hbud_step : budget p (r + 1) ≤ (1 - 1 / space) * (1 - 1 / space) * budget p r := by
-    rw [hfresh]; unfold budget
-    rw [← ENNReal.ofReal_mul h1s, ← ENNReal.ofReal_mul (mul_nonneg h1s h1s)]
-    apply ENNReal.ofReal_le_ofReal
-    have hrat : (spaceReal - p - (r + 1 : ℕ)) / (spaceReal - p - r) ≤ 1 - 1 / spaceReal := by
-      have hp0 : (0 : ℝ) ≤ p := Nat.cast_nonneg _
-      have hr0 : (0 : ℝ) ≤ r := Nat.cast_nonneg _
-      rw [div_le_iff₀ hpos1]
-      have : (1 - 1 / spaceReal) * (spaceReal - p - r) = spaceReal - p - r - (spaceReal - p - r) / spaceReal := by
-        field_simp [hsp.ne']
-      rw [this]
-      have hle1 : (spaceReal - p - r) / spaceReal ≤ 1 := by rw [div_le_one hsp]; linarith
-      push_cast; linarith
-    have heq : (spaceReal - p - (r + 1 : ℕ)) / (spaceReal - p) * (1 - 1 / spaceReal) ^ (r + 1) =
-        ((spaceReal - p - (r + 1 : ℕ)) / (spaceReal - p - r)) * (1 - 1 / spaceReal) *
-          ((spaceReal - p - r) / (spaceReal - p) * (1 - 1 / spaceReal) ^ r) := by
-      rw [pow_succ]; field_simp [hpos1.ne', hposp.ne']
-    rw [heq]
-    have hbr0 : (0 : ℝ) ≤ (spaceReal - p - r) / (spaceReal - p) * (1 - 1 / spaceReal) ^ r :=
-      mul_nonneg (div_nonneg hpos1.le hposp.le) (pow_nonneg h1s r)
-    exact mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right hrat h1s) hbr0
-  have hbud_pow : budget p (r + 1) ≤ ((1 - 1 / space) * (1 - 1 / space)) ^ (r + 1) := by
-    rw [hfresh]; unfold budget
-    rw [← ENNReal.ofReal_mul h1s, ← ENNReal.ofReal_pow (mul_nonneg h1s h1s)]
-    apply ENNReal.ofReal_le_ofReal
-    rw [mul_pow]
-    refine mul_le_mul_of_nonneg_right ?_ (pow_nonneg h1s (r + 1))
-    have hbern : 1 + ((r + 1 : ℕ) : ℝ) * (-(1 / spaceReal)) ≤ (1 + -(1 / spaceReal)) ^ (r + 1) := by
-      apply one_add_mul_le_pow
-      have hgt1 : (1 : ℝ) < spaceReal := by linarith [(Nat.cast_nonneg p : (0 : ℝ) ≤ p), (Nat.cast_nonneg r : (0 : ℝ) ≤ r)]
-      have : 1 / spaceReal ≤ 1 := by rw [div_le_one hsp]; linarith
-      linarith
-    have h1 : (spaceReal - p - (r + 1 : ℕ)) / (spaceReal - p) ≤ 1 + ((r + 1 : ℕ) : ℝ) * (-(1 / spaceReal)) := by
-      have hp0 : (0 : ℝ) ≤ p := Nat.cast_nonneg _
-      have hr0 : (0 : ℝ) ≤ r := Nat.cast_nonneg _
-      have heq1 : 1 + ((r + 1 : ℕ) : ℝ) * (-(1 / spaceReal)) = (spaceReal - (r + 1 : ℕ)) / spaceReal := by
-        field_simp [hsp.ne']; ring
-      rw [heq1, div_le_div_iff₀ hposp hsp]
-      push_cast; nlinarith
-    have h2 : 1 + -(1 / spaceReal) = 1 - 1 / spaceReal := by ring
-    rw [h2] at hbern
-    exact h1.trans hbern
-  unfold bellmanA
-  rw [mul_min_ennreal]
-  refine le_min ((min_le_left _ _).trans hbud_step) ?_
-  set f := (1 - 1 / space) * (1 - 1 / space)
-  rcases le_total u f with huf | hfu
-  · calc min (budget p (r + 1)) (u ^ (r + 1)) ≤ u ^ (r + 1) := min_le_right _ _
-      _ = u * u ^ r := pow_succ' u r
-      _ ≤ f * u ^ r := mul_le_mul_left huf _
-  · calc min (budget p (r + 1)) (u ^ (r + 1)) ≤ budget p (r + 1) := min_le_left _ _
-      _ ≤ f ^ (r + 1) := hbud_pow
-      _ = f * f ^ r := pow_succ' f r
-      _ ≤ f * u ^ r := mul_le_mul_right (pow_le_pow_left' hfu r) _
 
 theorem budget_zero_le_budget_of_add_le {p r x : ℕ} (hle : p + r ≤ x) (hx : (x : ℝ) < spaceReal) :
     budget 0 x ≤ budget p r := by

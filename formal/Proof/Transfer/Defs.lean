@@ -10,8 +10,8 @@ public import Proof.Transfer.TwoHashes
 # The sponge over byte states
 
 The sponge over a permutation with a padding (`spongeWith`), the Keccak state as 200 bytes with the
-padding of Keccak-256 and SHAKE256 (`xofPadding`), the real world of the indifferentiability game
-(`realGame`), and the hash queries in a transcript of permutation queries (`pathsOf`).
+padding of Keccak-256 and SHAKE256 (`xofPadding`), and the real world of the indifferentiability game
+(`realGame`).
 -/
 
 open OracleComp OracleSpec MeasureTheory
@@ -54,7 +54,6 @@ def absorbAll {m : Type → Type} [Monad m] (π : SpState Dg E C → m (SpState 
   | s, B :: bs => do
     let y ← π (absorb s B)
     absorbAll π y bs
-
 
 /-- Absorb the blocks `bs` from the state `s`, and collect the state after every block. -/
 def absorbStates {m : Type → Type} [Monad m] (π : SpState Dg E C → m (SpState Dg E C)) :
@@ -248,35 +247,6 @@ def SimState.init (iv : SpState Dg E C) : SimState Dg E C := ⟨[], [(iv, [])]�
 def chainOf (VC : List (SpState Dg E C × List (Dg × E))) (x : SpState Dg E C) :
     Option (SpState Dg E C × List (Dg × E)) :=
   VC.find? fun p ↦ decide (p.1.2 = x.2)
-
-/-! ## The hash evaluations a transcript of permutation queries contains -/
-
-def replayStep (σ : SimState Dg E C) :
-    PermutationQuery (SpState Dg E C) × SpState Dg E C → SimState Dg E C
-  | (.forward x, y) =>
-    match forwardLookup σ.edges x with
-    | some _ => σ
-    | none =>
-      match chainOf σ.chains x with
-      | some (s, β) => ⟨(x, y) :: σ.edges, (y, β ++ [blockTo s x]) :: σ.chains⟩
-      | none => ⟨(x, y) :: σ.edges, σ.chains⟩
-  | (.inverse y, x) =>
-    match inverseLookup σ.edges y with
-    | some _ => σ
-    | none => ⟨(x, y) :: σ.edges, σ.chains⟩
-
-/-- The simulator's bookkeeping replayed from a transcript of permutation queries, oldest first. -/
-def replay (log : List (PermutationQuery (SpState Dg E C) × SpState Dg E C)) : SimState Dg E C :=
-  log.foldl replayStep (SimState.init iv)
-
-/-- The hash queries whose whole sponge paths a simulator state has rooted, with their digests. -/
-def simPaths (σ : SimState Dg E C) : List (Msg × Dg) :=
-  σ.chains.filterMap fun p ↦ (P.unpad p.2).map fun m ↦ (m, p.1.1.1)
-
-/-- The hash queries of a permutation transcript: the messages whose whole padded sponge path it
-contains as a chain of forward queries from the initial state, each with its digest. -/
-def pathsOf (log : List (PermutationQuery (SpState Dg E C) × SpState Dg E C)) : List (Msg × Dg) :=
-  simPaths P (replay iv log)
 
 /-! ## A digest's bytes as a number -/
 

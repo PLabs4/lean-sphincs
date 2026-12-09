@@ -239,29 +239,3 @@ def B : Opt → ℚ
   | .J o => o.B
 
 end leanSphincs.Security.H0.Opt
-
-/-! ### From `CoverBound/NearOption.lean` -/
-
-namespace leanSphincs.Security.H0
-
-open leanSphincs.Base.H0
-
-/-- The near bound at `n` from the moment table: the free tree contributes the cover fraction too (the sibling of
-its leaf is disclosed). -/
-def nBound (H k a n : ℕ) : ℚ := k * κQ H * (P1tab a).getD n 0 ^ k
-
-/-- A near certificate: the table, its extension slope, and its Poisson mean. -/
-structure OptN where
-  nt : List ℚ
-  Jn : ℚ
-  En : ℚ
-
-/-- The check of a near certificate against a Poisson table: its table and its Poisson mean. -/
-def checkOptN (H k a : ℕ) (t : PoisT) (o : OptN) : Bool :=
-  decide (t.n1 ≤ 255) && decide (o.nt.length = t.n1 + 1) && checkLeaf o.nt o.Jn &&
-    decide (∀ n < t.n1 + 1, nBound H k a n ≤ o.nt.getD n 0) &&
-    decide ((k : ℚ) * κQ H ≤ o.nt.getD t.n1 0 + o.Jn) &&
-    decide ((((List.range (t.n1 + 1)).map fun n => t.pb n * o.nt.getD n 0).sum +
-      t.pb (t.n1 + 1) * (o.nt.getD t.n1 0 / (1 - t.r) + o.Jn / (1 - t.r) ^ 2)) ≤ o.En)
-
-end leanSphincs.Security.H0

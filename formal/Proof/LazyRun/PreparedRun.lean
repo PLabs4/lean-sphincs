@@ -24,7 +24,6 @@ set_option maxRecDepth 10000
 set_option linter.constructorNameAsVariable false
 attribute [local instance] Classical.propDecidable
 
-
 section Rest
 
 variable (parameter : PublicParameter) (data : PublicData) (wbar : ℝ≥0∞) (Fail : Finset (Fin (2 ^ subtreeHeight)))
@@ -643,8 +642,6 @@ theorem expectedFail_le_pow (n : ℕ) (hn : n ≤ 512) : expectedFail ≤ (2 : �
   unfold expectedFail
   exact hconst _ _ _ fun keyOutput => hconst _ _ _ fun fixed => hconst _ _ _ fun highs =>
     hconst _ _ _ fun remaining => hinner keyOutput fixed highs remaining
-
-theorem expectedFail_le : expectedFail ≤ (2 : ℝ≥0∞)⁻¹ ^ 201 := expectedFail_le_pow 201 (by norm_num)
 
 end FailBound
 

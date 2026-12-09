@@ -105,48 +105,6 @@ theorem hits_append_recorded (marked : HashInput → Prop) (input : CostSpec.Dom
   · rintro ⟨bytes, hmem, hmarked⟩
     exact ⟨bytes, List.mem_append_right _ hmem, hmarked⟩
 
-/-- Changing the answer function on marked inputs costs at most the marked-input probability,
-both measured on the run with the unchanged function. -/
-theorem probEvent_costRun_le {α : Type} (f f₀ : HashInput → HashOutput) (table : HiddenGraph.Table)
-    (marked : HashInput → Prop) (hagree : ∀ input, ¬marked input → f input = f₀ input)
-    (computation : OracleComp CostSpec α) (event : α × List (Entry HashInput) → Prop) :
-    Pr{let x ← costRun f table computation}[event x] ≤
-      Pr{let x ← costRun f₀ table computation}[event x] +
-        Pr{let result ← costRun f₀ table computation}[Hits marked result.2] := by
-  induction computation using OracleComp.inductionOn generalizing event with
-  | pure value => simp [costRun_pure]
-  | query_bind input next ih =>
-      by_cases hmarked : ∃ bytes, input = .inl (.inr (.inl bytes)) ∧ marked bytes
-      · obtain ⟨bytes, rfl, hbytes⟩ := hmarked
-        have hone : Pr{let result ← costRun f₀ table (liftM (CostSpec.query (.inl (.inr (.inl bytes)))) >>= next)}[Hits marked result.2] = 1 := by
-          refine OracleComp.prEvent_eq_one_of_forall_mem_support _ _ fun result hresult => ?_
-          rw [costRun_query_bind, mem_support_bind_iff] at hresult
-          obtain ⟨answer, _, hmap⟩ := hresult
-          rw [support_map] at hmap
-          obtain ⟨tail, _, rfl⟩ := hmap
-          exact ⟨bytes, by simp [recorded], hbytes⟩
-        rw [hone]
-        exact (prEvent_le_one _).trans (le_add_self)
-      · have hsame : fixedCostP f table input = fixedCostP f₀ table input := by
-          rcases input with (draw | (bytes | coordinate)) | amount
-          · rfl
-          · simp only [fixedCostP]
-            rw [hagree bytes (fun h => hmarked ⟨bytes, rfl, h⟩)]
-          · rfl
-          · rfl
-        have hnot : ∀ bytes, input = .inl (.inr (.inl bytes)) → ¬marked bytes :=
-          fun bytes heq h => hmarked ⟨bytes, heq, h⟩
-        rw [costRun_query_bind, costRun_query_bind, hsame]
-        simp only [OracleComp.prEvent_bind_eq_tsum, prEvent_map]
-        rw [← tsum_add]
-        refine tsum_le_tsum (fun answer => ?_)
-        rw [← mul_add]
-        refine mul_le_mul' le_rfl ?_
-        have h := ih answer (event ∘ fun result : α × List (Entry HashInput) =>
-          (result.1, recorded input ++ result.2))
-        simp only [hits_append_recorded marked input _ hnot]
-        simpa only [Function.comp_def] using h
-
 theorem cap_pure' {α : Type} (value : α) (budget : Nat) :
     cap (pure value : OracleComp CostSpec α) budget = pure (some value) := rfl
 

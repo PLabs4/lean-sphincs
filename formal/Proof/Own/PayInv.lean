@@ -209,10 +209,6 @@ def PayInv (E : PayFn) : Prop := ∀ budget, PresampleInv tg (E budget)
 /-- A payment rate whose mean is unchanged when the answer to an untargeted input is fixed in advance. -/
 def RateInv (w : PayRate) : Prop := ∀ z x, PresampleInv tg (fun s => w z s x)
 
-/-- A rate that does not read the state. -/
-theorem rateInv_const (w : ℕ → HashInput → ℝ≥0∞) : RateInv tg (fun z _ x => w z x) :=
-  fun z x => presampleInv_const tg (w z x)
-
 theorem payInv_zero : PayInv tg (fun _ _ => 0) := fun _ => presampleInv_const tg 0
 
 theorem payInv_payDraw (draw : ℕ) (E : Fin (draw + 1) → PayFn) (hE : ∀ v, PayInv tg (E v)) :

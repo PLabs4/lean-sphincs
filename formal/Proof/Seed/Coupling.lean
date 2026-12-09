@@ -33,8 +33,6 @@ open SeedModel Completeness
 
 set_option backward.isDefEq.respectTransparency false
 
-noncomputable local instance : SampleableType SecretOutputs := secretOutputsSampleableType
-
 theorem evalDist_map_uniform_of_fiber {A B : Type} [Fintype A] [Nonempty A] [Fintype B]
     [DecidableEq B] [SampleableType A] [SampleableType B] (g : A → B) (k : ℕ)
     (hk : ∀ b, (Finset.univ.filter fun a => g a = b).card = k) :

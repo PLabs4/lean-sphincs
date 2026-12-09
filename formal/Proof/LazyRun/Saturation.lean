@@ -984,11 +984,6 @@ noncomputable def costStep : (input : (SourceCostSpec D R ι).Domain) → DebtSt
   | .inl input, state => (lazyStep model input).run state
   | .inr _, state => pure ((), state)
 
-/-- A digest query pays the baseline exactly when no hit is decided yet. -/
-noncomputable def pays (state : DebtState D R ι) : (SourceCostSpec D R ι).Domain → ℕ
-  | .inl (.inr (.inl bytes)) => if tg.digest bytes ∧ ¬Realized tg initial state then 1 else 0
-  | _ => 0
-
 omit [Fintype ι] [SampleableType R] in
 theorem erase_query_bind_inl {α : Type} (input : (HiddenRows.SourceSpec D R ι).Domain)
     (next : (HiddenRows.SourceSpec D R ι).Range input → OracleComp (SourceCostSpec D R ι) α) :

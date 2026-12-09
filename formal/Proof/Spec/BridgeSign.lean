@@ -143,7 +143,6 @@ theorem sign_toNat_getD_bytesLE (n : ℕ) (v : BitVec (8 * n)) (i : ℕ) (h : i 
   rw [List.getD_eq_getElem _ _ hl, sign_getElem_bytesLE, UInt8.toNat_ofBitVec,
     BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow]
 
-
 theorem sign_byte_mod_pow (n i M : ℕ) (h : 8 * i + 8 ≤ M) :
     n % 2 ^ M / 2 ^ (8 * i) % 256 = n / 2 ^ (8 * i) % 256 := by
   obtain ⟨r, rfl⟩ : ∃ r, M = 8 * i + (8 + r) := ⟨M - (8 * i + 8), by omega⟩
@@ -265,7 +264,6 @@ theorem sign_foldl_ofFn_pair_nil {α : Type} {n : ℕ} (step : Bytes × Bytes �
 
 theorem sign_flatten_ofFn_three (f : Fin 3 → Bytes) : (List.ofFn f).flatten = f 0 ++ f 1 ++ f 2 := by
   simp [List.ofFn_succ]
-
 
 theorem sign_toNat_bytesLE32 (o : BitVec (8 * 32)) :
     toNat (bytesLE 32 o) = ∑ j ∈ Finset.range 32, (o.toNat / 256 ^ j % 256) * 256 ^ (31 - j) := by
@@ -1118,9 +1116,6 @@ theorem sign_signLayer_lower' (hH : Agree H T) (sk : Seeded.SecretKey) (index : 
   simp only [sign_flatMap_ofFn]
 
 /-! ### The top layer -/
-
-omit [HasQuery HashSpec Id] [HasQuery ShakeCallSpec Id] in
-theorem top_layerAddress : layerAddress topLayer = 2 := rfl
 
 omit [HasQuery HashSpec Id] [HasQuery ShakeCallSpec Id] in
 theorem top_layerHeight : layerHeight topLayer = 18 := rfl

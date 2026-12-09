@@ -262,40 +262,4 @@ theorem one_le_pen {σ : Type} {V : ℝ≥0∞} (hV : 1 ≤ V) (a : Option σ) :
   · exact hV
   · exact le_rfl
 
-/-- Markov's inequality: a failed run, or one of more than `t` search queries, weighs at least
-`z ^ (t + 1)`. -/
-theorem Pot.markov {σ : Type} {V M : ℝ≥0∞} {C C' : Set HashInput}
-    {oa : OracleComp TwoHash (Option σ)} {B : ℕ} (h : Pot z (pen V) C C' oa B M) (hz : 1 ≤ z)
-    (hzt : z ≠ ⊤) (t : ℕ) (hV : V = z ^ (t + 1)) (c : Cache) (hc : KeysIn C c) :
-    Pr{let o ← roRun (withQueryCost weight oa) c}[o.1.1 = none ∨ B + t < o.1.2] ≤ M / V := by
-  obtain ⟨h1, h2⟩ := h c hc
-  have hV1 : 1 ≤ V := hV ▸ one_le_pow₀ hz
-  have hV0 : V ≠ 0 := fun h0 ↦ by simp [h0] at hV1
-  have hVt : V ≠ ⊤ := hV ▸ ENNReal.pow_ne_top hzt
-  have hrun : roRun (withQueryCost weight oa) c =
-      (fun o : ((Option σ × ℕ) × ℕ) × Cache ↦ ((o.1.1.1, o.1.2), o.2)) <$> run oa c := by
-    unfold run
-    rw [← roRun_map (fun r : (Option σ × ℕ) × ℕ ↦ (r.1.1, r.2)), map_withQueryCost_withQueryCost]
-  rw [hrun, prEvent_map]
-  calc Pr{let o ← run oa c}[o.1.1.1 = none ∨ B + t < o.1.2]
-      ≤ Pr{let o ← run oa c}[o.1.1.1 = none ∨ t + 1 ≤ o.1.1.2] := by
-        refine prEvent_mono_of_support _ _ _ fun o ho hev ↦ ?_
-        rcases hev with hev | hev
-        · exact Or.inl hev
-        · have := (h1 o ho).2
-          exact Or.inr (by omega)
-    _ ≤ ∑' o, Pr{let y ← run oa c}[y = o] * (z ^ o.1.1.2 * pen V o.1.1.1 / V) := by
-        refine prEvent_le_tsum_prEvent_mul_cost _ _ _ fun o hev ↦ ?_
-        rw [ENNReal.le_div_iff_mul_le (Or.inl hV0) (Or.inl hVt), one_mul]
-        rcases hev with hev | hev
-        · rw [hev]
-          exact le_mul_of_one_le_left' (one_le_pow₀ hz)
-        · calc V = z ^ (t + 1) * 1 := by rw [hV, mul_one]
-            _ ≤ z ^ o.1.1.2 * pen V o.1.1.1 :=
-              mul_le_mul' (pow_le_pow_right₀ hz hev) (one_le_pen hV1 _)
-    _ = (∑' o, Pr{let y ← run oa c}[y = o] * (z ^ o.1.1.2 * pen V o.1.1.1)) / V := by
-        simp only [div_eq_mul_inv, ← mul_assoc]
-        rw [ENNReal.tsum_mul_right]
-    _ ≤ M / V := ENNReal.div_le_div_right h2 V
-
 end leanSphincs.Signing

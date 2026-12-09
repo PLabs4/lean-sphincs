@@ -6,8 +6,8 @@ public import Proof.SmallBudget.Linear.Payments
 
 @[expose] public section
 
-/-! The linear potential on the interpreted comparison: every hash query keeps the potential in expectation while
-paying the digest baseline, the invariant is preserved, and the final payoff is at most the potential. -/
+/-! The linear potential on the interpreted comparison: every step keeps the invariant (`inv_step`),
+and the chance that a completed table meets one or two contacts (`prob_fct`, `prob_fct2`). -/
 
 open OracleComp OracleSpec ENNReal
 
@@ -25,15 +25,6 @@ attribute [local instance] Classical.propDecidable
 namespace Ctx
 
 variable (K : Ctx)
-
-theorem sample_mean (y : ℕ) (s : St) (c : Coordinate) :
-    ∑' r, Pr{let x ← sampleCoordinate c s}[x = r] * K.pot y r.2 ≤ K.pot y s := by
-  cases hc : s.known c with
-  | some v =>
-      rw [sampleCoordinate_known c s v hc, OracleComp.tsum_prEvent_pure_mul]
-  | none =>
-      rw [sampleCoordinate_unknown c s hc, OracleComp.tsum_prEvent_map_mul]
-      exact K.pot_expose_mean y s c hc
 
 theorem inv_sample {s : St} (hinv : K.Inv s) (c : Coordinate) :
     ∀ r ∈ support (sampleCoordinate c s), K.Inv r.2 := by
@@ -108,95 +99,9 @@ theorem inv_step (input : (SourceCostSpec HashInput HashOutput Coordinate).Domai
     rw [hr]
     exact hinv
 
-theorem digestCount_bytes (tg' : Targeting HashInput HashOutput Coordinate) (bytes : HashInput) :
-    (digestCount tg' (recorded (D := HashInput) (R := HashOutput) (ι := Coordinate) (.inl (.inr (.inl bytes))))
-      : ℝ≥0∞) = if tg'.digest bytes then 1 else 0 := by
-  simp only [digestCount, recorded, List.filter_cons, List.filter_nil]
-  split_ifs with h1 h2 h2 <;> simp_all
-
-include hMp hMi in
-theorem stepBytes (tg' : Targeting HashInput HashOutput Coordinate) (hdig : tg'.digest = ForsSigner.IsMsgInput)
-    {σ xr : ℝ} (hN : NumericS K.ρ σ xr) (hxr : 0 ≤ xr) {y' : ℕ} (hY : (y' : ℝ≥0∞) * ν ≤ ENNReal.ofReal xr)
-    (hsec : ∀ x, SecondOrderInput K.p K.R x → K.tg.kind x = .none)
-    (hmsg : ∀ x, ForsSigner.IsMsgInput x → K.tg.kind x = .none)
-    (bytes : HashInput) (s : St) (hinv : K.Inv s) :
-    ∑' r, Pr{let x ← costStep M (.inl (.inr (.inl bytes))) s}[x = r] * K.pot y' r.2 +
-      ENNReal.ofReal (σ / 2 ^ digestBits) * digestCount tg' (recorded (D := HashInput) (R := HashOutput)
-        (ι := Coordinate) (.inl (.inr (.inl bytes)))) ≤ K.pot y' s + ν * (K.withRho σ).rate s := by
-  have hrate : ENNReal.ofReal σ ≤ (K.withRho σ).rate s :=
-    ((K.withRho σ).vrate_ge hN.high s).trans ((K.withRho σ).vrate_le_rate s)
-  have hle : K.pot y' s ≤ K.pot y' s + ν * (K.withRho σ).rate s := le_self_add
-  rw [digestCount_bytes, hdig, payment_eq, costStep_inl]
-  have hpay : K.pot y' s + ν * ENNReal.ofReal σ * (if ForsSigner.IsMsgInput bytes then 1 else 0) ≤
-      K.pot y' s + ν * (K.withRho σ).rate s := by
-    refine add_le_add le_rfl ?_
-    rw [mul_assoc]
-    refine mul_le_mul_of_nonneg_left ?_ bot_le
-    split_ifs
-    · rw [mul_one]; exact hrate
-    · rw [mul_zero]; exact bot_le
-  cases hp : M.parse bytes with
-  | none =>
-      rw [lazyStep_unparsed M bytes s hp]
-      rcases unparsedStep_cases M bytes s.known s with hstep | ⟨answer, hstep⟩
-      · rw [hstep]
-        cases hc : s.cache bytes with
-        | some u =>
-            rw [readOutside_cached bytes s u hc, OracleComp.tsum_prEvent_pure_mul]
-            exact hpay
-        | none =>
-            by_cases hd : ForsSigner.IsMsgInput bytes
-            · rw [ite_eq_left hd, mul_one]
-              exact K.fresh_digest hN hmsg hinv hc hd
-            · rw [ite_eq_right hd, mul_zero, add_zero]
-              exact K.fresh_zero hN hxr hY hsec hinv hc
-      · rw [hstep, OracleComp.tsum_prEvent_pure_mul]
-        exact hpay
-  | some q =>
-      have hq : HiddenGraph.parse K.p (candidateActive) bytes = some q := by rw [← hMp, hp]
-      have hd : ¬ForsSigner.IsMsgInput bytes := fun hd => by
-        rw [parse_msg_none _ _ bytes hd] at hq
-        cases hq
-      rw [ite_eq_right hd, mul_zero, add_zero]
-      cases hk : s.known (M.incoming q.1) with
-      | none =>
-          rw [lazyStep_guess M bytes s q hp hk, hMi]
-          rw [hMi] at hk
-          cases hc : s.cache bytes with
-          | some u =>
-              have hc' : (s.record (q.1.inputCoordinate, q.2)).cache bytes = some u := hc
-              rw [readOutside_cached bytes _ u hc', OracleComp.tsum_prEvent_pure_mul]
-              exact K.guess_cached hN y' hinv hc q hq hk
-          | none => exact K.guess_fresh hN hxr hY hsec hinv hc q hq hk
-      | some canonical =>
-          by_cases heq : q.2 = canonical
-          · rw [lazyStep_canonical M bytes s q hp canonical hk heq, OracleComp.tsum_prEvent_map_mul]
-            exact (K.sample_mean y' s _).trans hle
-          · rw [lazyStep_other M bytes s q hp canonical hk heq]
-            cases hc : s.cache bytes with
-            | some u =>
-                rw [readOutside_cached bytes s u hc, OracleComp.tsum_prEvent_pure_mul]
-                exact hle
-            | none => exact K.fresh_zero hN hxr hY hsec hinv hc
-
 end Model
 
-/-! ### The final payoff -/
-
-theorem completion_mem (known : Knowledge Coordinate) (c : Coordinate) (hc : known c = none)
-    (S : Set Digest) : Pr{let T ← completion known}[T c ∈ S] ≤ (S.encard : ℝ≥0∞) * ν := by
-  set Sf : Finset Digest := Finset.univ.filter (· ∈ S) with hSf
-  have hS : (S.encard : ℝ≥0∞) = (Sf.card : ℝ≥0∞) := by
-    have : S = (Sf : Set Digest) := by
-      ext t
-      simp [hSf]
-    rw [this, Set.encard_coe_eq_coe_finsetCard, ENat.toENNReal_coe]
-  calc Pr{let T ← completion known}[T c ∈ S] = Pr{let T ← completion known}[∃ v ∈ Sf, T c = v] := by
-        refine prEvent_congr_of_support _ _ _ fun T _ => ?_
-        simp [hSf]
-    _ ≤ ∑ v ∈ Sf, Pr{let T ← completion known}[T c = v] := prEvent_exists_finset_le _ _ _
-    _ = ∑ _v ∈ Sf, ν := Finset.sum_congr rfl fun v _ => by rw [completion_guess known c v hc, one_div]; rfl
-    _ = _ := by rw [Finset.sum_const, nsmul_eq_mul, hS]
+/-! ### The completed table -/
 
 /-- The chance that a completed coordinate takes a value satisfying `Q`. -/
 noncomputable def pinChance (o : Option Digest) (Q : Digest → Prop) : ℝ≥0∞ :=
@@ -357,101 +262,6 @@ theorem prob_fct2 (s : St) (f g : FIn) (hfg : f.outC ≠ g.outC) :
       exact prEvent_eq_zero_of_forall_mem_support _ _ fun T _ ⟨_, ⟨u, hu, _⟩⟩ => hge ⟨u, hu⟩
   · rw [K.cw_of_not_fe hfe, zero_mul]
     exact prEvent_eq_zero_of_forall_mem_support _ _ fun T _ ⟨⟨u, hu, _⟩, _⟩ => hfe ⟨u, hu⟩
-
-/-- The indicator of a FORS contact without guess record against a completed table. -/
-noncomputable def ngInd (T : Coordinate → Digest) (s : St) (f : FIn) : ℝ≥0∞ :=
-  if Recd s f then 0 else if K.FCT T s f then 1 else 0
-
-theorem payoff_le_split (T : Coordinate → Digest) (s : St) :
-    K.payoff T s ≤ (if Hit K.tg K.initial T s ∨ K.WotsBad s then 1 else 0) + ∑ f, K.ngInd T s f := by
-  unfold payoff
-  by_cases h : Hit K.tg K.initial T s ∨ K.WotsBad s ∨ (∃ f, K.FCT T s f ∧ ¬Recd s f)
-  swap
-  · rw [ite_eq_right h]
-    exact bot_le
-  rw [ite_eq_left h]
-  rcases h with h | h | ⟨f, hc, hr⟩
-  · rw [ite_eq_left (Or.inl h)]; exact le_self_add
-  · rw [ite_eq_left (Or.inr h)]; exact le_self_add
-  · have h1 : K.ngInd T s f = 1 := by rw [ngInd, ite_eq_right hr, ite_eq_left hc]
-    rw [← h1]
-    exact (Finset.single_le_sum (fun _ _ => bot_le) (Finset.mem_univ f)).trans le_add_self
-
-theorem tsum_ind (μ : ProbComp (Coordinate → Digest)) (E : (Coordinate → Digest) → Prop) [DecidablePred E] :
-    ∑' T, Pr{let x ← μ}[x = T] * (if E T then (1 : ℝ≥0∞) else 0) = Pr{let x ← μ}[E x] := by
-  rw [OracleComp.prEvent_eq_tsum_ite]
-  refine tsum_congr fun T => ?_
-  split_ifs <;> simp
-
-theorem endValue_le (s : St) (y : ℕ) : endValue K.payoff s ≤ K.pot y s := by
-  have hHW : ∑' T, Pr{let x ← completion s.known}[x = T] * (if Hit K.tg K.initial T s ∨ K.WotsBad s then 1 else 0) ≤
-      K.done s + K.pend s := by
-    by_cases hb : K.Bad s
-    · calc _ ≤ ∑' T, Pr{let x ← completion s.known}[x = T] :=
-            tsum_le_tsum fun T => mul_le_of_le_one_right' (by split_ifs <;> simp)
-        _ ≤ 1 := (OracleComp.tsum_prEvent_le_one _)
-        _ = K.done s := by rw [done, ite_eq_left hb]
-        _ ≤ _ := le_self_add
-    · have hpay : ∀ T, (if Hit K.tg K.initial T s ∨ K.WotsBad s then (1 : ℝ≥0∞) else 0) ≤
-          if ∃ c, s.known c = none ∧ T c ∈ debts K.tg K.initial s c then 1 else 0 := by
-        intro T
-        split_ifs with h1 h2
-        · exact le_rfl
-        · exfalso
-          rcases h1 with (hr | ⟨c, hc, hT⟩) | hw
-          · exact hb (Or.inl hr)
-          · exact h2 ⟨c, hc, hT⟩
-          · exact hb (Or.inr hw)
-        · exact bot_le
-        · exact le_rfl
-      calc _ ≤ ∑' T, Pr{let x ← completion s.known}[x = T] *
-              (if ∃ c, s.known c = none ∧ T c ∈ debts K.tg K.initial s c then 1 else 0) :=
-            tsum_le_tsum fun T => mul_le_mul_of_nonneg_left (hpay T) bot_le
-        _ = Pr{let T ← completion s.known}[∃ c ∈ (Finset.univ : Finset Coordinate), s.known c = none ∧
-              T c ∈ debts K.tg K.initial s c] := by
-            rw [OracleComp.prEvent_eq_tsum_ite]
-            refine tsum_congr fun T => ?_
-            simp only [Finset.mem_univ, true_and]
-            split_ifs <;> simp
-        _ ≤ ∑ c ∈ (Finset.univ : Finset Coordinate),
-              Pr{let T ← completion s.known}[s.known c = none ∧ T c ∈ debts K.tg K.initial s c] :=
-            prEvent_exists_finset_le _ _ _
-        _ ≤ K.pend s := by
-            unfold pend
-            refine Finset.sum_le_sum fun c _ => ?_
-            by_cases hc : s.known c = none
-            · rw [ite_eq_left hc]
-              calc Pr{let T ← completion s.known}[s.known c = none ∧ T c ∈ debts K.tg K.initial s c]
-                  ≤ Pr{let T ← completion s.known}[T c ∈ debts K.tg K.initial s c] :=
-                    prEvent_mono_of_support _ _ _ fun T _ h => h.2
-                _ ≤ _ := completion_mem s.known c hc _
-            · rw [ite_eq_right hc]
-              exact le_of_eq (prEvent_eq_zero_of_forall_mem_support _ _ fun T _ h => hc h.1)
-        _ ≤ _ := le_add_self
-  have hcell1 : ∀ f, ∑' T, Pr{let x ← completion s.known}[x = T] * K.ngInd T s f = if Recd s f then 0 else K.cw s f := by
-    intro f
-    by_cases hr : Recd s f
-    · simp only [ngInd, hr, ite_true, mul_zero, tsum_zero]
-    · simp only [ngInd, hr, ite_false]
-      rw [tsum_ind, K.prob_fct s f]
-  have hNG : ∑' T, Pr{let x ← completion s.known}[x = T] * ∑ f, K.ngInd T s f = K.ng s := by
-    simp only [Finset.mul_sum]
-    rw [Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
-    exact Finset.sum_congr rfl fun f _ => hcell1 f
-  calc endValue K.payoff s
-      ≤ ∑' T, Pr{let x ← completion s.known}[x = T] * ((if Hit K.tg K.initial T s ∨ K.WotsBad s then 1 else 0) +
-          ∑ f, K.ngInd T s f) :=
-        tsum_le_tsum fun T => mul_le_mul_of_nonneg_left (K.payoff_le_split T s) bot_le
-    _ = ∑' T, Pr{let x ← completion s.known}[x = T] * (if Hit K.tg K.initial T s ∨ K.WotsBad s then 1 else 0) +
-        ∑' T, Pr{let x ← completion s.known}[x = T] * ∑ f, K.ngInd T s f := by
-        simp only [mul_add]
-        rw [tsum_add]
-    _ ≤ K.done s + K.pend s + K.ng s := by
-        rw [hNG]
-        exact add_le_add hHW le_rfl
-    _ ≤ K.pot y s := by
-        unfold pot latent
-        exact le_add_right le_self_add
 
 end Ctx
 

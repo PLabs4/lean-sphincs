@@ -189,9 +189,6 @@ theorem rpmScheme_generateKeys_eq :
     rpmScheme.generateKeys = schemeOverPermutation.generateKeys :=
   funext rpmScheme_generateKeys
 
-theorem rpmScheme_sign_eq : rpmScheme.sign = schemeOverPermutation.sign :=
-  funext fun secretKey ↦ funext fun message ↦ rpmScheme_sign secretKey message
-
 /-- A message with a signature, as the forgery of `scheme`. -/
 def signedMessage (forgery : Message × Signature) : SignedMessage := ⟨forgery.1, forgery.2⟩
 

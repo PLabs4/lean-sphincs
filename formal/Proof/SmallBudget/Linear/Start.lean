@@ -8,7 +8,7 @@ public import Proof.SmallBudget.Linear.Invariant
 
 /-! The setting of the linear potential for one sample of the small-budget route: the targeting, the context
 and the payoff of the sample's comparison, started from the prepared cache and the above-word exposure. At the
-start the invariant holds and the potential with total budget `q` is `ρ q / 2^D` (`D = digestBits`, 144). -/
+start the invariant holds (`D = digestBits`, 144). -/
 
 open OracleComp OracleSpec ENNReal
 
@@ -61,14 +61,6 @@ theorem ctxA_sec : ∀ x, SecondOrderInput (ctxA keyOutput fixed highs remaining
   intro x hx
   exact ite_eq_left hx
 
-theorem ctxA_msg : ∀ x, ForsSigner.IsMsgInput x →
-    (ctxA keyOutput fixed highs remaining prepared known ρ).tg.kind x = .none := by
-  intro x hx
-  change (if SecondOrderInput (truncateHash keyOutput) prepared.1 x then _ else _) = _
-  split_ifs
-  · rfl
-  · exact sampleTargeting_msg keyOutput fixed highs remaining prepared.1 x hx
-
 theorem fr_start (K : Ctx) (known' : Knowledge Coordinate) (x : HashInput) (u : HashOutput) :
     ¬K.Fr (DebtState.start K.initial known') x u := by
   rintro ⟨h1, h2⟩
@@ -89,72 +81,5 @@ theorem inv_start (hknown : known ∈ support (exposeR (aboveList prepared.1)
   guessed x u q hfr := absurd hfr (fr_start _ known x u)
 
 end Sample
-
-theorem pot_start (K : Ctx) (known : Knowledge Coordinate) (_hρ : 0 ≤ K.ρ) (total : ℕ) :
-    K.pot total (DebtState.start K.initial known) = ENNReal.ofReal (K.ρ * total / 2 ^ digestBits) := by
-  have hfr : ∀ x u, ¬K.Fr (DebtState.start K.initial known) x u := fun x u => fr_start K known x u
-  have hCB : ∀ l i, K.ContactB (DebtState.start K.initial known) l i = ∅ := fun l i => by
-    ext v
-    simp only [Ctx.ContactB, Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
-    rintro ⟨x, u, -, h, -⟩
-    exact hfr x u h
-  have hMk : ∀ l i, ¬K.Marker (DebtState.start K.initial known) l i := fun l i ⟨_, _, u, _, h, _⟩ => hfr _ u h
-  have hcw : ∀ f, K.cw (DebtState.start K.initial known) f = 0 := fun f =>
-    K.cw_of_not_fe fun ⟨u, h⟩ => hfr _ u h
-  have hBL : ∀ l, ¬K.BadLeaf (DebtState.start K.initial known) l := by
-    intro l
-    rintro (⟨i, hne⟩ | ⟨i, -, hm⟩ | ⟨i, -, -, hne, -⟩)
-    · rw [hCB] at hne
-      simp at hne
-    · exact hMk l i hm
-    · rw [hCB] at hne
-      simp at hne
-  have hdone : K.done (DebtState.start K.initial known) = 0 := by
-    unfold Ctx.done
-    rw [ite_eq_right]
-    rintro (hr | ⟨l, -, hb⟩)
-    · rcases hr with ⟨input, output, value, hcache, hinitial, -⟩ | ⟨c, v, -, hv⟩
-      · change K.initial input = some output at hcache
-        rw [hcache] at hinitial
-        cases hinitial
-      · rw [debts_start] at hv
-        exact hv
-    · exact hBL l hb
-  have hpend : K.pend (DebtState.start K.initial known) = 0 := by
-    unfold Ctx.pend
-    refine Finset.sum_eq_zero fun c _ => ?_
-    split_ifs
-    · rw [debts_start]
-      simp
-    · rfl
-  have hUA : K.UAset (DebtState.start K.initial known) = ∅ := by
-    ext x
-    simp only [Ctx.UAset, Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
-    rintro ⟨l, i, u, -, -, h, -⟩
-    exact hfr x u h
-  have hrate : K.rate (DebtState.start K.initial known) = ENNReal.ofReal K.ρ := by
-    have hA : ¬K.Armed (DebtState.start K.initial known) := by
-      rintro ⟨l, -, -, ⟨i, hm⟩ | ⟨i, hne⟩⟩
-      · exact hMk l i hm
-      · rw [hCB] at hne
-        simp at hne
-    have hC : K.contactCount (DebtState.start K.initial known) = 0 := by
-      unfold Ctx.contactCount Ctx.leafCount
-      refine Finset.sum_eq_zero fun l _ => ?_
-      split_ifs
-      · rfl
-      · simp [hCB]
-      · rfl
-    unfold Ctx.rate Ctx.vrate
-    rw [ite_eq_right hA, hC, mul_zero, add_zero]
-  have hlat : K.latent (DebtState.start K.initial known) = 0 := by
-    unfold Ctx.latent Ctx.ng
-    simp [hcw]
-  have hmain : K.pot total (DebtState.start K.initial known) = (total : ℝ≥0∞) * ν * ENNReal.ofReal K.ρ := by
-    unfold Ctx.pot
-    rw [hdone, hpend, hlat, hUA, hrate, Set.encard_empty, ENat.toENNReal_zero, mul_zero, add_zero, zero_add, zero_add,
-      zero_add]
-  rw [hmain, budget_ofReal, ← ENNReal.ofReal_mul (by positivity),
-    show (total : ℝ) / 2 ^ digestBits * K.ρ = K.ρ * total / 2 ^ digestBits by ring]
 
 end leanSphincs.Security.PotentialA

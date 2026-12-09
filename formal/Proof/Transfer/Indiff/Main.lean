@@ -2272,12 +2272,6 @@ theorem usedPath_of_mem_prefixesOf {VC : List (SpState Dg E C × List (Dg × E))
   simp only [usedPath, Bool.or_eq_true, List.any_eq_true, decide_eq_true_eq]
   exact Or.inr ⟨m, hm, h⟩
 
-theorem pad_mem_prefixesOf (m : Msg) : P.pad m ∈ prefixesOf (P.pad m) := by
-  rw [mem_prefixesOf]
-  refine ⟨(P.pad m).length - 1, by
-    have := List.length_pos_iff.mpr (P.pad_ne_nil m); omega, ?_⟩
-  rw [Nat.sub_add_cancel (List.length_pos_iff.mpr (P.pad_ne_nil m)), List.take_length]
-
 theorem uInv_combStep (t : (dSpec Msg Dg (SpState Dg E C)).Domain) {cs : CState Dg E C Msg}
     {c : ACache Msg Dg E C} (hU : UInv P cs c)
     {z : ((_ × _) × CState Dg E C Msg) × ACache Msg Dg E C}

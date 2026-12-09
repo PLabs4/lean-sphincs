@@ -6,7 +6,7 @@ public import Proof.LazyRun.Presample
 
 @[expose] public section
 
-/-! The linear potential on the interpreted comparison for small budgets, and how one step changes its parts.
+/-! The parts of the linear potential on the interpreted comparison for small budgets, and how one step changes them.
 Guesses and first-order hits pay one unit per query; the WOTS second-order events are paid by an armed rate, a
 contact count and credits; a FORS contact without guess record by its contact weight (`D = digestBits`, 144). -/
 
@@ -50,10 +50,6 @@ theorem card_digest_ennreal : (Fintype.card Digest : ℝ≥0∞) = 2 ^ digestBit
 
 theorem ν_mul_space : ν * (2 ^ digestBits : ℝ≥0∞) = 1 :=
   ENNReal.inv_mul_cancel (by simp) (by simp)
-
-theorem ν_ne_top : ν ≠ ⊤ := by
-  unfold ν
-  simp
 
 theorem probOutput_digest (t : Digest) : Pr{let x ← ($ᵗ Digest : ProbComp Digest)}[x = t] = ν := by
   rw [SampleableType.prEvent_uniformSample_eq_singleton, card_digest_ennreal]
@@ -102,11 +98,6 @@ theorem meanD_ite_le (P : Digest → Prop) [DecidablePred P] (S : Finset Digest)
   gcongr
   rw [← ENat.toENNReal_coe, ENat.toENNReal_le, ← Set.encard_coe_eq_coe_finsetCard]
   exact Set.encard_le_encard fun t ht => hP t ht
-
-theorem encard_insert_le_ennreal {α : Type} (S : Set α) (a : α) :
-    ((insert a S).encard : ℝ≥0∞) ≤ (S.encard : ℝ≥0∞) + 1 :=
-  calc ((insert a S).encard : ℝ≥0∞) ≤ ((S.encard + 1 : ℕ∞) : ℝ≥0∞) := ENat.toENNReal_le.2 (Set.encard_insert_le S a)
-    _ = _ := by rw [ENat.toENNReal_add, ENat.toENNReal_one]
 
 theorem domain_eq_of_input {p p' : PublicParameter} {d d' : HashDomain} {m m' : HashInput}
     (h : tweakableHashInput p d m = tweakableHashInput p' d' m') (hd : d.InRange) (hd' : d'.InRange) :
@@ -158,14 +149,6 @@ def outC (f : FIn) : Coordinate := .fors f.index f.κ f.leaf 1
 /-- Two queries at different leaves (tree, leaf) of one index. -/
 def Rel (f g : FIn) : Prop := f.index = g.index ∧ (f.κ, f.leaf) ≠ (g.κ, g.leaf)
 
-theorem rel_symm {f g : FIn} (h : f.Rel g) : g.Rel f := ⟨h.1.symm, fun e => h.2 e.symm⟩
-
-theorem outC_ne_of_rel {f g : FIn} (h : f.Rel g) : f.outC ≠ g.outC := by
-  intro e
-  rw [show f.outC = Coordinate.fors f.index f.κ f.leaf 1 from rfl,
-    show g.outC = Coordinate.fors g.index g.κ g.leaf 1 from rfl, Coordinate.fors.injEq] at e
-  exact h.2 (by rw [e.2.1, e.2.2.1])
-
 end FIn
 
 theorem chainInput_ne_fleaf {p p' : PublicParameter} {l : OtsKey} {i : ChainIndex} {st : ChainStep} {v : Digest}
@@ -197,7 +180,6 @@ theorem fleaf_inj {p : PublicParameter} {f g : FIn} (h : f.input p = g.input p) 
   have hv := bytesLE_injective hm
   cases f; cases g
   simp_all
-
 
 namespace Ctx
 
@@ -263,8 +245,6 @@ def Lat (s : St) (f : FIn) : Prop := K.FE s f ∧ s.known f.outC = none
 /-- The query carries a guess record: its read coordinate was unexposed when it was asked. -/
 def Recd (s : St) (f : FIn) : Prop := (f.inC, f.v) ∈ s.guesses
 
-def Bad (s : St) : Prop := Realized K.tg K.initial s ∨ K.WotsBad s
-
 /-- Some retained key without a WOTS event has a marker or a contact. -/
 def Armed (s : St) : Prop :=
   ∃ l, Retained l ∧ ¬K.BadLeaf s l ∧ ((∃ i, K.Marker s l i) ∨ ∃ i, (K.ContactB s l i).Nonempty)
@@ -280,26 +260,6 @@ def UAset (s : St) : Set HashInput :=
 
 /-- The contact weight of a FORS leaf query: one for a decided contact, `2^-D` for a latent query, else zero. -/
 noncomputable def cw (s : St) (f : FIn) : ℝ≥0∞ := if K.FC s f then 1 else if K.Lat s f then ν else 0
-
-/-- Weighted contacts without a guess record. -/
-noncomputable def ng (s : St) : ℝ≥0∞ := ∑ f, if Recd s f then 0 else K.cw s f
-
-/-- Pending debts at unexposed coordinates. -/
-noncomputable def pend (s : St) : ℝ≥0∞ :=
-  ∑ c : Coordinate, if s.known c = none then ((debts K.tg K.initial s c).encard : ℝ≥0∞) * ν else 0
-
-noncomputable def latent (s : St) : ℝ≥0∞ := K.ng s
-
-noncomputable def vrate (s : St) : ℝ≥0∞ := if K.Armed s then 2 else ENNReal.ofReal K.ρ
-
-noncomputable def rate (s : St) : ℝ≥0∞ := K.vrate s + numChains * K.contactCount s
-
-noncomputable def done (s : St) : ℝ≥0∞ := if K.Bad s then 1 else 0
-
-/-- The potential: the decided bad event, the pending debts, the FORS contacts without guess record, half a
-unit per input of `UAset`, and the remaining budget at the rate. -/
-noncomputable def pot (y : ℕ) (s : St) : ℝ≥0∞ :=
-  K.done s + K.pend s + K.latent s + ν / 2 * ((K.UAset s).encard : ℝ≥0∞) + ((y : ℝ≥0∞) * ν) * K.rate s
 
 /-- A FORS contact against a completed table. -/
 def FCT (T : Coordinate → Digest) (s : St) (f : FIn) : Prop :=
@@ -605,222 +565,6 @@ theorem badLeaf_store_of {s : St} {x : HashInput} (u : HashOutput) (hx : s.cache
   · exact Or.inl ⟨i, hne.mono (Set.inter_subset_inter (hc i) (ha i))⟩
   · exact Or.inr (Or.inl ⟨i, hne.mono (hc i), hm i hmk⟩)
   · exact Or.inr (Or.inr ⟨i, i', hii, hne.mono (hc i), hne'.mono (hc i')⟩)
-
-/-! ### The components of the potential -/
-
-theorem done_le {s s' : St} (E : Prop) [Decidable E] (h : K.Bad s' → K.Bad s ∨ E) :
-    K.done s' ≤ K.done s + (if ¬K.Bad s ∧ E then 1 else 0) := by
-  unfold done
-  by_cases hb' : K.Bad s'
-  · rw [ite_eq_left hb']
-    by_cases hb : K.Bad s
-    · rw [ite_eq_left hb]
-      exact le_self_add
-    · rw [ite_eq_right hb, zero_add, ite_eq_left ⟨hb, (h hb').resolve_left hb⟩]
-  · rw [ite_eq_right hb']
-    exact bot_le
-
-theorem pend_store {s : St} {x : HashInput} (u : HashOutput) (hx : s.cache x = none) (hi : K.initial x = none) :
-    K.pend (s.store x u) ≤
-      K.pend s + ∑ c : Coordinate, if K.tg.kind x = .hidden c ∧ s.known c = none then ν else 0 := by
-  unfold pend
-  rw [← Finset.sum_add_distrib]
-  refine Finset.sum_le_sum fun c _ => ?_
-  have hknown : (s.store x u).known = s.known := rfl
-  rw [hknown, debts_store K.tg K.initial s x u hx hi]
-  by_cases hc : s.known c = none
-  · rw [ite_eq_left hc, ite_eq_left hc]
-    by_cases hk : K.tg.kind x = .hidden c
-    · rw [ite_eq_left hk, ite_eq_left ⟨hk, hc⟩]
-      calc ((insert (K.tg.trunc u) (debts K.tg K.initial s c)).encard : ℝ≥0∞) * ν
-          ≤ (((debts K.tg K.initial s c).encard : ℝ≥0∞) + 1) * ν :=
-            mul_le_mul_of_nonneg_right (encard_insert_le_ennreal _ _) bot_le
-        _ = _ := by rw [add_mul, one_mul]
-    · have hk' : ¬(K.tg.kind x = .hidden c ∧ s.known c = none) := fun h => hk h.1
-      rw [ite_eq_right hk, ite_eq_right hk', add_zero]
-  · rw [ite_eq_right hc, ite_eq_right hc, zero_add]
-    exact bot_le
-
-theorem pend_store_none {s : St} {x : HashInput} (u : HashOutput) (hx : s.cache x = none)
-    (hi : K.initial x = none) (hk : K.tg.kind x = .none) : K.pend (s.store x u) = K.pend s := by
-  unfold pend
-  refine Finset.sum_congr rfl fun c _ => ?_
-  have hknown : (s.store x u).known = s.known := rfl
-  have hk' : ¬K.tg.kind x = .hidden c := by rw [hk]; exact fun h => by cases h
-  rw [hknown, debts_store K.tg K.initial s x u hx hi, ite_eq_right hk']
-
-theorem pend_record (s : St) (g : Coordinate × Digest) : K.pend (s.record g) ≤ K.pend s + ν := by
-  unfold pend
-  have hknown : (s.record g).known = s.known := rfl
-  calc ∑ c : Coordinate, (if (s.record g).known c = none then
-          ((debts K.tg K.initial (s.record g) c).encard : ℝ≥0∞) * ν else 0)
-      ≤ ∑ c : Coordinate, ((if s.known c = none then ((debts K.tg K.initial s c).encard : ℝ≥0∞) * ν else 0) +
-          if c = g.1 then ν else 0) := by
-        refine Finset.sum_le_sum fun c _ => ?_
-        rw [hknown, debts_record]
-        by_cases hc : s.known c = none
-        · rw [ite_eq_left hc, ite_eq_left hc]
-          by_cases hcg : c = g.1
-          · rw [ite_eq_left hcg, ite_eq_left hcg]
-            calc ((insert g.2 (debts K.tg K.initial s c)).encard : ℝ≥0∞) * ν
-                ≤ (((debts K.tg K.initial s c).encard : ℝ≥0∞) + 1) * ν :=
-                  mul_le_mul_of_nonneg_right (encard_insert_le_ennreal _ _) bot_le
-              _ = _ := by rw [add_mul, one_mul]
-          · rw [ite_eq_right hcg, ite_eq_right hcg, add_zero]
-        · rw [ite_eq_right hc, ite_eq_right hc, zero_add]
-          exact bot_le
-    _ = _ := by rw [Finset.sum_add_distrib, Finset.sum_ite_eq' Finset.univ g.1, ite_eq_left (Finset.mem_univ _)]
-
-theorem pend_expose (s : St) (c : Coordinate) (v : Digest) (hc : s.known c = none) :
-    K.pend s = K.pend (s.expose c v) + ((debts K.tg K.initial s c).encard : ℝ≥0∞) * ν := by
-  unfold pend
-  have hpoint : ∀ c' : Coordinate,
-      (if s.known c' = none then ((debts K.tg K.initial s c').encard : ℝ≥0∞) * ν else 0) =
-        (if (s.expose c v).known c' = none then
-          ((debts K.tg K.initial (s.expose c v) c').encard : ℝ≥0∞) * ν else 0) +
-        if c' = c then ((debts K.tg K.initial s c).encard : ℝ≥0∞) * ν else 0 := by
-    intro c'
-    by_cases hcc : c' = c
-    · subst hcc
-      have hself : (s.expose c' v).known c' = some v := by simp [DebtState.expose]
-      rw [ite_eq_left hc, hself, ite_eq_right (by simp), zero_add, ite_eq_left rfl]
-    · have hk : (s.expose c v).known c' = s.known c' := by simp [DebtState.expose, hcc]
-      rw [hk, ite_eq_right hcc, add_zero]
-      rfl
-  rw [Finset.sum_congr rfl fun c' _ => hpoint c', Finset.sum_add_distrib, Finset.sum_ite_eq' Finset.univ c,
-    ite_eq_left (Finset.mem_univ _)]
-
-/-- The first-order cost of a fresh answer: a fatal value, or a new debt at an unexposed target. -/
-noncomputable def kindUnit (x : HashInput) : ℝ≥0∞ := if K.tg.kind x = .none then 0 else 1
-
-theorem fo_mean (s : St) (x : HashInput) :
-    meanD (fun t => if Fatal (K.tg.kind x) s.known t then 1 else 0) +
-      (∑ c : Coordinate, if K.tg.kind x = .hidden c ∧ s.known c = none then ν else 0) ≤ ν * K.kindUnit x := by
-  unfold kindUnit
-  cases hk : K.tg.kind x with
-  | none =>
-      have h1 : (fun t : Digest => if Fatal (TargetKind.none : TargetKind Coordinate) s.known t then (1 : ℝ≥0∞)
-          else 0) = fun _ => 0 := funext fun t => ite_eq_right (fun h => h)
-      have h2 : ∀ c : Coordinate, ¬((TargetKind.none : TargetKind Coordinate) = .hidden c ∧ s.known c = none) :=
-        fun c h => by cases h.1
-      simp only [h1, h2, ite_false, Finset.sum_const_zero, add_zero, ite_true, meanD_const, mul_zero, le_refl]
-  | fixed value =>
-      simp only [ite_false, reduceCtorEq, mul_one]
-      rw [meanD_ite_eq value (fun t => Fatal (TargetKind.fixed value) s.known t) (fun t => Iff.rfl), mul_one]
-      simp
-  | hidden target =>
-      simp only [reduceCtorEq, ite_false, mul_one]
-      have hsum : (∑ c : Coordinate, if TargetKind.hidden target = TargetKind.hidden c ∧ s.known c = none
-          then ν else 0) = if s.known target = none then ν else 0 := by
-        rw [Finset.sum_eq_single target]
-        · simp
-        · intro c _ hc
-          rw [ite_eq_right]
-          rintro ⟨h, -⟩
-          exact hc (TargetKind.hidden.inj h).symm
-        · simp
-      rw [hsum]
-      cases hc : s.known target with
-      | none =>
-          have h1 : (fun t : Digest => if Fatal (TargetKind.hidden target) s.known t then (1 : ℝ≥0∞) else 0) =
-              fun _ => 0 := funext fun t => ite_eq_right (by simp [Fatal, hc])
-          rw [h1, meanD_const, zero_add, ite_eq_left rfl]
-      | some value =>
-          rw [ite_eq_right (by simp), add_zero, meanD_ite_eq value (fun t => Fatal (TargetKind.hidden target) s.known t)
-            (fun t => by simp [Fatal, hc, eq_comm]), mul_one]
-
-/-! ### Combining the components -/
-
-theorem ua_le_of_subset {s s' : St} (h : K.UAset s' ⊆ K.UAset s) :
-    ν / 2 * ((K.UAset s').encard : ℝ≥0∞) ≤ ν / 2 * ((K.UAset s).encard : ℝ≥0∞) :=
-  mul_le_mul_of_nonneg_left (ENat.toENNReal_le.2 (Set.encard_le_encard h)) bot_le
-
-theorem ua_le_insert {s s' : St} (x : HashInput) (h : K.UAset s' ⊆ insert x (K.UAset s)) :
-    ν / 2 * ((K.UAset s').encard : ℝ≥0∞) ≤ ν / 2 * ((K.UAset s).encard : ℝ≥0∞) + ν / 2 := by
-  calc ν / 2 * ((K.UAset s').encard : ℝ≥0∞) ≤ ν / 2 * (((K.UAset s).encard : ℝ≥0∞) + 1) :=
-        mul_le_mul_of_nonneg_left ((ENat.toENNReal_le.2 (Set.encard_le_encard h)).trans
-          (encard_insert_le_ennreal _ _)) bot_le
-    _ = _ := by rw [mul_add, mul_one]
-
-theorem ua_strict {s s' : St} {y : HashInput} (h : K.UAset s' ⊆ K.UAset s) (hy : y ∈ K.UAset s)
-    (hy' : y ∉ K.UAset s') :
-    ν / 2 * ((K.UAset s').encard : ℝ≥0∞) + ν / 2 ≤ ν / 2 * ((K.UAset s).encard : ℝ≥0∞) := by
-  have hsub : K.UAset s' ⊆ K.UAset s \ {y} := fun z hz => ⟨h hz, fun hzy => hy' (hzy ▸ hz)⟩
-  have hcard : ((K.UAset s').encard : ℝ≥0∞) + 1 ≤ ((K.UAset s).encard : ℝ≥0∞) := by
-    rw [← Set.encard_sdiff_singleton_add_one hy, ENat.toENNReal_add, ENat.toENNReal_one]
-    gcongr
-  calc ν / 2 * ((K.UAset s').encard : ℝ≥0∞) + ν / 2 = ν / 2 * (((K.UAset s').encard : ℝ≥0∞) + 1) := by
-        rw [mul_add, mul_one]
-    _ ≤ _ := mul_le_mul_of_nonneg_left hcard bot_le
-
-theorem pot_le {s s' : St} (y : ℕ) {cr dD dP dL dU dR : ℝ≥0∞}
-    (hD : K.done s' ≤ K.done s + dD) (hP : K.pend s' ≤ K.pend s + dP) (hL : K.latent s' ≤ K.latent s + dL)
-    (hU : ν / 2 * ((K.UAset s').encard : ℝ≥0∞) + cr ≤ ν / 2 * ((K.UAset s).encard : ℝ≥0∞) + dU)
-    (hR : K.rate s' ≤ K.rate s + dR) :
-    K.pot y s' + cr ≤ K.pot y s + (dD + dP + dL + dU + ((y : ℝ≥0∞) * ν) * dR) := by
-  unfold pot
-  calc _ = K.done s' + K.pend s' + K.latent s' + (ν / 2 * ((K.UAset s').encard : ℝ≥0∞) + cr) +
-        ((y : ℝ≥0∞) * ν) * K.rate s' := by ring
-    _ ≤ (K.done s + dD) + (K.pend s + dP) + (K.latent s + dL) + (ν / 2 * ((K.UAset s).encard : ℝ≥0∞) + dU) +
-        ((y : ℝ≥0∞) * ν) * (K.rate s + dR) :=
-        add_le_add (add_le_add (add_le_add (add_le_add hD hP) hL) hU) (mul_le_mul_of_nonneg_left hR bot_le)
-    _ = _ := by ring
-
-theorem mean_store (y : ℕ) {s : St} {x : HashInput} (hx : s.cache x = none) (cr : ℝ≥0∞)
-    (G : Digest → ℝ≥0∞) (h : ∀ u, K.pot y (s.store x u) + cr ≤ K.pot y s + G (truncateHash u)) :
-    ∑' r, Pr{let y ← readOutside x s}[y = r] * K.pot y r.2 + cr ≤ K.pot y s + meanD G := by
-  rw [readOutside_fresh x s hx, OracleComp.tsum_prEvent_map_mul]
-  calc ∑' u, Pr{let x ← ($ᵗ HashOutput : ProbComp HashOutput)}[x = u] * K.pot y (s.store x u) + cr
-      = ∑' u, Pr{let x ← ($ᵗ HashOutput : ProbComp HashOutput)}[x = u] * (K.pot y (s.store x u) + cr) := by
-        simp only [mul_add]
-        rw [tsum_add, tsum_uniform_const]
-    _ ≤ ∑' u, Pr{let x ← ($ᵗ HashOutput : ProbComp HashOutput)}[x = u] * (K.pot y s + G (truncateHash u)) :=
-        tsum_le_tsum fun u => mul_le_mul_of_nonneg_left (h u) bot_le
-    _ = K.pot y s + meanD G := by
-        simp only [mul_add]
-        rw [tsum_add, tsum_uniform_const, mean_trunc]
-
-theorem vrate_le (hρ : K.ρ ≤ 2) {s s' : St} (E : Prop) [Decidable E] (h : K.Armed s' → K.Armed s ∨ E) :
-    K.vrate s' ≤ K.vrate s + (if ¬K.Armed s ∧ E then ENNReal.ofReal (2 - K.ρ) else 0) := by
-  have h2 : ENNReal.ofReal K.ρ ≤ 2 := by
-    rw [show (2 : ℝ≥0∞) = ENNReal.ofReal 2 by simp]
-    exact ENNReal.ofReal_le_ofReal hρ
-  unfold vrate
-  by_cases ha' : K.Armed s'
-  · rw [ite_eq_left ha']
-    by_cases ha : K.Armed s
-    · rw [ite_eq_left ha]
-      exact le_self_add
-    · rw [ite_eq_right ha, ite_eq_left ⟨ha, (h ha').resolve_left ha⟩]
-      calc (2 : ℝ≥0∞) = ENNReal.ofReal (K.ρ + (2 - K.ρ)) := by simp
-        _ ≤ _ := ENNReal.ofReal_add_le
-  · rw [ite_eq_right ha']
-    by_cases ha : K.Armed s
-    · rw [ite_eq_left ha]
-      exact h2.trans le_self_add
-    · rw [ite_eq_right ha]
-      exact le_self_add
-
-theorem rate_le {s s' : St} {dV dC : ℝ≥0∞} (hV : K.vrate s' ≤ K.vrate s + dV)
-    (hC : K.contactCount s' ≤ K.contactCount s + dC) :
-    K.rate s' ≤ K.rate s + (dV + numChains * dC) := by
-  unfold rate
-  calc K.vrate s' + numChains * K.contactCount s'
-      ≤ (K.vrate s + dV) + numChains * (K.contactCount s + dC) :=
-        add_le_add hV (mul_le_mul_of_nonneg_left hC bot_le)
-    _ = _ := by ring
-
-theorem cw_congr {s s' : St} (hfr : ∀ (f : FIn) u, K.Fr s' (f.input K.p) u ↔ K.Fr s (f.input K.p) u)
-    (hk : ∀ f : FIn, s'.known f.outC = s.known f.outC) (f : FIn) : K.cw s' f = K.cw s f := by
-  have hFC : K.FC s' f ↔ K.FC s f := by simp only [FC, hfr, hk]
-  have hLat : K.Lat s' f ↔ K.Lat s f := by simp only [Lat, FE, hfr, hk]
-  simp only [cw, hFC, hLat]
-
-theorem fors_same {s s' : St} (hcw : ∀ f, K.cw s' f = K.cw s f) (hg : s'.guesses = s.guesses) :
-    K.ng s' = K.ng s ∧ K.latent s' = K.latent s := by
-  have hR : ∀ f, Recd s' f ↔ Recd s f := fun f => by simp only [Recd, hg]
-  have h1 : K.ng s' = K.ng s := by simp only [ng, hcw, hR]
-  exact ⟨h1, by simp only [latent, h1]⟩
 
 end Ctx
 

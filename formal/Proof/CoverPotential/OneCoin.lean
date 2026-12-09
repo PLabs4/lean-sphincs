@@ -635,20 +635,6 @@ variable (parameter : PublicParameter) (data : PublicData) (w b0 : ℝ≥0∞) (
   (Qtot Lmax : ℕ) {A : Type} (tg : Targeting HashInput HashOutput Coordinate)
   (initial : HiddenOutside.Cache HashInput HashOutput) (model : HiddenRows.Model HashInput HashOutput A Coordinate)
 
-theorem final_le_one (prog : OracleComp CostSpec HiddenBridge.Outcome) (budget : ℕ) (s : State) (R : List Coordinate) :
-    ∑' out, Pr{let x ← interp tg initial model prog budget s}[x = out] * finalValue parameter data tg initial R out ≤ 1 := by
-  calc _ ≤ ∑' out, Pr{let x ← interp tg initial model prog budget s}[x = out] * 1 := by
-        refine tsum_le_tsum fun out => mul_le_mul_right ?_ _
-        unfold finalValue
-        cases out.1.1 with
-        | none => exact zero_le_one
-        | some outcome =>
-            simp only [Option.elim]
-            split_ifs
-            · exact le_rfl
-            · exact zero_le_one
-    _ ≤ 1 := by simp only [mul_one]; exact (OracleComp.tsum_prEvent_le_one _)
-
 theorem forsCover_mono (parameter : PublicParameter) (root : Digest) (outcome : HiddenBridge.Outcome)
     (reveals : List Coordinate) {cc cc' : QueryCache HashSpec} (hgrow : ∀ x v, cc x = some v → cc' x = some v)
     (hc : HiddenBridge.ForsCover parameter root outcome reveals cc) :
@@ -665,7 +651,6 @@ theorem forsCover_mono (parameter : PublicParameter) (root : Digest) (outcome : 
       exact hdig
 
 end FinalO
-
 
 /-! ### Signing a message for the first time -/
 

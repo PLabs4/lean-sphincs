@@ -223,24 +223,4 @@ theorem pot_sign {z Mg Mc : ℝ≥0∞} (V : ℝ≥0∞) (hz : 1 ≤ z)
     (fun base ↦ pot_signDigestLoop V hz hg hg1 sk message base)
     fun index lay ↦ pot_signLayer V hz hc hc1 sk index lay
 
-theorem romSigning_le (z Mg Mc : ℝ≥0∞) (t : ℕ) (hz : 1 ≤ z) (hzt : z ≠ ⊤)
-    (hg : (1 - landFail) * z + landFail * z * Mg ≤ Mg) (hg1 : z ≤ Mg)
-    (hc : (1 - encodeFail) * z + encodeFail * z * Mc ≤ Mc) (hc1 : z ≤ Mc) (message : Message) :
-    Pr{let out ← romSigning message}[out.1 = none ∨ signFixedCost + t < out.2] ≤
-      (Mg + z ^ (t + 1) * (landFail * z) ^ digestAttemptLimit) *
-        z ^ (digestCalls * digestCallCost) *
-        (Mc + z ^ (t + 1) * (encodeFail * z) ^ encodingAttemptLimit) ^ numLayers / z ^ (t + 1) := by
-  unfold romSigning
-  refine prEvent_bind_le_of_forall_le_of_support _ _ _ fun seed _ ↦ ?_
-  rw [roRun_bind]
-  simp only [bind_assoc]
-  refine prEvent_bind_le_of_forall_le_of_support _ _ _ fun o ho ↦ ?_
-  have hkeys : KeysIn baseClass o.2 :=
-    keysIn_of_allIn (AllIn.keygenFromSeed seed) Set.subset_union_left ∅
-      (fun x hx ↦ absurd rfl hx) o ho
-  have h := Pot.markov (pot_sign (z ^ (t + 1)) hz hg hg1 hc hc1 o.1.2 message) hz hzt t rfl
-    o.2 hkeys
-  rw [bind_pure_comp, prEvent_map]
-  exact h
-
 end leanSphincs.Signing

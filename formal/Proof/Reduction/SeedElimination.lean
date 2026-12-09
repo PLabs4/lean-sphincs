@@ -483,40 +483,6 @@ theorem noRepeat_internalize_memoAdv (adversary : Adversary) :
   rw [← Memo.internalize_memoAdv]
   exact ForsPotential.noRepeat_internalize_adversary _ (Memo.memoAdv_noRepeat adversary)
 
-theorem evalDist_reorder {X Y Z U V γ : Type} (mx : ProbComp X) (my : ProbComp Y) (mz : ProbComp Z)
-    (mu : ProbComp U) (mv : ProbComp V) (R : X → Y → Z → U → V → ProbComp γ) :
-    (do
-      let x ← mx
-      let y ← my
-      let z ← mz
-      let u ← mu
-      let v ← mv
-      R x y z u v) =ᵈ
-    (do
-      let y ← my
-      let v ← mv
-      let x ← mx
-      let z ← mz
-      let u ← mu
-      R x y z u v) := by
-  refine (OracleComp.EvalDistEq.bind_bind_swap mx my _).trans (EvalDistEq.bind_right _ fun y => ?_)
-  refine EvalDistEq.trans (my := do
-      let x ← mx
-      let z ← mz
-      let v ← mv
-      let u ← mu
-      R x y z u v)
-    (EvalDistEq.bind_right _ fun x => EvalDistEq.bind_right _ fun z =>
-      OracleComp.EvalDistEq.bind_bind_swap mu mv _) ?_
-  refine EvalDistEq.trans (my := do
-      let x ← mx
-      let v ← mv
-      let z ← mz
-      let u ← mu
-      R x y z u v)
-    (EvalDistEq.bind_right _ fun x => OracleComp.EvalDistEq.bind_bind_swap mz mv _) ?_
-  exact OracleComp.EvalDistEq.bind_bind_swap mx mv _
-
 noncomputable local instance : SampleableType SecretOutputs := secretOutputsSampleableType
 
 attribute [local instance] detLabelsSampleable'

@@ -21,17 +21,6 @@ theorem AllIn.bind {A : Set HashInput} {oa : OracleComp TwoHash α} {f : α → 
     (h₁ : AllIn A oa) (h₂ : ∀ a, AllIn A (f a)) : AllIn A (oa >>= f) :=
   isQueryBound_bind (fun _ _ ↦ ()) (fun _ _ _ _ h ↦ ⟨h, h⟩) (fun _ _ _ _ _ ↦ ⟨rfl, rfl⟩) h₁ h₂
 
-theorem AllIn.mono {A A' : Set HashInput} {oa : OracleComp TwoHash α} (h : AllIn A oa)
-    (hA : A ⊆ A') : AllIn A' oa :=
-  IsQueryBound.proj id (fun t _ ht ↦ by
-    cases t with
-    | inl x => exact hA ht
-    | inr _ => trivial) (fun _ _ _ ↦ rfl) h
-
-theorem AllIn.map {A : Set HashInput} {oa : OracleComp TwoHash α} (f : α → β) (h : AllIn A oa) :
-    AllIn A (f <$> oa) :=
-  (isQueryBound_map_iff _ _ _ _ _).2 h
-
 /-- A Keccak-256 call on an input of `A`. -/
 theorem AllIn.oracleHash {A : Set HashInput} {x : HashInput} (hx : x ∈ A) :
     AllIn A (Concrete.oracleHash x : OracleComp TwoHash HashOutput) := by
@@ -60,19 +49,6 @@ theorem AllIn.sequenceFin {A : Set HashInput} {n : ℕ} (computation : Fin n →
   | succ n ih =>
       rw [Concrete.sequenceFin]
       exact (h 0).bind fun _ ↦ (ih _ fun i ↦ h i.succ).bind fun _ ↦ AllIn.pure _ _
-
-theorem AllIn.sequenceDep {A : Set HashInput} : ∀ {n : ℕ} {α : Fin n → Type}
-    (computation : (i : Fin n) → OracleComp TwoHash (Option (α i))),
-    (∀ i, AllIn A (computation i)) → AllIn A (Concrete.sequenceDep computation)
-  | 0, _, _, _ => AllIn.pure _ _
-  | _ + 1, α, computation, h => by
-      unfold Concrete.sequenceDep
-      refine (h 0).bind fun head ↦ ?_
-      rcases head with _ | head
-      · exact AllIn.pure _ _
-      · refine (AllIn.sequenceDep (α := fun i ↦ α i.succ) (fun i ↦ computation i.succ)
-          fun i ↦ h i.succ).bind fun tail ↦ ?_
-        rcases tail with _ | tail <;> exact AllIn.pure _ _
 
 /-! ### The signer's steps -/
 

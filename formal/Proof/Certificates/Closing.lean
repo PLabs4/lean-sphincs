@@ -1,7 +1,6 @@
 module
 
 public import Proof.SmallBudget.Closing
-public import Proof.SmallBudget.ClosingLD
 public import Proof.LargeBudget.HeavyRoute
 public import Proof.Checkers.Levels
 
@@ -227,4 +226,3 @@ theorem checkCoversHD_sound (D H b k a K N : ℕ) (heavy : List H0.CoverW) :
         · exact Or.inr hheavy
 
 end leanSphincs.Security.ForsPotential
-

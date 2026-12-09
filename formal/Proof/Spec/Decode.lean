@@ -66,10 +66,6 @@ theorem bytesBE_ofBytesBE {n : ℕ} {bytes : List UInt8} (h : bytes.length = n) 
     bytesBE n (ofBytesBE n bytes) = bytes := by
   rw [bytesBE, ofBytesBE, bytesLE_ofBytesLE (by simpa using h), List.reverse_reverse]
 
-/-- The number of the big-endian bytes of a bit vector is this bit vector. -/
-theorem ofBytesBE_bytesBE {n : ℕ} (v : BitVec (8 * n)) : ofBytesBE n (bytesBE n v) = v := by
-  rw [ofBytesBE, bytesBE, List.reverse_reverse, ofBytesLE_bytesLE]
-
 /-! ## A list cut into chunks -/
 
 /-- Chunk `i` of a list cut into consecutive chunks of `size 0`, `size 1`, … elements. -/
@@ -244,14 +240,6 @@ def decMessage (m : Vector UInt8 MSG_LEN) : Message := ofBytesLE 36 m.toList
 theorem encMessage_decMessage (m : Vector UInt8 MSG_LEN) :
     encMessage (decMessage m) = m.toList :=
   bytesLE_ofBytesLE m.length_toList
-
-/-- The proofs' message of a byte string (of the message of zeros when it is not 36 bytes). -/
-def decMessageBytes (m : Bytes) : Message := if m.length = MSG_LEN then ofBytesLE 36 m else 0
-
-theorem encMessage_decMessageBytes (m : Bytes) (h : m.length = MSG_LEN) :
-    encMessage (decMessageBytes m) = m := by
-  rw [decMessageBytes, ite_eq_left h]
-  exact bytesLE_ofBytesLE h
 
 /-- The proofs' signature of a byte string (any signature when it is not 5,646 bytes). -/
 def decSignature (p : Profile) (sig : Bytes) : @Signature p.params :=

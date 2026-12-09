@@ -118,9 +118,6 @@ theorem powLoQ_le (P : ℕ) {x : ℚ} {y : ℝ} {e : ℕ} (hx0 : 0 ≤ x) (hxy :
     (powLoQ P x e : ℝ) ≤ y ^ e :=
   powLoGo_le P 32 x y e hx0 hxy he
 
-theorem powLoQ_nonneg (P : ℕ) {x : ℚ} (hx0 : 0 ≤ x) (e : ℕ) : 0 ≤ powLoQ P x e :=
-  powLoGo_nonneg P 32 x e hx0
-
 /-- `log(1 + u) ≤ u - u^2 / 2 + u^3 / 3` for all `u ≥ 0`. -/
 theorem log_one_add_le_cubic {u : ℝ} (hu : 0 ≤ u) :
     Real.log (1 + u) ≤ u - u ^ 2 / 2 + u ^ 3 / 3 := by
@@ -1157,13 +1154,6 @@ theorem cellExpect_varMark_le [Params] {env : PoisEnvCert} (hp : PoisEnvProps en
   cellMeanHi_sound_raw env (envMu env) (fun n hn => hp.hpW_nn n (by omega)) (fun n hn => hp.hpW_ge n (by omega))
     hp.hpSmLo_pos hp.hpSmLo var hc
 
-theorem cellMeanLo_le_cellExpect_varMark [Params] {env : PoisEnvCert} (hp : PoisEnvProps env)
-    (var : ℕ) {c : UCell} (hc : cellSum c ≤ 2 ^ subtreeHeight) :
-    ENNReal.ofReal (cellMeanLo digestBits totalHeight subtreeHeight forsTrees forsHeight var env c : ℝ) ≤
-      cellExpect (envMu env) c (fun d => ∑ l : Idx, varMark var (marksAt l d)) :=
-  cellMeanLo_sound_raw env (envMu env) (fun n hn => hp.hpWLo_nn n (by omega)) (fun n hn => hp.hpWLo_le n (by omega))
-    hp.hpSmHi_pos hp.hpSmHi var hc
-
 theorem checkPoisEnv_sound [Params] (hHD : totalHeight ≤ digestBits) (env : PoisEnvCert)
     (hok : checkPoisEnv digestBits totalHeight subtreeHeight forsTrees forsHeight signatureLimit env = true) :
     PoisEnvProps env := by
@@ -1517,7 +1507,6 @@ theorem checkPoisEnv_sound [Params] (hHD : totalHeight ≤ digestBits) (env : Po
   }
 
 end PoisEnv
-
 
 /-! ### Section 3: Soundness of `checkChernoff`, `checkDeltaCand`, and `checkHingeTable` -/
 
@@ -2573,7 +2562,6 @@ theorem checkDeltaCand_sound [Params] (hHD : totalHeight ≤ digestBits) (hk4 : 
   exact (ENNReal.add_le_add_iff_right hfin_pen).1 htot
 
 end Chernoff
-
 
 /-! ### Section 4: Interval Soundness Helpers & `checkInterval_sound` -/
 

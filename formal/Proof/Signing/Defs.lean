@@ -139,13 +139,4 @@ def signFixedCost : ℕ :=
   randomizerCost + digestCalls * digestCallCost + forsTrees * treeOpenCost +
     ∑ lay : Layer, (keyMessageCost lay + otsKeyCost + layerPathCost lay)
 
-/-- Key generation from a uniform seed, then one signature with its permutation cost, with the two
-random oracles. -/
-noncomputable def romSigning (message : Message) : ProbComp (Option Signature × ℕ) := do
-  let seed ← sampleMasterSeed
-  let out ← roRun (do
-    let keys ← (Seeded.keygenFromSeed seed : OracleComp TwoHash (PublicKey × Seeded.SecretKey))
-    withQueryCost weight (Seeded.sign keys.2 message : OracleComp TwoHash (Option Signature))) ∅
-  return out.1
-
 end leanSphincs.Signing

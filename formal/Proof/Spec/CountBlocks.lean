@@ -21,9 +21,6 @@ def verifyCalls : ℕ :=
 
 /-! ### The monad of counts -/
 
-/-- A map keeps the count. -/
-theorem Counted.map_def {α β : Type} (f : α → β) (x : Counted α) : f <$> x = (f x.1, x.2) := rfl
-
 theorem Counted.pure_fst {α : Type} (a : α) : (pure a : Counted α).1 = a := rfl
 
 theorem Counted.pure_snd {α : Type} (a : α) : (pure a : Counted α).2 = 0 := rfl
@@ -75,15 +72,6 @@ theorem Counted.mapM_zipIdx_snd {α β : Type} (f : α × ℕ → Counted β) (g
   refine List.ext_getElem (by simp) fun i h1 h2 ↦ ?_
   simp only [List.getElem_map, List.getElem_zipIdx, List.getElem_range, Nat.zero_add]
   exact h _ (List.getElem_mem _) _
-
-/-- The value of a `foldlM`: the fold of the values. -/
-theorem Counted.foldlM_fst {α β : Type} (f : β → α → Counted β) (l : List α) (b : β) :
-    (l.foldlM f b).1 = l.foldl (fun b a ↦ (f b a).1) b := by
-  induction l generalizing b with
-  | nil => rfl
-  | cons a l ih =>
-    rw [List.foldlM_cons, Counted.bind_fst]
-    exact ih _
 
 /-- The count of a `foldlM` of steps of one count, under an invariant of the position and the
 state. -/
@@ -235,13 +223,6 @@ theorem sameValue_merkle {node : ℕ → ℕ → Bytes → Counted Bytes} {node'
     exact (sameValue_merkle h height leaves).bind fun _ ↦
       (SameValue.mapM (fun _ ↦ h _ _ _) _).bind fun _ ↦ SameValue.of_pure _
 
-/-- `climb` over a node function whose every value lifts. -/
-theorem sameValue_climb {node : ℕ → ℕ → Bytes → Counted Bytes} {node' : ℕ → ℕ → Bytes → Id Bytes}
-    (h : ∀ z i x, SameValue (node z i x) (node' z i x)) (value : Bytes) (index : ℕ)
-    (path : List Bytes) :
-    SameValue (Gen.climb node value index path) (Gen.climb node' value index path) :=
-  SameValue.foldlM (fun _ ⟨_, _⟩ ↦ h _ _ _) _ _
-
 theorem sameValue_chain (P : Bytes) (layer tree leaf i : ℕ) (value : Bytes) (start stop : ℕ) :
     SameValue (Gen.chain (counted H) P layer tree leaf i value start stop)
       (Gen.chain H P layer tree leaf i value start stop) :=
@@ -279,14 +260,6 @@ theorem sameValue_wotsSign (P S : Bytes) (layer tree leaf : ℕ) (M : Bytes) :
     | some (_, _) => (sameValue_wotsSecrets H _ _ _ _ _).bind fun _ ↦
         (SameValue.mapM (fun ⟨_, _⟩ ↦ sameValue_chain H _ _ _ _ _ _ _ _) _).bind fun _ ↦ SameValue.of_pure _
 
-theorem sameValue_wotsPkFromSig (P : Bytes) (layer tree leaf : ℕ) (M sig : Bytes) :
-    SameValue (Gen.wotsPkFromSig (counted H) P layer tree leaf M sig)
-      (Gen.wotsPkFromSig H P layer tree leaf M sig) :=
-  (sameValue_digits H _ _ _ _ _ _).bind fun _ ↦
-    SameValue.ite (SameValue.of_pure _)
-      ((SameValue.mapM (fun ⟨_, _⟩ ↦ sameValue_chain H _ _ _ _ _ _ _ _) _).bind fun _ ↦
-        (sameValue_th H _ _ _).map _)
-
 theorem sameValue_treeNode (P : Bytes) (layer tree z i : ℕ) (x : Bytes) :
     SameValue (Gen.treeNode (counted H) P layer tree z i x) (Gen.treeNode H P layer tree z i x) :=
   sameValue_th H _ _ _
@@ -302,13 +275,6 @@ theorem sameValue_forsSign (P S : Bytes) (tree leaf : ℕ) (indices : List ℕ) 
       (SameValue.mapM (fun ⟨_, _⟩ ↦ sameValue_forsNode H P tree leaf c _ _ _) _).bind fun _ ↦
         (sameValue_merkle (sameValue_forsNode H P tree leaf c) _ _).bind fun _ ↦ SameValue.of_pure _)
     _ _).bind fun ⟨_, _⟩ ↦ (sameValue_th H _ _ _).bind fun _ ↦ SameValue.of_pure _
-
-theorem sameValue_forsPkFromSig (P : Bytes) (tree leaf : ℕ) (indices : List ℕ) (sig : Bytes) :
-    SameValue (Gen.forsPkFromSig (counted H) P tree leaf indices sig)
-      (Gen.forsPkFromSig H P tree leaf indices sig) :=
-  (SameValue.mapM (fun ⟨⟨_, _⟩, c⟩ ↦
-    (sameValue_forsNode H P tree leaf c _ _ _).bind fun _ ↦
-      sameValue_climb (sameValue_forsNode H P tree leaf c) _ _ _) _).bind fun _ ↦ sameValue_th H _ _ _
 
 theorem sameValue_digest (R P root m : Bytes) :
     SameValue (Gen.digest (counted H) R P root m) (Gen.digest H R P root m) :=
@@ -373,34 +339,6 @@ theorem sameValue_sign (sk : SecretKey) (m : Bytes) :
                 | none => SameValue.of_pure _
                 | some (_, _) => SameValue.of_pure _
 
-theorem sameValue_verifyLayer (P : Bytes) (index layer : ℕ) (M sig : Bytes) :
-    SameValue (Gen.verifyLayer (counted H) P index layer M sig)
-      (Gen.verifyLayer H P index layer M sig) := by
-  unfold Gen.verifyLayer
-  rcases position index layer with ⟨tree, leaf⟩
-  exact (sameValue_wotsPkFromSig H _ _ _ _ _ _).bind fun r ↦
-    match r with
-    | none => SameValue.of_pure _
-    | some _ => (sameValue_climb (sameValue_treeNode H _ _ _) _ _ _).map _
-
-theorem sameValue_verify (pk m sig : Bytes) :
-    SameValue (Gen.verify (counted H) pk m sig) (Gen.verify H pk m sig) := by
-  unfold Gen.verify
-  refine SameValue.ite (SameValue.of_pure _) ((sameValue_digest H _ _ _ _).bind fun ⟨index, indices⟩ ↦ ?_)
-  dsimp only
-  rcases position index 0 with ⟨tree, leaf⟩
-  exact (sameValue_forsPkFromSig H _ _ _ _ _).bind fun _ ↦
-    (sameValue_verifyLayer H _ _ _ _ _).bind fun r0 ↦
-      match r0 with
-      | none => SameValue.of_pure _
-      | some _ => (sameValue_verifyLayer H _ _ _ _ _).bind fun r1 ↦
-          match r1 with
-          | none => SameValue.of_pure _
-          | some _ => (sameValue_verifyLayer H _ _ _ _ _).bind fun r2 ↦
-              match r2 with
-              | none => SameValue.of_pure _
-              | some _ => SameValue.of_pure _
-
 end Scheme
 
 theorem keygen_counted_fst (H : Hashes Id) (S : Bytes) (b : ℕ) :
@@ -410,10 +348,6 @@ theorem keygen_counted_fst (H : Hashes Id) (S : Bytes) (b : ℕ) :
 theorem sign_counted_fst (H : Hashes Id) (sk : SecretKey) (m : Bytes) :
     (Gen.sign (counted H) sk m).run.1 = Id.run (Gen.sign H sk m) :=
   sameValue_sign H sk m
-
-theorem verify_counted_fst (H : Hashes Id) (pk m sig : Bytes) :
-    (Gen.verify (counted H) pk m sig).run.1 = Id.run (Gen.verify H pk m sig) :=
-  sameValue_verify H pk m sig
 
 /-! ### The counts: the tweakable hash and the secrets -/
 

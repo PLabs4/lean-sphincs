@@ -157,23 +157,6 @@ theorem permutations_leafHash (f : QueryImpl SchemeHashSpec Id)
       leafHashCost := by
   rw [leafHash, permutations_tweakableHash, leafPayload, digest_vector_length, Nat.mul_comm]
 
-theorem permutations_treeNode (f : QueryImpl SchemeHashSpec Id) (parameter : PublicParameter)
-    (lay : Layer) (tree : TreeIndex) (seed : MasterSeed) (level nodeIdx : Nat) :
-    permutations f (Seeded.treeNode parameter lay tree seed level nodeIdx :
-      OracleComp SchemeHashSpec Digest) = keygenLeafCost * 2 ^ level + (2 ^ level - 1) * nodeCost := by
-  induction level generalizing nodeIdx with
-  | zero =>
-      simp only [Seeded.treeNode, permutations_bind, permutations_oneTimePublicKey,
-        permutations_leafHash, keygenLeafCost, pow_zero, Nat.mul_one, Nat.sub_self, Nat.zero_mul,
-        Nat.add_zero]
-  | succ level ih =>
-      simp only [Seeded.treeNode, permutations_bind, ih, permutations_tweakableHash, nodePayload,
-        List.length_append, bytesLE_length]
-      obtain ⟨q, hq⟩ : ∃ q, 2 ^ level = q + 1 :=
-        ⟨2 ^ level - 1, (Nat.sub_add_cancel Nat.one_le_two_pow).symm⟩
-      rw [pow_succ, hq, show (q + 1) * 2 - 1 = 2 * q + 1 by omega, Nat.add_sub_cancel]
-      ring
-
 theorem permutations_treeNodes (f : QueryImpl SchemeHashSpec Id) (parameter : PublicParameter)
     (lay : Layer) (tree : TreeIndex) (seed : MasterSeed) (level nodeIdx : Nat) :
     permutations f (Seeded.treeNodes parameter lay tree seed level nodeIdx :
@@ -245,15 +228,6 @@ theorem digestCalls_of {h k a : Nat} (c : Nat) (hH : totalHeight = h) (hk : fors
   unfold digestCalls digestBytes forsMessageBytes treeIndexBytes leafIndexBytes
   rw [hk, ha, hH] at *
   exact hc _ h5 hle
-
-/-- With FORS trees of height 10: reads of 50, 648 and 18,432 bytes, that is 1, 5 and 136 blocks of 136 bytes. -/
-theorem shake_h18 (ha : forsHeight = 10) :
-    shakeBytes = 18432 ∧ shakeOutputBits = 8 * 18432 ∧
-      ShakeRead.keys.bytes = 50 ∧ ShakeRead.chains.bytes = 648 ∧ ShakeRead.leaves.bytes = 18432 ∧
-      ShakeRead.keys.blocks = 1 ∧ ShakeRead.chains.blocks = 5 ∧ ShakeRead.leaves.blocks = 136 := by
-  simp only [shakeOutputBits, shakeBytes, ShakeRead.blocks, ShakeRead.bytes, hashBytes_eq,
-    numChains_eq, ha]
-  decide
 
 /-- The verifier walks `36 · 15 - 340 = 200` chain steps per WOTS+C key. -/
 theorem verifierChainSteps_of_340 : Completeness.verifierChainSteps = 200 := by

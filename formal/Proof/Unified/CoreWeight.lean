@@ -144,9 +144,6 @@ noncomputable def jointSurvival (K : Ctx) (s : St) (F_arm : Set FIn) : ℝ≥0�
 noncomputable def jointWeight (K : Ctx) (s : St) (F_arm : Set FIn) : ℝ≥0∞ :=
   if JointRealized K s F_arm then 0 else jointSurvival K s F_arm
 
-theorem fleafDebts_finite (K : Ctx) (s : St) (F_arm : Set FIn) (c : Coordinate) :
-    (fleafDebts K s F_arm c).Finite := Set.toFinite _
-
 theorem jointDebts_finite (K : Ctx) (s : St) (F_arm : Set FIn) (c : Coordinate) :
     (jointDebts K s F_arm c).Finite := Set.toFinite _
 
@@ -375,15 +372,6 @@ theorem coreWeight_expose_mean (K : Ctx) (s : St) (F_arm : Set FIn) (c : Coordin
   simp_rw [hpt]
   rw [ENNReal.tsum_mul_right, jointWeight_expose_mean K s F_arm c hc]
   dsimp only [C]; ring
-
-theorem coreWeight_sample_mean (K : Ctx) (s : St) (F_arm : Set FIn) (c : Coordinate) :
-    (∑' r, Pr{let x ← sampleCoordinate c s}[x = r] * coreWeight K r.2 F_arm) = coreWeight K s F_arm := by
-  cases hc : s.known c with
-  | some v =>
-      rw [sampleCoordinate_known c s v hc, OracleComp.tsum_prEvent_pure_mul]
-  | none =>
-      rw [sampleCoordinate_unknown c s hc, OracleComp.tsum_prEvent_map_mul]
-      exact coreWeight_expose_mean K s F_arm c hc
 
 /-! ### Effect of `record` on `jointWeight` -/
 
@@ -876,15 +864,5 @@ theorem coreWeight_store_digest (K : Ctx) {s : St} {x : HashInput} (u : HashOutp
     (hk : K.tg.kind x = .none) :
     coreWeight K (s.store x u) F_arm = coreWeight K s F_arm :=
   coreWeight_store_digest_any K u F_arm hd hk
-
-theorem coreWeight_readOutside_digest (K : Ctx) {s : St} {x : HashInput} (F_arm : Set FIn)
-    (_hprep : Prepared K.initial s) (hd : ForsSigner.IsMsgInput x) (hk : K.tg.kind x = .none) :
-    (∑' r, Pr{let y ← readOutside x s}[y = r] * coreWeight K r.2 F_arm) = coreWeight K s F_arm := by
-  cases hc : s.cache x with
-  | some u => rw [readOutside_cached x s u hc, OracleComp.tsum_prEvent_pure_mul]
-  | none =>
-      rw [readOutside_fresh x s hc, OracleComp.tsum_prEvent_map_mul]
-      simp only [coreWeight_store_digest_any K _ F_arm hd hk]
-      exact tsum_uniform_const _
 
 end leanSphincs.Security.Unified

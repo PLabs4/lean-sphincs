@@ -34,9 +34,6 @@ abbrev PV := Pair × View
 def erasePair (P : List PV) (q : Pair) : List PV :=
   P.filter fun pv => decide (pv.1 ≠ q)
 
-def eraseMsg (P : List PV) (m : Message) : List PV :=
-  P.filter fun pv => decide (pv.1.1 ≠ m)
-
 /-- Monotone in `P` (under subset), monotone in `d`, and bounded by `1`. -/
 structure MonoP (F : List PV → Multiset View → ℝ≥0∞) : Prop where
   monoP : ∀ {P₁ P₂ : List PV}, (∀ x ∈ P₁, x ∈ P₂) → ∀ d, F P₁ d ≤ F P₂ d
@@ -50,10 +47,6 @@ theorem MonoP.ne_top {F : List PV → Multiset View → ℝ≥0∞} (hF : MonoP 
 theorem mem_erasePair_iff {P : List PV} {q : Pair} {x : PV} :
     x ∈ erasePair P q ↔ x ∈ P ∧ x.1 ≠ q := by
   simp [erasePair]
-
-theorem mem_eraseMsg_iff {P : List PV} {m : Message} {x : PV} :
-    x ∈ eraseMsg P m ↔ x ∈ P ∧ x.1.1 ≠ m := by
-  simp [eraseMsg]
 
 theorem erasePair_comm (P : List PV) (q₁ q₂ : Pair) (x : PV) :
     x ∈ erasePair (erasePair P q₁) q₂ ↔ x ∈ erasePair (erasePair P q₂) q₁ := by
@@ -417,24 +410,6 @@ theorem grpAllP_freshAvg (s : State) {W : Type} (U : Finset W) (F : W → List P
       rw [h2]
       simp only [freshAvg]
       rw [gv_const_mul, gv_sum, ← mul_assoc, mul_comm _ ((U.card : ℝ≥0∞)⁻¹), mul_assoc, Finset.mul_sum]
-
-theorem le_grpP (s : State) (m : Message) {F : List PV → Multiset View → ℝ≥0∞} (hF : MonoP F)
-    (P : List PV) (d : Multiset View) :
-    F (eraseMsg P m) d ≤ grpP parameter data s m F P d := by
-  have hsub : ∀ ρ, ∀ x ∈ eraseMsg P m, x ∈ erasePair P (m, ρ) := fun ρ x hx => by
-    rw [mem_eraseMsg_iff] at hx
-    rw [mem_erasePair_iff]
-    exact ⟨hx.1, fun h => hx.2 (congrArg Prod.fst h)⟩
-  have hsubP : ∀ x ∈ eraseMsg P m, x ∈ P := fun x hx => (mem_eraseMsg_iff.1 hx).1
-  calc F (eraseMsg P m) d
-      = grpP parameter data s m (fun _ _ => F (eraseMsg P m) d) P d := (grpP_const s m _ P d).symm
-    _ ≤ grpP parameter data s m F P d := by
-        unfold grpP
-        refine mul_le_mul_right (gv_mono _
-          (fun ρ => (hF.monoP (hsub ρ) d).trans (hF.monoD _ _ _ (Multiset.le_add_right _ _)))
-          (hF.monoP hsubP d)
-          (by
-            exact freshAvg_mono _ fun v _ => (hF.monoP hsubP d).trans (hF.monoD _ _ _ (Multiset.le_add_right _ _))) _) _
 
 /-! ### Completion lower bound for `grpAllP`: erasing a single pair costs at most `digestAttemptLimit / 2^D` -/
 

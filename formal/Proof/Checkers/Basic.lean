@@ -86,19 +86,9 @@ def P1L (a : ℕ) : List ℕ := (List.range 256).map (p1N a)
 /-- Upper bounds of `Ψ1(n)`, `n ≤ 255`. -/
 def P1tab (a : ℕ) : List ℚ := (P1L a).map fun x : ℕ => (x : ℚ) / 2 ^ 128
 
-theorem P1L_eq (a : ℕ) : (P1L a).map (fun x : ℕ => (x : ℚ) / 2 ^ 128) = P1tab a := rfl
-
-theorem length_P1L (a : ℕ) : (P1L a).length = 256 := by
-  rw [P1L, List.length_map, List.length_range]
-
 def P2L (a : ℕ) : List ℕ := (List.range 256).map (p2N a)
 
 def P2tab (a : ℕ) : List ℚ := (P2L a).map fun x : ℕ => (x : ℚ) / 2 ^ 128
-
-theorem P2L_eq (a : ℕ) : (P2L a).map (fun x : ℕ => (x : ℚ) / 2 ^ 128) = P2tab a := rfl
-
-theorem length_P2L (a : ℕ) : (P2L a).length = 256 := by
-  rw [P2L, List.length_map, List.length_range]
 
 end leanSphincs.Security.H0
 

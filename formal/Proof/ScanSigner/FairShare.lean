@@ -462,22 +462,6 @@ theorem blk_ne_of_ne {ρ ρ' : Randomness} (h : ρ ≠ ρ') :
     blk parameter data message ρ ≠ blk parameter data message ρ' := fun heq =>
   h (messageDigestInput_injective heq).2.2.2
 
-theorem related_store (reference state : DebtState HashInput HashOutput Coordinate)
-    (hrel : Related parameter data message reference state) (ρ : Randomness)
-    (hs : state.cache (blk parameter data message ρ) = none) (u : HashOutput)
-    (hu : ¬Landed (blockIndex u)) :
-    Related parameter data message reference (state.store (blk parameter data message ρ) u) := by
-  have href : reference.cache (blk parameter data message ρ) = none := by
-    rcases hrel ρ with h | ⟨h, _⟩
-    · rw [← h]; exact hs
-    · exact h
-  intro ρ'
-  by_cases hρ : ρ' = ρ
-  · subst hρ
-    exact Or.inr ⟨href, u, by simp [DebtState.store], hu⟩
-  · rw [store_cache_ne state _ _ (blk_ne_of_ne parameter data message hρ) u]
-    exact hrel ρ'
-
 theorem outWeight_finish_le (reference : DebtState HashInput HashOutput Coordinate)
     (gf : Lifetime.KeptDigestView → ℝ≥0∞) (gp : Randomness → Lifetime.KeptDigestView → ℝ≥0∞)
     (ρ : Randomness) (budget : ℕ) (state : DebtState HashInput HashOutput Coordinate)

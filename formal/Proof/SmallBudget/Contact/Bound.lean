@@ -4,9 +4,8 @@ public import Proof.SmallBudget.Contact.Signing
 
 @[expose] public section
 
-/-! The event A4 of the contact potential against a completed table, and its final value (`finalA4`), which
-storing a fresh answer does not lower. The contact bound is in `Proof/Own/ContactBound.lean`
-(`D = digestBits`, 144). -/
+/-! The event A4 of the contact potential against a completed table (`A4ev`), which storing a fresh
+answer keeps (`a4ev_store`) (`D = digestBits`, 144). -/
 
 open OracleComp OracleSpec ENNReal
 
@@ -24,7 +23,6 @@ set_option linter.unusedSectionVars false
 set_option linter.constructorNameAsVariable false
 attribute [local instance] Classical.propDecidable
 
-
 /-! ### The event -/
 
 /-- Two recorded FORS contacts at different leaves of one index, against a completed table. -/
@@ -38,20 +36,6 @@ def A4ev (K : Ctx) (root : Digest) (T : Coordinate → Digest) (s : State) (outc
   (∃ index κ leaf, Coordinate.fors index κ leaf 0 ∈ R ∧ RecordedContactAt s T K index κ leaf) ∨
   ForsNearRecorded s T K root outcome R ∨
   RecordedPairA K T s
-
-/-- The final value of A4: the chance of a valid transcript and the event over the completion. -/
-noncomputable def finalA4 (K : Ctx) (root : Digest) : FinalF := fun o R s =>
-  o.elim 0 fun outcome =>
-    Pr{let T ← completion s.known}[SigningTranscript.Valid outcome.2.1 ∧ A4ev K root T s outcome R]
-
-theorem finalA4_le_one (K : Ctx) (root : Digest) (o : Option HiddenBridge.Outcome) (R : List Coordinate)
-    (s : State) : finalA4 K root o R s ≤ 1 := by
-  unfold finalA4
-  cases o with
-  | none => exact zero_le_one
-  | some outcome =>
-      rw [Option.elim_some]
-      exact prEvent_le_one _
 
 theorem cachedDigest_mono {s s' : State} (hext : Extends s s') {parameter : PublicParameter}
     {root : Digest} {message : Message} {randomness : Randomness} {digest : MessageDigest}
@@ -85,15 +69,4 @@ theorem a4ev_store (K : Ctx) (root : Digest) (T : Coordinate → Digest) (s : St
       hcov⟩)
   · exact Or.inr (Or.inr ⟨f, g, hrel, hfct f hf, hext.2.2 _ hrf, hfct g hg, hext.2.2 _ hrg⟩)
 
-theorem finalA4_store (K : Ctx) (root : Digest) (o : Option HiddenBridge.Outcome) (R : List Coordinate)
-    (s : State) (x : HashInput) (u : HashOutput) (hx : s.cache x = none) :
-    finalA4 K root o R s ≤ finalA4 K root o R (s.store x u) := by
-  unfold finalA4
-  cases o with
-  | none => exact le_rfl
-  | some outcome =>
-      simp only [Option.elim]
-      exact prEvent_mono_of_support _ _ _ fun T _ h => ⟨h.1, a4ev_store K root T s outcome R x u hx h.2⟩
-
 end leanSphincs.Security.ForsPotential
-

@@ -209,11 +209,6 @@ theorem decode_valid {output : HashOutput} {word : Encoding}
     exact Option.some.inj hdecode ▸ hvalid
   · simp at hdecode
 
-theorem decode_some_injective {left right : HashOutput} {word : Encoding}
-    (hleft : decodeOutput left = some word) (hright : decodeOutput right = some word) :
-    truncateHash left = truncateHash right :=
-  (Completeness.truncateHash_of_decode hleft).trans (Completeness.truncateHash_of_decode hright).symm
-
 /-- The hash values of the outputs that decode into a set of words. -/
 noncomputable def decodingDigests (words : Finset Encoding) : Finset Digest :=
   words.image Completeness.pack

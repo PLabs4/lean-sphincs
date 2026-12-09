@@ -30,10 +30,6 @@ def Digest256.ofRpm (d : Transfer.DigestBytes) : Digest256 :=
   #v[littleEndianLane d.toList 0, littleEndianLane d.toList 1, littleEndianLane d.toList 2,
       littleEndianLane d.toList 3]
 
-def permQueryToRpm : Model.PermutationQuery KeccakState → Model.PermutationQuery Transfer.KState
-  | .forward x => .forward (KState.toRpm x)
-  | .inverse y => .inverse (KState.toRpm y)
-
 end leanSphincs.Lanes
 
 namespace leanSphincs.Lanes
@@ -282,34 +278,12 @@ theorem toList_digestToRpm (d : Digest256) : (Digest256.toRpm d).toList = lanesB
   simp only [Digest256.toRpm, Vector.toList_ofFn, List.getElem_ofFn]
   rw [List.getD_eq_getElem _ _ h2]
 
-theorem digestOfRpm_toRpm (d : Digest256) : Digest256.ofRpm (Digest256.toRpm d) = d := by
-  have e : ∀ k (hk : k < 4), littleEndianLane (Digest256.toRpm d).toList k = d[k] := fun k hk ↦ by
-    rw [toList_digestToRpm, leLane_lanesBytes _ _ (by simpa)]
-    simp
-  refine Vector.ext fun i hi ↦ ?_
-  interval_cases i
-  · exact e 0 (by norm_num)
-  · exact e 1 (by norm_num)
-  · exact e 2 (by norm_num)
-  · exact e 3 (by norm_num)
-
 theorem digestToRpm_ofRpm (d : Transfer.DigestBytes) : Digest256.toRpm (Digest256.ofRpm d) = d := by
   apply Vector.toList_inj.mp
   rw [toList_digestToRpm]
   have e : (Digest256.ofRpm d).toList = List.ofFn fun i : Fin 4 ↦ littleEndianLane d.toList i := by
     simp [Digest256.ofRpm, List.ofFn_succ]
   rw [e, lanesBytes_ofFn_leLane _ 4 (by simp)]
-
-def digestEquiv : Digest256 ≃ Transfer.DigestBytes where
-  toFun := Digest256.toRpm
-  invFun := Digest256.ofRpm
-  left_inv := digestOfRpm_toRpm
-  right_inv := digestToRpm_ofRpm
-
-@[simp] theorem digestEquiv_apply (d : Digest256) : digestEquiv d = Digest256.toRpm d := rfl
-
-@[simp] theorem digestEquiv_symm_apply (d : Transfer.DigestBytes) :
-    digestEquiv.symm d = Digest256.ofRpm d := rfl
 
 /-! ## Absorbing a block -/
 
@@ -751,15 +725,6 @@ theorem StRel.map {proj : σ₁ → σ₂} {m₁ : StateT σ₁ ProbComp α} {m�
   simp only [Functor.map_map] at this
   exact this
 
-theorem absorbAll_rel {proj : σ₁ → σ₂} (π₁ : Transfer.KState → StateT σ₁ ProbComp Transfer.KState)
-    (π₂ : Transfer.KState → StateT σ₂ ProbComp Transfer.KState) (h : ∀ x, StRel proj (π₁ x) (π₂ x)) :
-    ∀ (st : Transfer.KState) (bs : List Transfer.KBlock),
-      StRel proj (Transfer.absorbAll π₁ st bs) (Transfer.absorbAll π₂ st bs)
-  | st, [] => StRel.pure proj st
-  | st, B :: bs => by
-    rw [Transfer.absorbAll_cons, Transfer.absorbAll_cons]
-    exact StRel.bind (h _) fun y ↦ absorbAll_rel π₁ π₂ h y bs
-
 theorem absorbStates_rel {proj : σ₁ → σ₂} (π₁ : Transfer.KState → StateT σ₁ ProbComp Transfer.KState)
     (π₂ : Transfer.KState → StateT σ₂ ProbComp Transfer.KState)
     (h : ∀ x, StRel proj (π₁ x) (π₂ x)) :
@@ -772,9 +737,6 @@ theorem absorbStates_rel {proj : σ₁ → σ₂} (π₁ : Transfer.KState → S
       StRel.pure proj (y :: ys)
 
 end StRel
-
-theorem ofRpm_zero : KState.ofRpm Transfer.KState.zero = Vector.replicate 25 0 := by
-  rw [← toRpm_zero, ofRpm_toRpm]
 
 /-! ## The model on lanes and on bytes -/
 
@@ -889,8 +851,5 @@ theorem isWeightBound_relabel {α : Type} {G : OracleComp KSpecH α} {Q : ℕ}
     (h : QueryCostAtMost G permCallsH Q) : QueryCostAtMost (simulateQ relabel G) permCallsB Q :=
   isWeightBound_relabel' permCallsH permCallsB (fun _ ↦ le_rfl) (fun _ ↦ le_rfl)
     (fun q ↦ by cases q <;> exact le_rfl) h
-
-def relabelAdv {X β : Type} (A : X → OracleComp KSpecH β) : X → OracleComp KSpecB β :=
-  fun x ↦ simulateQ relabel (A x)
 
 end leanSphincs.Transfer

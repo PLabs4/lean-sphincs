@@ -21,7 +21,6 @@ set_option backward.isDefEq.respectTransparency false
 set_option maxRecDepth 10000
 attribute [local instance] Classical.propDecidable
 
-
 /-! ### Row addresses of tweak fields -/
 
 theorem address_position_injective {left right : Address} (h : left.position = right.position) :
@@ -75,11 +74,6 @@ theorem not_row_of_rowAt_none (fields : TweakFields) (position : Position)
 
 theorem output_ne_input (address : Address) : address.outputCoordinate ≠ address.inputCoordinate := by
   cases address <;> simp [Address.outputCoordinate, Address.inputCoordinate]
-
-theorem parse_msg_none (parameter : PublicParameter) (active : Address → Prop) (input : HashInput)
-    (h : ForsSigner.IsMsgInput input) : HiddenGraph.parse parameter active input = none := by
-  obtain ⟨parameter', root, message, randomness, rfl⟩ := h
-  exact parse_digest_none _ _ _ _ _ _
 
 /-! ### Non-row targets do not depend on the hidden table -/
 

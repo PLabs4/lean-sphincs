@@ -105,10 +105,6 @@ theorem exp_le_expQN (u : ℚ) (s P : ℕ) (hu : 0 ≤ u) (hus : u < 2 ^ s) :
   push_cast
   rfl
 
-theorem one_le_expUpN_div (un ud s P : ℕ) (hd : 0 < ud) (hus : un < 2 ^ s * ud) :
-    (1 : ℝ) ≤ (expUpN un ud s P : ℝ) / 2 ^ P :=
-  le_trans (Real.one_le_exp (by positivity)) (exp_le_expUpN un ud s P hd hus)
-
 theorem div_le_cdiv_divR (R : ℕ) {x d : ℕ} (hd : 0 < d) :
     (x : ℝ) / d ≤ ((cdiv (2 ^ R * x) d : ℕ) : ℝ) / 2 ^ R := by
   rw [le_div_iff₀ (by positivity : (0 : ℝ) < 2 ^ R)]
