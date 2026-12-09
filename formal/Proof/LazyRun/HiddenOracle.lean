@@ -6,7 +6,8 @@ public import Proof.Reduction.SeedFreeGame
 @[expose] public section
 
 /-! The seed-free graph oracle is the hidden-row oracle: WOTS chain rows and FORS leaf rows read
-the coordinate table, every other input a structural cache over an independent short-input table. -/
+the coordinate table, the canonical input of a FORS node of height 1 (a pair input) is answered by
+the pair label, every other input by a structural cache over an independent short-input table. -/
 
 open OracleComp OracleSpec ENNReal
 
@@ -26,13 +27,25 @@ def IsRowPosition : Position → Prop
   | .fleaf .. => True
   | _ => False
 
-/-- The positions whose labels are fixed before the stopped experiment: all but the WOTS chain steps. -/
-def IsPublicPosition : Position → Prop
-  | .chain .. => False
-  | _ => True
+/-- The FORS nodes of height 1 are the pair rows: their inputs are two hidden leaf values. -/
+def IsPairPosition : Position → Prop
+  | .fnode _ _ level _ => level.val = 0
+  | _ => False
+
+theorem isPairPosition_pair (index : Index) (κ : FTree) (nd : PairIndex) :
+    IsPairPosition (pairPosition index κ nd) := rfl
+
+theorem pairPosition_of_isPair {position : Position} (h : IsPairPosition position) :
+    ∃ index κ nd, position = pairPosition index κ nd := by
+  cases position with
+  | fnode index κ level nd =>
+      have hl : level = pairLevel := Fin.ext h
+      subst hl
+      exact ⟨index, κ, nd, rfl⟩
+  | _ => exact h.elim
 
 def structActive (position : Position) : Prop :=
-  PrunedGraph.active position ∧ ¬IsRowPosition position
+  PrunedGraph.active position ∧ ¬IsRowPosition position ∧ ¬IsPairPosition position
 
 noncomputable def structCache (material : Material) (answers : CanonicalGraphLabels) :
     QueryCache HashSpec :=
@@ -71,6 +84,7 @@ theorem graphFn_eq_answer (material : Material) (answers : CanonicalGraphLabels)
     graphFn material answers table =
       HiddenGraph.answer (parameter material) (candidateActive)
         (graphCoordinates material answers) (highHalves (labelsOf material answers))
+        (fun index κ nd => labelsOf material answers (pairPosition index κ nd))
         (outsideFn material answers table) := by
   funext bytes
   set p := parameter material
@@ -80,13 +94,25 @@ theorem graphFn_eq_answer (material : Material) (answers : CanonicalGraphLabels)
   unfold HiddenGraph.answer
   cases hparse : parse p (candidateActive) bytes with
   | none =>
-      suffices hcache : graphCache material answers bytes = structCache material answers bytes by
-        simp only [Option.elim_none, graphFn, outsideFn, extend, hcache]
-      simp only [graphCache, structCache]
+      simp only [Option.elim_none]
+      have hcoord : graphCoordinates material answers = coordinates ots fts labels := rfl
+      -- only the canonical input of a FORS node of height 1 has a pair answer
+      have hpair : (∀ index κ nd, bytes ≠ canonicalGraphInput p ots fts (pairPosition index κ nd) labels) →
+          HiddenRows.pairAnswer (rowModel p (candidateActive) (highHalves labels)
+            (fun index κ nd => labels (pairPosition index κ nd))) (graphCoordinates material answers) bytes =
+              none := by
+        intro hne
+        by_contra hsome
+        obtain ⟨value, hvalue⟩ := Option.ne_none_iff_exists'.mp hsome
+        obtain ⟨index, κ, nd, hb, -⟩ := pairAnswer_some hvalue
+        exact hne index κ nd (by rw [hb, hcoord, canonicalGraphInput_pair])
       by_cases hex : ∃ position ∈ graphOrder (PrunedGraph.active),
           bytes = canonicalGraphInput p ots fts position labels
       · obtain ⟨position, hmem, heq⟩ := hex
         have hactive := (mem_graphOrder _ _).mp hmem
+        have hgraph : graphCache material answers bytes = some (labels position) := by
+          simp only [graphCache]
+          exact programGraphCache_empty_some p ots fts labels _ position hmem bytes heq
         by_cases hrow : IsRowPosition position
         · exfalso
           have hrow' : ∃ address : Address, address.position = position := by
@@ -99,14 +125,35 @@ theorem graphFn_eq_answer (material : Material) (answers : CanonicalGraphLabels)
             (address, coordinates ots fts labels address.inputCoordinate) hactive
           rw [coordinates_input, ← heq, hparse] at hp
           cases hp
-        · have hstruct : position ∈ graphOrder (structActive) :=
-            (mem_graphOrder _ _).mpr ⟨hactive, hrow⟩
-          rw [programGraphCache_empty_some p ots fts labels _ position hmem bytes heq,
-            programGraphCache_empty_some p ots fts labels _ position hstruct bytes heq]
+        by_cases hpairP : IsPairPosition position
+        · obtain ⟨index, κ, nd, rfl⟩ := pairPosition_of_isPair hpairP
+          have hpa : HiddenRows.pairAnswer (rowModel p (candidateActive) (highHalves labels)
+              (fun index κ nd => labels (pairPosition index κ nd))) (graphCoordinates material answers) bytes =
+                some (labels (pairPosition index κ nd)) := by
+            rw [heq, canonicalGraphInput_pair, pairAnswer_pairInput, hcoord]
+            exact ite_eq_left ⟨rfl, rfl⟩
+          rw [hpa]
+          simp only [Option.getD_some, graphFn, extend, hgraph]
+        · have hstructMem : position ∈ graphOrder (structActive) :=
+            (mem_graphOrder _ _).mpr ⟨hactive, hrow, hpairP⟩
+          have hstruct : structCache material answers bytes = some (labels position) := by
+            simp only [structCache]
+            exact programGraphCache_empty_some p ots fts labels _ position hstructMem bytes heq
+          rw [hpair fun index κ nd hb => hpairP (by
+            rw [not_not.mp fun hne =>
+              canonicalGraphInput_separated p ots fts position _ hne labels labels (heq.symm.trans hb)]
+            exact isPairPosition_pair index κ nd)]
+          simp only [Option.getD_none, graphFn, outsideFn, extend, hgraph, hstruct]
       · push Not at hex
-        rw [programGraphCache_empty_none p ots fts labels _ bytes hex,
-          programGraphCache_empty_none p ots fts labels _ bytes (fun position hmem =>
-            hex position ((mem_graphOrder _ _).mpr ((mem_graphOrder _ _).mp hmem).1))]
+        have hgraph : graphCache material answers bytes = none := by
+          simp only [graphCache]
+          exact programGraphCache_empty_none p ots fts labels _ bytes hex
+        have hstruct : structCache material answers bytes = none := by
+          simp only [structCache]
+          exact programGraphCache_empty_none p ots fts labels _ bytes (fun position hmem =>
+            hex position ((mem_graphOrder _ _).mpr ((mem_graphOrder _ _).mp hmem).1))
+        rw [hpair fun index κ nd => hex (pairPosition index κ nd) ((mem_graphOrder _ _).mpr trivial)]
+        simp only [Option.getD_none, graphFn, outsideFn, extend, hgraph, hstruct]
   | some query =>
       obtain ⟨address, value⟩ := query
       have hq := (parse_some_iff p (candidateActive) bytes (address, value)).mp hparse
@@ -126,11 +173,12 @@ theorem graphFn_eq_answer (material : Material) (answers : CanonicalGraphLabels)
         rw [programGraphCache_row_miss p ots fts labels _ ∅ address value hvalue,
           programGraphCache_row_miss p ots fts labels _ ∅ address value hvalue]
 
-/-- Coordinates fixed before the stopped experiment: WOTS chain endpoints, FORS leaf values, and
-every coordinate at a pruned-away leaf. -/
+/-- Coordinates fixed before the stopped experiment: WOTS chain endpoints and every coordinate at a pruned-away
+leaf. The FORS secrets and leaf values are hidden: a signature exposes the secret and the value of an opened
+leaf and the value of its sibling. -/
 def KnownCoordinate : Coordinate → Prop
   | .chain lay tree leaf _ position => position.val = chainLength - 1 ∨ ¬PrunedGraph.KeyActive lay tree leaf
-  | .fors _ _ _ position => position.val = 1
+  | .fors .. => False
 
 noncomputable local instance hiddenSampleCellDecEq : DecidableEq SampleCell := Classical.decEq _
 
@@ -164,27 +212,13 @@ theorem cellKnown_last (lay : Layer) (tree : TreeIndex)
   simp only [Position.lastChainStep]
   omega
 
-theorem cellKnown_fleaf (index : Index) (κ : FTree) (leaf : FLeaf) :
-    CellKnown (.inr (.fleaf index κ leaf)) := by
-  intro coordinate hcell
-  have h := coordinateAtCell_of_cell hcell
-  simp only [coordinateAtCell, Option.some.injEq] at h
-  subst coordinate
-  rfl
-
-theorem cellKnown_public (position : Position)
-    (hpublic : IsPublicPosition position) : CellKnown (.inr position) := by
-  cases position with
-  | chain => exact hpublic.elim
-  | fleaf index κ leaf => exact cellKnown_fleaf index κ leaf
-  | _ => exact cellKnown_struct _ (fun h => h)
-
 theorem cellKnown_surrogate (level : Fin maxLayerHeight) :
     CellKnown (.inl (.inr (.inr level))) :=
   cellKnown_of_none _ rfl
 
 theorem cellKnown_children (position : Position)
-    (hrow : ¬IsRowPosition position) (child : Position) (hchild : child ∈ position.children) :
+    (hrow : ¬IsRowPosition position) (hpair : ¬IsPairPosition position) (child : Position)
+    (hchild : child ∈ position.children) :
     CellKnown (.inr child) := by
   cases position with
   | chain => exact (hrow trivial).elim
@@ -199,12 +233,26 @@ theorem cellKnown_children (position : Position)
         rcases hchild with rfl | rfl <;> exact cellKnown_struct _ (fun h => h)
   | fnode index κ level nd =>
       simp only [Position.children] at hchild
-      split_ifs at hchild <;> simp only [List.mem_cons, List.not_mem_nil, or_false] at hchild <;>
-        rcases hchild with rfl | rfl <;> exact cellKnown_public _ trivial
+      split_ifs at hchild with hlevel
+      · simp only [List.mem_cons, List.not_mem_nil, or_false] at hchild
+        rcases hchild with rfl | rfl <;> exact cellKnown_struct _ (fun h => h)
+      · exact (hpair (Nat.eq_zero_of_not_pos hlevel)).elim
   | froots index =>
       simp only [Position.children, List.mem_ofFn] at hchild
       obtain ⟨κ, rfl⟩ := hchild
-      exact cellKnown_public _ trivial
+      exact cellKnown_struct _ (fun h => h)
+
+theorem pairCell_outside (index : Index) (κ : FTree) (nd : PairIndex) :
+    (Sum.inr (pairPosition index κ nd) : SampleCell) ∉ Set.range coordinateCell := by
+  rintro ⟨coordinate, hc⟩
+  have h := coordinateAtCell_cell coordinate
+  rw [hc] at h
+  cases h
+
+/-- The label of a FORS node of height 1: a sampled answer outside the coordinate cells. -/
+noncomputable def pairLabel (remaining : RemainingOutputs) (index : Index) (κ : FTree) (nd : PairIndex) :
+    HashOutput :=
+  remaining ⟨.inr (pairPosition index κ nd), pairCell_outside index κ nd⟩
 
 section Split
 
@@ -250,6 +298,14 @@ theorem labelsOf_agree (lows lows' : HiddenGraph.Table)
   split
   · exact assemble_agree highs remaining lows lows' hagree _ hcell
   · exact rfl
+
+/-- The label of a FORS node of height 1 does not depend on the coordinate table. -/
+theorem labelsOf_pair (lows : HiddenGraph.Table) (index : Index) (κ : FTree) (nd : PairIndex) :
+    labelsOf (splitMaterial keyOutput highs remaining lows)
+        (splitAnswers highs remaining lows) (pairPosition index κ nd) = pairLabel remaining index κ nd := by
+  unfold labelsOf
+  rw [completed_active_label _ _ _ _ (show PrunedGraph.active (pairPosition index κ nd) from trivial)]
+  exact assemble_remaining lows highs remaining ⟨_, pairCell_outside index κ nd⟩
 
 end Split
 
@@ -304,40 +360,46 @@ theorem structCache_agree (lows lows' : HiddenGraph.Table)
   simp only [splitMaterial_parameter]
   apply programGraphCache_congr
   intro position hmem
-  have hrow := ((mem_graphOrder _ _).mp hmem).2
+  obtain ⟨-, hrow, hpairP⟩ := (mem_graphOrder _ _).mp hmem
   refine ⟨canonicalGraphInput_struct _ _ _ _ _ _ _ _ hrow fun child hchild => ?_, ?_⟩
   · exact labelsOf_agree keyOutput highs remaining lows lows' hagree child
-      (cellKnown_children position hrow child hchild)
+      (cellKnown_children position hrow hpairP child hchild)
   · exact labelsOf_agree keyOutput highs remaining lows lows' hagree position
       (cellKnown_struct position hrow)
 
 theorem publicData_congr (labels labels' : CanonicalGraphLabels)
-    (h : ∀ position, IsPublicPosition position → labels position = labels' position) :
+    (h : ∀ position, ¬IsRowPosition position → labels position = labels' position) :
     GraphView.publicData labels = GraphView.publicData labels' := by
   have htree : ∀ lay tree level hlevel index,
       labels (GraphCorrectness.treePosition lay tree level hlevel index) =
         labels' (GraphCorrectness.treePosition lay tree level hlevel index) := by
     intro lay tree level hlevel index
     apply h
-    cases level <;> simp [GraphCorrectness.treePosition, IsPublicPosition]
+    cases level <;> simp [GraphCorrectness.treePosition, IsRowPosition]
   have hfors : ∀ index κ level hlevel nd,
-      labels (GraphCorrectness.forsPosition index κ level hlevel nd) =
-        labels' (GraphCorrectness.forsPosition index κ level hlevel nd) := by
+      labels (GraphCorrectness.forsPosition index κ (level + 1) hlevel nd) =
+        labels' (GraphCorrectness.forsPosition index κ (level + 1) hlevel nd) := by
     intro index κ level hlevel nd
     apply h
-    cases level <;> simp [GraphCorrectness.forsPosition, IsPublicPosition]
+    simp [GraphCorrectness.forsPosition, IsRowPosition]
   unfold GraphView.publicData
   congr 1
   · rw [htree]
   · funext index
     unfold GraphCorrectness.keyLabels
-    rw [h (.froots index) trivial]
+    rw [h (.froots index) (fun h => h)]
   · funext lay tree
     rw [htree]
   · funext lay tree leaf level
     rw [htree]
   · funext index κ leaf level
-    rw [hfors]
+    by_cases hz : level.val = 0
+    · rw [ite_eq_left hz, ite_eq_left hz]
+    · rw [ite_eq_right hz, ite_eq_right hz]
+      obtain ⟨k, hk⟩ : ∃ k, level.val = k + 1 := ⟨level.val - 1, by omega⟩
+      have h1 := hfors index κ k (hk ▸ Nat.le_of_lt level.isLt)
+      simp only [hk]
+      rw [h1]
 
 theorem publicData_agree (lows lows' : HiddenGraph.Table)
     (hagree : ∀ coordinate, KnownCoordinate coordinate →
@@ -346,9 +408,9 @@ theorem publicData_agree (lows lows' : HiddenGraph.Table)
       (splitAnswers highs remaining lows)) =
     GraphView.publicData (labelsOf (splitMaterial keyOutput highs remaining lows')
       (splitAnswers highs remaining lows')) :=
-  publicData_congr _ _ fun position hpublic =>
+  publicData_congr _ _ fun position hrow =>
     labelsOf_agree keyOutput highs remaining lows lows' hagree position
-      (cellKnown_public position hpublic)
+      (cellKnown_struct position hrow)
 
 theorem highHalves_split (lows : HiddenGraph.Table) (address : Address)
     (hactive : candidateActive address) :
@@ -361,10 +423,11 @@ theorem highHalves_split (lows : HiddenGraph.Table) (address : Address)
 end Split
 
 theorem answer_congr_high (parameter : PublicParameter) (active : Address → Prop)
-    (table : HiddenGraph.Table) (high high' : Address → Prefix.High) (outside : HashInput → HashOutput)
+    (table : HiddenGraph.Table) (high high' : Address → Prefix.High)
+    (label : Index → FTree → PairIndex → HashOutput) (outside : HashInput → HashOutput)
     (h : ∀ address, active address → high address = high' address) :
-    HiddenGraph.answer parameter active table high outside =
-      HiddenGraph.answer parameter active table high' outside := by
+    HiddenGraph.answer parameter active table high label outside =
+      HiddenGraph.answer parameter active table high' label outside := by
   funext bytes
   unfold HiddenGraph.answer
   cases hparse : parse parameter active bytes with
@@ -395,6 +458,11 @@ noncomputable def knownOf (fixed : HiddenGraph.Table) :
     HiddenReveal.Knowledge Coordinate :=
   QueryCache.ofFn fun coordinate => if KnownCoordinate coordinate then some (masked fixed coordinate)
     else none
+
+theorem knownOf_ne_none_iff (fixed : HiddenGraph.Table) (c : Coordinate) :
+    knownOf fixed c ≠ none ↔ KnownCoordinate c := by
+  simp only [knownOf, QueryCache.ofFn_apply]
+  by_cases h : KnownCoordinate c <;> simp [h]
 
 theorem mix_known (fixed fresh : HiddenGraph.Table) (coordinate : Coordinate)
     (h : KnownCoordinate coordinate) : mix fixed fresh coordinate = fixed coordinate := by
@@ -467,6 +535,7 @@ theorem seedFreeRun_mix (adversary : Adversary) (q : Nat)
         (HiddenGraph.answer (truncateHash keyOutput) (candidateActive)
           (tableExtending (knownOf fixed) fresh)
           (fun address => highs address.outputCoordinate)
+          (pairLabel remaining)
           (outsideFn (splitMaterial keyOutput highs remaining fixed)
             (splitAnswers highs remaining fixed) table))
         (tableExtending (knownOf fixed) fresh)
@@ -477,8 +546,13 @@ theorem seedFreeRun_mix (adversary : Adversary) (q : Nat)
   unfold seedFreeRun
   rw [graphFn_eq_answer, graphCoordinates_split, masked_mix, splitMaterial_parameter,
     publicData_agree keyOutput highs remaining _ fixed hagree]
-  rw [answer_congr_high _ _ _ _ (fun address => highs address.outputCoordinate) _
+  rw [answer_congr_high _ _ _ _ (fun address => highs address.outputCoordinate) _ _
     (fun address hactive => highHalves_split keyOutput highs remaining _ address hactive)]
+  have hlabel : (fun index κ nd => labelsOf (splitMaterial keyOutput highs remaining (mix fixed fresh))
+      (splitAnswers highs remaining (mix fixed fresh)) (pairPosition index κ nd)) = pairLabel remaining := by
+    funext index κ nd
+    exact labelsOf_pair keyOutput highs remaining _ index κ nd
+  rw [hlabel]
   unfold outsideFn
   rw [structCache_agree keyOutput highs remaining _ fixed hagree]
 

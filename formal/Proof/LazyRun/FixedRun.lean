@@ -251,23 +251,24 @@ theorem costRun_withReveals_bind_pure_det {α β : Type} (x : OracleComp CostSpe
   subst second
   simp
 
-/-- The secret and the leaf one tree's opening reveals, in order. -/
+/-- The secret, the leaf and the sibling leaf one tree's opening reveals, in order. -/
 def treeReveals (index : Index) (κ : FTree) (leaf : FLeaf) : List HiddenGraph.Coordinate :=
-  (List.ofFn fun k : Fin 2 => [HiddenGraph.Coordinate.fors index κ leaf k]).flatten
+  [.fors index κ leaf 0, .fors index κ leaf 1, .fors index κ (sib leaf) 1]
 
 omit [ShakeTable] in
 theorem mem_treeReveals {index : Index} {κ : FTree} {leaf : FLeaf} {x : HiddenGraph.Coordinate}
-    (h : x ∈ treeReveals index κ leaf) : ∃ k, x = .fors index κ leaf k := by
-  simp only [treeReveals, List.mem_flatten, List.mem_ofFn, exists_exists_eq_and,
-    List.mem_singleton] at h
-  exact h
+    (h : x ∈ treeReveals index κ leaf) :
+    x = .fors index κ leaf 0 ∨ x = .fors index κ leaf 1 ∨ x = .fors index κ (sib leaf) 1 := by
+  simpa only [treeReveals, List.mem_cons, List.not_mem_nil, or_false] using h
 
 omit [ShakeTable] in
 theorem mem_treeReveals_of {index : Index} {κ : FTree} {leaf : FLeaf} (k : Fin 2) :
     HiddenGraph.Coordinate.fors index κ leaf k ∈ treeReveals index κ leaf := by
-  simp only [treeReveals, List.mem_flatten, List.mem_ofFn, exists_exists_eq_and, List.mem_singleton]
-  exact ⟨k, rfl⟩
+  fin_cases k
+  · exact List.mem_cons_self
+  · exact List.mem_cons_of_mem _ List.mem_cons_self
 
+attribute [local irreducible] Concrete.sequenceFin in
 omit [ShakeTable] in
 theorem costRun_withReveals_treeCostSource (data : PublicData) (index : Index) (leaves : FTree → FLeaf)
     (κ : FTree) (result : RunResult TreeOpening)
@@ -275,8 +276,8 @@ theorem costRun_withReveals_treeCostSource (data : PublicData) (index : Index) (
     result = ((assembledFors data table index leaves κ, treeReveals index κ (leaves κ)), []) := by
   unfold treeCostSource at hresult
   have := costRun_withReveals_bind_pure_det f table _ _ _ _
-    (costRun_withReveals_sequenceFin_det f table _ (fun k => table (.fors index κ (leaves κ) k))
-      (fun k => [HiddenGraph.Coordinate.fors index κ (leaves κ) k])
+    (costRun_withReveals_sequenceFin_det f table _ (fun k => table (treeCoordinate index κ (leaves κ) k))
+      (fun k => [treeCoordinate index κ (leaves κ) k])
       (fun k r hr => costRun_withReveals_reveal f table _ r hr)) result hresult
   rw [this]
   rfl

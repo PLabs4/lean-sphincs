@@ -16,9 +16,8 @@ namespace leanSphincs.Spec
 
 /-- The proofs' parameters of a profile. -/
 abbrev Profile.params : Profile → Params
-  | .standard => .hyper18 (H := 28) (lay := 3) (low := 5) (b := 10) (k := 16) (a := 10) (N := 287_700)
-  | .automated =>
-      .hyper18 (H := 28) (lay := 3) (low := 5) (b := 18) (k := 16) (a := 10) (N := 29_040_000)
+  | .standard => standardUsersKey
+  | .automated => automatedUsersKey
 
 variable [Params]
 

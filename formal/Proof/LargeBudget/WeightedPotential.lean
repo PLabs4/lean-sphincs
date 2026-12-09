@@ -105,7 +105,7 @@ theorem walk_avg_le_grpM {X : Multiset View → ℝ≥0∞} (hX : Monotone' X) (
   · rw [add_zero]
     exact hUX d
 
-theorem upper_expectW (hparse : ∀ ρ call, model.parse (GraphView.pblk parameter data m ρ call) = none)
+theorem upper_expectW (hparse : ∀ ρ call, model.Plain (GraphView.pblk parameter data m ρ call))
     (hkind : ∀ ρ call, tg.kind (GraphView.pblk parameter data m ρ call) = .none)
     {X : Multiset View → ℝ≥0∞} (hX : Monotone' X) (s : State)
     (hinv : PairInv parameter data m s) (d : Multiset View)
@@ -144,7 +144,7 @@ theorem upper_expectW (hparse : ∀ ρ call, model.parse (GraphView.pblk paramet
   rw [← tsum_add]
   exact tsum_congr fun out => by ring
 
-theorem fresh_expectW (hparse : ∀ ρ call, model.parse (GraphView.pblk parameter data m ρ call) = none)
+theorem fresh_expectW (hparse : ∀ ρ call, model.Plain (GraphView.pblk parameter data m ρ call))
     (hkind : ∀ ρ call, tg.kind (GraphView.pblk parameter data m ρ call) = .none) (s : State)
     (hinv : PairInv parameter data m s) (gf : View → ℝ≥0∞) (budget : ℕ) :
     ∑' out, Pr{let x ← interp tg initial model (signCostSource parameter data m) budget s}[x = out] *
@@ -179,7 +179,7 @@ variable {A : Type} (tg : Targeting HashInput HashOutput Coordinate) (initial : 
   {parameter : PublicParameter} {data : PublicData} {w : ℝ≥0∞} {m : Message} {s : State} {n : ℕ}
   {d : Multiset View} {f : Multiset View → ℝ≥0∞}
 
-theorem term_expectW (hparse : ∀ ρ call, model.parse (GraphView.pblk parameter data m ρ call) = none)
+theorem term_expectW (hparse : ∀ ρ call, model.Plain (GraphView.pblk parameter data m ρ call))
     (hkind : ∀ ρ call, tg.kind (GraphView.pblk parameter data m ρ call) = .none)
     (hinv : PairInv parameter data m s)
     (hf : MonoFin f) (rest : List Message) (excl : Pair → Prop) (budget k : ℕ) :

@@ -115,10 +115,18 @@ theorem outside_stopped_map {A α β : Type}
       · rw [outside_stopped_hash, outside_stopped_hash]
         cases model.parse bytes with
         | none =>
-            simp only [map_bind]
-            congr 1
-            funext result
-            exact ih _ known _
+            dsimp only
+            split_ifs
+            · simp
+            · cases HiddenRows.pairAnswer model table bytes with
+              | none =>
+                  simp only [Option.elim_none, map_bind]
+                  congr 1
+                  funext result
+                  exact ih _ known _
+              | some answer =>
+                  simp only [Option.elim_some]
+                  exact ih _ known cache
         | some query =>
             dsimp only
             split_ifs

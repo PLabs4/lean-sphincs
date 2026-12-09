@@ -61,7 +61,7 @@ theorem realized_store_untargeted (state : DebtState D R ι) (x : D) (u : R) (hk
 noncomputable def ordinaryStep (bytes : D) (known : Knowledge ι) (state : DebtState D R ι) :
     ProbComp (R × DebtState D R ι) :=
   match model.parse bytes with
-  | none => readOutside bytes state
+  | none => unparsedStep model bytes known state
   | some query => match known (model.incoming query.1) with
     | none => readOutside bytes (state.record (model.incoming query.1, query.2))
     | some canonical =>
@@ -69,6 +69,18 @@ noncomputable def ordinaryStep (bytes : D) (known : Knowledge ι) (state : DebtS
           (fun result => (model.combine query.1 result.1, result.2)) <$>
             sampleCoordinate (model.outgoing query.1) state
         else readOutside bytes state
+
+omit [Fintype ι] in
+theorem ordinaryStep_unparsed (bytes : D) (known : Knowledge ι) (state : DebtState D R ι)
+    (hp : model.parse bytes = none) :
+    ordinaryStep model bytes known state = unparsedStep model bytes known state := by
+  simp only [ordinaryStep, hp]
+
+omit [Fintype ι] in
+/-- At an input of no row and no pair row the step is an outside read. -/
+theorem ordinaryStep_plain (bytes : D) (known : Knowledge ι) (state : DebtState D R ι)
+    (h : model.Plain bytes) : ordinaryStep model bytes known state = readOutside bytes state := by
+  rw [ordinaryStep_unparsed model bytes known state h.1, unparsedStep_plain model bytes known state h.2]
 
 omit [Fintype ι] in
 theorem costStep_ordinary (bytes : D) (state : DebtState D R ι) :

@@ -15,7 +15,7 @@ set_option Elab.async false
 
 theorem tab_h28_b28_ok : checkPT tab_h28_b28 = true := checkPT_poisOf (by decide +kernel)
 
-theorem rate_h28_b28_ok : checkRateD 144 28 28 29040000 157190127416727109317193395126441659596800 tab_h28_b28 = true := by decide +kernel
+theorem rate_h28_b28_ok : checkRateD 144 28 28 32480000 584434708473034907228952228662232448237568 tab_h28_b28 = true := by decide +kernel
 
 theorem small_h28_b28_ok : checkOptD 144 28 28 16 10 tab_h28_b28 small_h28_b28 = true :=
     by decide +kernel

@@ -324,7 +324,7 @@ variable {A : Type} (tg : Targeting HashInput HashOutput Coordinate)
 
 /-- The scan from a start, with the fresh pair it completes: its weight can only grow under a fresh store. -/
 theorem scan_bound_comb
-    (hparse : ∀ ρ call, model.parse (GraphView.pblk parameter data m ρ call) = none)
+    (hparse : ∀ ρ call, model.Plain (GraphView.pblk parameter data m ρ call))
     (hkind : ∀ ρ call, tg.kind (GraphView.pblk parameter data m ρ call) = .none)
     (s : State) (hinv : PairInv parameter data m s)
     (gf : View → ℝ≥0∞) (gp : Randomness → View → ℝ≥0∞) (attempts : ℕ) (hA : attempts ≤ 2 ^ digestBits)
@@ -481,7 +481,7 @@ variable (parameter data m)
 
 /-- One signing call, one term. Averaged over the uniform start and the scan, the upper value of a monotone
 function of the disclosures is at most the group of the message applied to it after one fresh slot. -/
-theorem sign_term (hparse : ∀ ρ call, model.parse (GraphView.pblk parameter data m ρ call) = none)
+theorem sign_term (hparse : ∀ ρ call, model.Plain (GraphView.pblk parameter data m ρ call))
     (hkind : ∀ ρ call, tg.kind (GraphView.pblk parameter data m ρ call) = .none)
     {X : Multiset View → ℝ≥0∞} (hX : Monotone' X) (s : State) (hinv : PairInv parameter data m s)
     (d : Multiset View) (excl : Pair → Prop) (budget : ℕ) :

@@ -88,12 +88,12 @@ variable {K : Ctx} {data : PublicData} {Qtot : ℕ} {model : HiddenRows.Model Ha
 
 theorem inv_storeAll (hMp : model.parse = HiddenGraph.parse K.p (candidateActive)) :
     ∀ {n : ℕ} (x : Fin n → HashInput) (u : Fin n → HashOutput) (s : State), K.Inv s →
-      Function.Injective x → (∀ i, s.cache (x i) = none) → (∀ i, model.parse (x i) = none) →
+      Function.Injective x → (∀ i, s.cache (x i) = none) → (∀ i, model.Plain (x i)) →
         K.Inv (storeAll x u s)
   | 0, _, _, _, h, _, _, _ => h
   | _ + 1, x, u, s, h, hx, hc, hp => by
       have hstep : K.Inv (s.store (x 0) (u 0)) := h.store (x 0) (u 0) (hc 0) fun q hq _ => by
-        rw [← hMp, hp 0] at hq
+        rw [← hMp, (hp 0).1] at hq
         cases hq
       rw [storeAll_succ]
       exact inv_storeAll hMp (Fin.tail x) (Fin.tail u) _ hstep

@@ -522,7 +522,11 @@ theorem wsumP_ordinary {s : St} {R : List Coordinate} (hinv : K.Inv s) (hgc : Gu
   cases hp : M.parse x with
   | none =>
       simp only [ordinaryStep, hp]
-      exact le_trans hread le_self_add
+      rcases unparsedStep_cases M x s.known s with hstep | ⟨answer, hstep⟩
+      · rw [hstep]
+        exact le_trans hread le_self_add
+      · rw [hstep, OracleComp.tsum_prEvent_pure_mul]
+        exact le_trans hmono le_self_add
   | some q =>
       obtain ⟨a, v⟩ := q
       cases hk : s.known (M.incoming a) with

@@ -33,6 +33,7 @@ public import Proof.Certificates.H28.B28
 public import Proof.Certificates.H28.B28.Checks0
 public import Proof.Certificates.H28.B28.Checks1
 public import Proof.Certificates.H28.B28.Checks2
+public import Proof.Certificates.H28.B28.Checks3
 public import Proof.Certificates.H28.B28.Data
 public import Proof.Certificates.H28.B28.Levels0
 public import Proof.Certificates.H28.B28.Levels1
@@ -156,6 +157,7 @@ public import Proof.Own.HeavyTerm
 public import Proof.Own.Linear
 public import Proof.Own.OneCoin
 public import Proof.Own.OneCoinGame
+public import Proof.Own.PairGuess
 public import Proof.Own.Pay
 public import Proof.Own.PayInv
 public import Proof.Own.RouteHeavy
@@ -270,6 +272,7 @@ public import Proof.SmallBudget.Linear.Rate
 public import Proof.SmallBudget.Linear.Run
 public import Proof.SmallBudget.Linear.Start
 public import Proof.SmallBudget.Linear.Step
+public import Proof.SmallBudget.PairGuess
 public import Proof.SmallBudget.SampleBoundL
 public import Proof.SmallBudget.SampleEvents
 public import Proof.SmallBudget.SegmentCheck

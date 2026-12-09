@@ -2,6 +2,7 @@ module
 
 public import Proof.Generic.Definitions
 public import Proof.Base.Probability
+public import Scheme.Spec
 
 @[expose] public section
 
@@ -10,7 +11,7 @@ public import Proof.Base.Probability
 
 Facts and definitions over `Proof/Generic/Definitions.lean` that no algorithm of the scheme needs: the values and
 bounds of the parameters, the SHAKE256 oracle that answers the longest read and a call as its prefix, the
-first digest call, the level of a FORS root, and the check that `Params.hyper18` accepts the two keys.
+first digest call, the level of a FORS root, and the two keys.
 -/
 
 open OracleComp OracleSpec ENNReal
@@ -139,11 +140,14 @@ def rootLevel : FLevel := ⟨forsHeight - 1, by have := Params.forsHeight_ge; om
 
 end Concrete
 
-/-! ### The keys
+/-! ### The keys of `Statements/Security.lean`, with the limits of `Scheme/Spec.lean` -/
 
-`Params.hyper18` accepts the keys of `Statements/Security.lean`. -/
+/-- The standard users' key: `2^10` of the `2^18` leaves of the top layer. -/
+abbrev standardUsersKey : Params :=
+  .hyper18 (H := 28) (lay := 3) (low := 5) (b := 10) (k := 16) (a := 10) (N := Spec.Profile.limit .standard)
 
-example : Params := Params.hyper18 (H := 28) (lay := 3) (low := 5) (b := 10) (k := 16) (a := 10) (N := 1)
-example : Params := Params.hyper18 (H := 28) (lay := 3) (low := 5) (b := 18) (k := 16) (a := 10) (N := 1)
+/-- The automated users' key: every leaf of the top layer. -/
+abbrev automatedUsersKey : Params :=
+  .hyper18 (H := 28) (lay := 3) (low := 5) (b := 18) (k := 16) (a := 10) (N := Spec.Profile.limit .automated)
 
 end leanSphincs

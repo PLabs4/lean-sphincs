@@ -99,10 +99,10 @@ def TargetingAll : Prop :=
     prepared ∈ support (preparation keyOutput fixed highs remaining) →
     TargetingFor keyOutput fixed highs remaining prepared
 
-theorem targetingAll (hb : 0 < keptHeight topLayer) : TargetingAll := by
+theorem targetingAll : TargetingAll := by
   intro keyOutput fixed highs remaining prepared hprepared
   obtain ⟨tg, htrunc, hcompat, hmsg, hhit⟩ :=
-    exists_targeting hb keyOutput fixed highs remaining prepared hprepared
+    exists_targeting keyOutput fixed highs remaining prepared hprepared
   exact ⟨tg, hcompat, uniformTruncation_of_trunc tg htrunc, hmsg, hhit⟩
 
 attribute [local instance] sampleCellFintypeInst sampleCellDecEq hiddenTableSampleable highsSampleable

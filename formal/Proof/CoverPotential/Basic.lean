@@ -117,9 +117,9 @@ theorem localDigestView_fst (digest : MessageDigest) :
 theorem localDigestView_snd (digest : MessageDigest) :
     (Lifetime.localDigestView digest).2 = digestLeaves digest := rfl
 
-/-- Every revealed FORS coordinate is selected by some disclosed view at its index. -/
+/-- Every revealed FORS secret is selected by some disclosed view at its index. -/
 def DInv (R : List Coordinate) (d : Multiset View) : Prop :=
-  ∀ i κ l q, Coordinate.fors i κ l q ∈ R → ∃ v ∈ d, v.1 = localIdx i ∧ v.2 κ = l
+  ∀ i κ l, Coordinate.fors i κ l 0 ∈ R → ∃ v ∈ d, v.1 = localIdx i ∧ v.2 κ = l
 
 /-- The pair was never signed in the log. -/
 def Unsigned (L : QueryLog SigningSpec) (p : Pair) : Prop :=
@@ -405,7 +405,9 @@ theorem ordinaryStep_cache_ne (x : HashInput) (s : State) :
   intro r hr y hy
   unfold ordinaryStep at hr
   split at hr
-  · exact readOutside_cache_ne x s r hr y hy
+  · rcases unparsedStep_support model x _ s r hr with hr | hr
+    · exact readOutside_cache_ne x s r hr y hy
+    · rw [hr]
   · split at hr
     · exact readOutside_cache_ne x _ r hr y hy
     · split at hr
@@ -483,7 +485,7 @@ theorem witness_pos_of_covered {R : List Coordinate} {d : Multiset View} (hD : D
     unfold TreeCov at hκ
     simp only [fullDigestView, HiddenBridge.revealedSet, Finset.mem_filter, Finset.mem_univ,
       true_and] at hκ
-    obtain ⟨v, hv, h1, h2⟩ := hD _ _ _ _ hκ
+    obtain ⟨v, hv, h1, h2⟩ := hD _ _ _ hκ
     exact ⟨v, hv, by rw [localDigestView_fst]; exact h1, by rw [localDigestView_snd]; exact h2⟩
   unfold witness
   rw [ite_eq_left hall]

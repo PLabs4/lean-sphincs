@@ -97,7 +97,10 @@ theorem extends_costStep (input : (SourceCostSpec D R ι).Domain) (state : DebtS
   · rw [costStep_ordinary] at hr
     unfold ordinaryStep at hr
     split at hr
-    · exact extends_readOutside bytes state r hr
+    · rcases unparsedStep_support model bytes _ state r hr with hr | hr
+      · exact extends_readOutside bytes state r hr
+      · rw [hr]
+        exact Extends.refl state
     · split at hr
       · exact (extends_record state _).trans (extends_readOutside bytes _ r hr)
       · split at hr
@@ -331,7 +334,10 @@ theorem costStep_card_le (T : Finset D) (input : (SourceCostSpec D R ι).Domain)
     unfold ordinaryStep at hr
     change _ ≤ _ + 1
     split at hr
-    · exact hread bytes state rfl r hr
+    · rcases unparsedStep_support model bytes _ state r hr with hr | hr
+      · exact hread bytes state rfl r hr
+      · rw [hr]
+        exact Nat.le_succ _
     · split at hr
       · exact hread bytes (state.record _) rfl r hr
       · split at hr

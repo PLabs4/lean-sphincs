@@ -1166,7 +1166,7 @@ variable (model : HiddenRows.Model D R A ι)
 structure Compatible : Prop where
   row : ∀ bytes query, model.parse bytes = some query → tg.kind bytes ≠ .hidden (model.incoming query.1)
   digestKind : ∀ bytes, tg.digest bytes → tg.kind bytes = .none
-  digestParse : ∀ bytes, tg.digest bytes → model.parse bytes = none
+  digestPlain : ∀ bytes, tg.digest bytes → model.Plain bytes
 
 omit [Fintype ι] in
 theorem costStep_inl (input : (HiddenRows.SourceSpec D R ι).Domain) (state : DebtState D R ι) :

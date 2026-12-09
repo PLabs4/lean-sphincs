@@ -10,7 +10,7 @@ one written here. `#check` and `#print` do not show instance arguments (the key)
 
 /--
 info: leanSphincs.standardUsers : leanSphincs.Model.StronglyUnforgeable
-  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.standard) 287700
+  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.standard) 307800
   {leanSphincs.Model.QueryKind.direct, leanSphincs.Model.QueryKind.verifier} 143
 -/
 #guard_msgs (whitespace := lax) in
@@ -18,7 +18,7 @@ info: leanSphincs.standardUsers : leanSphincs.Model.StronglyUnforgeable
 
 /--
 info: leanSphincs.automatedUsers : leanSphincs.Model.StronglyUnforgeable
-  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.automated) 29040000
+  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.automated) 32480000
   {leanSphincs.Model.QueryKind.direct, leanSphincs.Model.QueryKind.verifier} 143
 -/
 #guard_msgs (whitespace := lax) in
@@ -608,7 +608,7 @@ constructor:
 
 /-! ## The parameters of the two keys -/
 
-example : @leanSphincs.Params.signatureLimit leanSphincs.standardUsersKey = 287700 := rfl
+example : @leanSphincs.Params.signatureLimit leanSphincs.standardUsersKey = 307800 := rfl
 example : @leanSphincs.Params.totalHeight leanSphincs.standardUsersKey = 28 := rfl
 example : @leanSphincs.Params.numLayers leanSphincs.standardUsersKey = 3 := rfl
 example : @leanSphincs.Params.lowerHeight leanSphincs.standardUsersKey = 5 := rfl
@@ -620,7 +620,7 @@ example : @leanSphincs.Params.numChains leanSphincs.standardUsersKey = 36 := rfl
 example : @leanSphincs.Params.winternitzBits leanSphincs.standardUsersKey = 4 := rfl
 example : @leanSphincs.Params.targetSum leanSphincs.standardUsersKey = 340 := rfl
 
-example : @leanSphincs.Params.signatureLimit leanSphincs.automatedUsersKey = 29040000 := rfl
+example : @leanSphincs.Params.signatureLimit leanSphincs.automatedUsersKey = 32480000 := rfl
 example : @leanSphincs.Params.totalHeight leanSphincs.automatedUsersKey = 28 := rfl
 example : @leanSphincs.Params.numLayers leanSphincs.automatedUsersKey = 3 := rfl
 example : @leanSphincs.Params.lowerHeight leanSphincs.automatedUsersKey = 5 := rfl

@@ -177,19 +177,21 @@ def segsSumD (D : ℕ) (Nr PB c : ℚ) (J : ℕ) : ℕ → List (ℕ × ℚ) →
           ((top - min (max J lo) top : ℕ) : ℚ)) +
         segsSumD D Nr PB c J top rest
 
-/-- The rational small-route check at graded rates, for the segments `segs` of the rates. -/
+/-- The rational small-route check at graded rates, for the segments `segs` of the rates. The reveal rate is
+`2 N / (2^b 2^a)`: a signature reveals a coordinate of a FORS leaf when its digest selects the leaf or its
+sibling. -/
 def checkSmallLD (D v H b a N qh : ℕ) (segs : List (ℕ × ℚ)) (cthr B cN : ℚ) (J : ℕ) : Bool :=
   match segs with
   | [] => false
   | (_, r0) :: _ =>
       decide (3 / 2 ≤ r0) &&
-      segsOKD D v ((N : ℚ) / (2 ^ b * 2 ^ a)) 0 0 r0 segs && decide (segsLast 0 segs = qh) &&
+      segsOKD D v (2 * (N : ℚ) / (2 ^ b * 2 ^ a)) 0 0 r0 segs && decide (segsLast 0 segs = qh) &&
       decide ((v : ℚ) * ((qh : ℚ) / 2 ^ D) ≤ 1) && decide (qh ≤ 2 ^ (D - 1)) &&
       decide (N ≤ 2 ^ (slackOf D - D - 2)) &&
       decide (cthr ≤ r0 / 2 ^ D) && decide (0 ≤ B) && decide (0 ≤ cN) && decide (1 ≤ qh) && decide (1 ≤ J) &&
       decide (J ≤ qh) &&
       decide (((J - 1 : ℕ) : ℚ) * (cN + ((2 * H0.scanMb H b - 1 : ℕ) : ℚ) / ((H0.scanMb H b : ℚ) * 2 ^ D) + 1 / 2 ^ D) ≤ 1) &&
-      decide (segsSumD D ((N : ℚ) / (2 ^ b * 2 ^ a)) (2 ^ D * B)
+      decide (segsSumD D (2 * (N : ℚ) / (2 ^ b * 2 ^ a)) (2 ^ D * B)
         (cN + ((2 * H0.scanMb H b - 1 : ℕ) : ℚ) / ((H0.scanMb H b : ℚ) * 2 ^ D) + 1 / 2 ^ D) J 0 segs + (qh : ℚ) / 2 ^ 60 ≤
           2 * qh)
 
@@ -212,9 +214,9 @@ def segsRate : ℚ → List (ℕ × ℚ) → ℚ
 `st'` after it and a bound `S` of its costs. -/
 def checkChunkLD (D v H b a N : ℕ) (B cN : ℚ) (J : ℕ) (st : ℕ × ℚ × ℚ) (segs : List (ℕ × ℚ)) (st' : ℕ × ℚ × ℚ)
     (S : ℚ) : Bool :=
-  segsOKD D v ((N : ℚ) / (2 ^ b * 2 ^ a)) st.1 st.2.1 st.2.2 segs && decide (segsLast st.1 segs = st'.1) &&
+  segsOKD D v (2 * (N : ℚ) / (2 ^ b * 2 ^ a)) st.1 st.2.1 st.2.2 segs && decide (segsLast st.1 segs = st'.1) &&
     decide (segsW D st.1 st.2.1 segs = st'.2.1) && decide (segsRate st.2.2 segs = st'.2.2) &&
-    decide (segsSumD D ((N : ℚ) / (2 ^ b * 2 ^ a)) (2 ^ D * B)
+    decide (segsSumD D (2 * (N : ℚ) / (2 ^ b * 2 ^ a)) (2 ^ D * B)
       (cN + ((2 * H0.scanMb H b - 1 : ℕ) : ℚ) / ((H0.scanMb H b : ℚ) * 2 ^ D) + 1 / 2 ^ D) J st.1 segs ≤ S)
 
 /-- What `checkSmallLD` asks beyond the chunks, which start at `st`, end at `st'` and cost at most `S`. -/

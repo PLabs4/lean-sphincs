@@ -246,8 +246,9 @@ namespace leanSphincs.Security.H0
 
 open leanSphincs.Base.H0
 
-/-- The near bound at `n` from the moment table: the free tree contributes a factor one. -/
-def nBound (H k a n : ℕ) : ℚ := k * κQ H * (P1tab a).getD n 0 ^ (k - 1)
+/-- The near bound at `n` from the moment table: the free tree contributes the cover fraction too (the sibling of
+its leaf is disclosed). -/
+def nBound (H k a n : ℕ) : ℚ := k * κQ H * (P1tab a).getD n 0 ^ k
 
 /-- A near certificate: the table, its extension slope, and its Poisson mean. -/
 structure OptN where

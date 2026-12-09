@@ -18,7 +18,7 @@ The proofs run on another form of the scheme (`Proof/Generic/`); `Proof/Spec/` p
   The game counts the work of a run by kind: signing requests, the adversary's calls of the permutation, and
   the calls of key generation, of the signer and of the verification. A counting mode is the set of kinds
   charged to `q` (`Model/SufCma.lean`). The theorems are in the mode that charges the adversary's calls and
-  the final verification: an adversary that asks for at most 287,700 signatures (29,040,000 for automated
+  the final verification: an adversary that asks for at most 307,800 signatures (32,480,000 for automated
   users) and whose calls of the permutation, with those of the verification of its forgery, are at most `q`
   forges with probability at most `q / 2^143`. Key generation and the signer are not charged. The same bound
   holds in every mode that charges more.

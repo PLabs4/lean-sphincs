@@ -163,7 +163,9 @@ theorem interp_avoids_cache (avoid : D → Prop) {α : Type} (computation : Orac
             · rw [h']
               exact store_cache_ne s' bytes x hne r.1
           split at hresult
-          · exact hread _ result hresult
+          · rcases unparsedStep_support model bytes _ state result hresult with h' | h'
+            · exact hread _ result h'
+            · rw [h']
           · split at hresult
             · exact hread (state.record _) result hresult
             · split at hresult

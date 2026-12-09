@@ -13,16 +13,16 @@ set_option maxHeartbeats 0
 -- one check at a time: with asynchronous elaboration the memory of the finished checks is kept
 set_option Elab.async false
 
-theorem check_h28_b20_0_ok : ForsPotential.checkChunkLD 144 36 28 20 10 287700 small_h28_b20.B (2 ^ 20 * near_h28_b20.En) cut_h28_b20
+theorem check_h28_b20_0_ok : ForsPotential.checkChunkLD 144 36 28 20 10 307800 small_h28_b20.B (2 ^ 20 * near_h28_b20.En) cut_h28_b20
     lvl_h28_b20_0 segs_h28_b20_0 lvl_h28_b20_1 lvlsum_h28_b20_0 = true := by decide +kernel
 
-theorem check_h28_b20_1_ok : ForsPotential.checkChunkLD 144 36 28 20 10 287700 small_h28_b20.B (2 ^ 20 * near_h28_b20.En) cut_h28_b20
+theorem check_h28_b20_1_ok : ForsPotential.checkChunkLD 144 36 28 20 10 307800 small_h28_b20.B (2 ^ 20 * near_h28_b20.En) cut_h28_b20
     lvl_h28_b20_1 segs_h28_b20_1 lvl_h28_b20_2 lvlsum_h28_b20_1 = true := by decide +kernel
 
-theorem check_h28_b20_2_ok : ForsPotential.checkChunkLD 144 36 28 20 10 287700 small_h28_b20.B (2 ^ 20 * near_h28_b20.En) cut_h28_b20
+theorem check_h28_b20_2_ok : ForsPotential.checkChunkLD 144 36 28 20 10 307800 small_h28_b20.B (2 ^ 20 * near_h28_b20.En) cut_h28_b20
     lvl_h28_b20_2 segs_h28_b20_2 lvl_h28_b20_3 lvlsum_h28_b20_2 = true := by decide +kernel
 
-theorem check_h28_b20_3_ok : ForsPotential.checkChunkLD 144 36 28 20 10 287700 small_h28_b20.B (2 ^ 20 * near_h28_b20.En) cut_h28_b20
+theorem check_h28_b20_3_ok : ForsPotential.checkChunkLD 144 36 28 20 10 307800 small_h28_b20.B (2 ^ 20 * near_h28_b20.En) cut_h28_b20
     lvl_h28_b20_3 segs_h28_b20_3 lvl_h28_b20_4 lvlsum_h28_b20_3 = true := by decide +kernel
 
 end leanSphincs.Security.H0

@@ -66,7 +66,7 @@ theorem det_largeW (hb : 0 < keptHeight topLayer) (G : ℕ) (hG : G ≤ 254) (ad
     exact_mod_cast this
   have hmain := fun (gs : Absorb.STab) => large_seedFree_boundW hb (Memo.memoAdv (Absorb.absorb gs adversary))
     (Memo.memoAdv_noRepeat _) Q hQ a x (ownBound_memo_absorb gs adversary a hown) hx
-    (fun _ _ _ _ _ hprep => targetingAll hb _ _ _ _ _ hprep)
+    targetingAll
     (fun _ _ _ _ _ hprep => prepared_clean _ _ _ _ _ hprep) (H0.wbarOf x) (H0.LmaxOf x) (H0.fair_of x hfairq) htotal
   refine le_trans (Det.forgeAdvantage_le_seedFree adversary Q hbound _ hmain) ?_
   have hslack := large_slack_le x (x + 1) G hG le_rfl (lam (H0.LmaxOf x) 0 x)
@@ -108,7 +108,7 @@ theorem det_largeH (hb : 0 < keptHeight topLayer) (G : ℕ) (hG : G ≤ 254) (ad
     exact_mod_cast this
   have hmain := fun (gs : Absorb.STab) => large_seedFree_boundH hb (Memo.memoAdv (Absorb.absorb gs adversary))
     (Memo.memoAdv_noRepeat _) Q hQ a x (ownBound_memo_absorb gs adversary a hown) hx
-    (fun _ _ _ _ _ hprep => targetingAll hb _ _ _ _ _ hprep)
+    targetingAll
     (fun _ _ _ _ _ hprep => prepared_clean _ _ _ _ _ hprep) wbar Lmax hfair htotal
   refine le_trans (Det.forgeAdvantage_le_seedFree adversary Q hbound _ hmain) ?_
   have hslack := large_slack_le x (x + 1) G hG le_rfl (lam Lmax 0 x) hlam

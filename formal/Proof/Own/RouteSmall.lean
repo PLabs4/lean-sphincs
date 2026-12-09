@@ -6,6 +6,7 @@ public import Proof.Own.Linear
 public import Proof.Own.OneCoinGame
 public import Proof.Own.Adversary
 public import Proof.Own.ContactBound
+public import Proof.Own.PairGuess
 
 @[expose] public section
 
@@ -143,7 +144,7 @@ set_option maxHeartbeats 1000000 in
 the verification), the stopped experiment at any interpreter budget `Q` is at most `Σ_{y < x} ρ_y / 2^D`, the
 one-coin cover potential at the baseline `ρc / 2^D` and `2^-D Σ_{j < x} κ_j min(1, j (cN + creation rate +
 2^-D))` with the failing shares, once `2 - ρ_y + N rate ≤ κ_y ≤ 1` and `dropK κ y + ρc ≤ ρ_y` at every level
-`y ≤ x`. -/
+`y ≤ x`, plus `x ν²` for a hash query at the canonical input of a pair row whose leaf values are hidden. -/
 theorem sample_boundL (hb : 0 < keptHeight topLayer) (adversary : Adversary) (hnr : adversary.NoRepeat) (Q : ℕ)
     (hQ : Q < 2 ^ 256) (a x : ℕ) (hown : adversary.OwnBound a) (hx : a + verifierHashCalls ≤ x)
     (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
@@ -156,13 +157,13 @@ theorem sample_boundL (hb : 0 < keptHeight topLayer) (adversary : Adversary) (hn
     (hN : ∀ y < x, NumericS (avgR ρ y) (ρ y) ((y : ℝ) / 2 ^ digestBits))
     (ρc : ℝ) (κ : ℕ → ℝ) (_hκ0 : ∀ j, 0 ≤ κ j) (hκ1 : ∀ j, κ j ≤ 1)
     (hκ : ∀ y ≤ x, 2 - ρ y +
-      (signatureLimit : ℝ) * (((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) ≤ κ y)
+      2 * (signatureLimit : ℝ) * (((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) ≤ κ y)
     (hdrop : ∀ y ≤ x, dropK (fun j => ENNReal.ofReal (κ j)) y + ENNReal.ofReal ρc ≤ ENNReal.ofReal (ρ y))
     (B cN : ℚ)
     (hfair : x + 2 ^ 32 + (H0.scanM - 1) * H0.LmaxOf x + (2 * H0.scanM - 1) ≤ 2 ^ digestBits)
     (hval : startExcessO (H0.wbarOf x) (ENNReal.ofReal (ρc / 2 ^ digestBits)) x ≤ ENNReal.ofReal (B : ℝ))
     (hnear : startNearF (H0.wbarOf x) x ≤ ENNReal.ofReal (cN : ℝ)) :
-    Pr{let r ← HiddenOutside.stoppedExperiment (sampleModel keyOutput highs)
+    Pr{let r ← HiddenOutside.stoppedExperiment (sampleModel keyOutput highs remaining)
         (erase (trace (richProgram (internalize adversary) Q (truncateHash keyOutput)
           (sampleData keyOutput fixed highs remaining)))) known prepared.2}[(HiddenReveal.StopOr RichWin) r] ≤
       ENNReal.ofReal ((∑ j ∈ Finset.range x, ρ j) / 2 ^ digestBits) +
@@ -172,10 +173,10 @@ theorem sample_boundL (hb : 0 < keptHeight topLayer) (adversary : Adversary) (hn
             min 1 ((j : ℝ≥0∞) * (ENNReal.ofReal (cN : ℝ) + rateS + ν)) +
           ((x : ℝ≥0∞) * ν) *
             (x * failMass (failSet prepared.1) + signatureLimit * failMass (failSet prepared.1))) +
-        2 * lam (H0.LmaxOf x) 0 x := by
+        2 * lam (H0.LmaxOf x) 0 x + (x : ℝ≥0∞) * ν * ν := by
   set param := truncateHash keyOutput with hparam
   set data := sampleData keyOutput fixed highs remaining with hdata
-  set model := sampleModel keyOutput highs with hmodel
+  set model := sampleModel keyOutput highs remaining with hmodel
   set tgA := targetingA keyOutput fixed highs remaining prepared.1 with htgA
   set start : State := DebtState.start prepared.2 known with hstart
   set run := interp tgA prepared.2 model (costGameX param data (internalize adversary)) Q start with hrun
@@ -197,10 +198,8 @@ theorem sample_boundL (hb : 0 < keptHeight topLayer) (adversary : Adversary) (hn
   have hQO : x + digestAttemptLimit ≤ x + 2 ^ 32 := le_of_eq rfl
   have hmsg : ∀ y, IsMsgInput y → tgA.kind y = .none := fun y h =>
     targetingA_msgF keyOutput fixed highs remaining prepared.1 y h
-  have hparse : ∀ p call, model.parse (pblk param data p call) = none := fun p call => by
-    rw [hmodel, sampleModel_parse]
-    rw [show HiddenGraph.parse param (candidateActive) (pblk param data p call) = none from
-      parse_digest_none _ _ _ _ _ _]
+  have hparse : ∀ p call, model.Plain (pblk param data p call) := fun p call =>
+    plain_msg keyOutput highs _ (msgInput_digestInput param data.root p.1 p.2 call)
   have hdigest : ∀ p call, tgA.digest (pblk param data p call) := fun p call =>
     msgInput_digestInput param data.root p.1 p.2 call
   have hclean : ∀ p call, prepared.2 (pblk param data p call) = none := fun p call =>
@@ -211,9 +210,9 @@ theorem sample_boundL (hb : 0 < keptHeight topLayer) (adversary : Adversary) (hn
         out.1.1 = some none → (Lifetime.localDigestView digest).1 ∈ Fset :=
     fun m ρ' digest budget s1 hprep out hout hnone => finishRest_fail keyOutput fixed highs remaining
       prepared hprepared tgA m ρ' digest budget s1 hprep out hout hnone
-  have hMp : model.parse = HiddenGraph.parse K.p (candidateActive) := sampleModel_parse keyOutput highs
-  have hMi : model.incoming = Address.inputCoordinate := sampleModel_incoming keyOutput highs
-  have hMo : model.outgoing = Address.outputCoordinate := sampleModel_outgoing keyOutput highs
+  have hMp : model.parse = HiddenGraph.parse K.p (candidateActive) := sampleModel_parse keyOutput highs (remaining := remaining)
+  have hMi : model.incoming = Address.inputCoordinate := sampleModel_incoming keyOutput highs (remaining := remaining)
+  have hMo : model.outgoing = Address.outputCoordinate := sampleModel_outgoing keyOutput highs (remaining := remaining)
   have hnr' := noRepeat_internalize_adversary adversary hnr ⟨data.root, param⟩
   have hownM : OwnBound M a := internalize_ownBound adversary a hown ⟨data.root, param⟩
   -- the run after the keygen tick, or an aborted run: the tick only lowers the interpreter budget
@@ -228,15 +227,17 @@ theorem sample_boundL (hb : 0 < keptHeight topLayer) (adversary : Adversary) (hn
     unfold costGameX
     exact interp_tick_bind_abort tgA prepared.2 model _ _ Q start hK
   -- pointwise split and summation
-  refine le_trans (stopped_le_interp_exposeV hb adversary Q hQ keyOutput fixed highs remaining prepared
+  refine le_trans (stopped_le_interp_above hb adversary Q hQ keyOutput fixed highs remaining prepared
     hprepared tgA known hk) ?_
   change Pr{let r ← run >>= fun result => (fun table => (table, result)) <$> completion result.2.known}[_] ≤ _
   have hstep : ∀ out, Pr{let r ← run}[r = out] *
       Pr{let r ←
-        (fun table => (table, out)) <$> completion out.2.known}[CorrectGuess r.1 r.2.2 ∨ badAV keyOutput fixed highs remaining prepared.1 r.1
+        (fun table => (table, out)) <$> completion out.2.known}[CorrectGuess r.1 r.2.2 ∨
+          PairHit model r.1 r.2.2 ∨ badAValid keyOutput fixed highs remaining prepared.1 r.1
           (((r.2.1.1, r.2.1.2.1), r.2.1.2.2.1), r.2.2.cache)] ≤
-      Pr{let r ← run}[r = out] * ((endValue pay out.2 + finalValue param data tgA prepared.2 [] out) +
-        finalA4 K data.root out.1.1 out.1.2.1 out.2) := by
+      Pr{let r ← run}[r = out] * (((endValue pay out.2 + finalValue param data tgA prepared.2 [] out) +
+        finalA4 K data.root out.1.1 out.1.2.1 out.2) +
+        Pr{let T ← completion out.2.known}[PairHit model T out.2]) := by
     intro out
     by_cases hout : out ∈ support run
     · refine mul_le_mul_right ?_ _
@@ -257,6 +258,18 @@ theorem sample_boundL (hb : 0 < keptHeight topLayer) (adversary : Adversary) (hn
             rw [hres] at h1
             cases h1
             exact ⟨h2, h3⟩
+      have hthree : Pr{let T ← completion out.2.known}[CorrectGuess T out.2 ∨ PairHit model T out.2 ∨
+            badAValid keyOutput fixed highs remaining prepared.1 T
+              (((out.1.1, out.1.2.1), out.1.2.2.1), out.2.cache)] ≤
+          Pr{let T ← completion out.2.known}[(CorrectGuess T out.2 ∨
+            badAValid keyOutput fixed highs remaining prepared.1 T
+              (((out.1.1, out.1.2.1), out.1.2.2.1), out.2.cache)) ∨ PairHit model T out.2] :=
+        prEvent_mono_of_support _ _ _ fun T _ h => by
+          rcases h with h | h | h
+          · exact Or.inl (Or.inl h)
+          · exact Or.inr h
+          · exact Or.inl (Or.inr h)
+      refine le_trans hthree (le_trans (prEvent_or_le _ _ _) (add_le_add ?_ le_rfl))
       calc Pr{let T ← completion out.2.known}[_]
           ≤ Pr{let T ← completion out.2.known}[pay T out.2 = 1 ∨ (E4 T ∨ finalValue param data tgA prepared.2 [] out = 1)] := by
             refine prEvent_mono_of_support _ _ _ fun T hT h => ?_
@@ -288,15 +301,29 @@ theorem sample_boundL (hb : 0 < keptHeight topLayer) (adversary : Adversary) (hn
     · rw [prEvent_eq_zero_of_not_mem_support _ hout, zero_mul, zero_mul]
   rw [OracleComp.prEvent_bind_eq_tsum]
   refine le_trans (tsum_le_tsum hstep) ?_
-  have hsplit : ∑' out, Pr{let r ← run}[r = out] * ((endValue pay out.2 + finalValue param data tgA prepared.2 [] out) +
-        finalA4 K data.root out.1.1 out.1.2.1 out.2) =
-      (∑' out, Pr{let r ← run}[r = out] * endValue pay out.2 +
+  have hsplit : ∑' out, Pr{let r ← run}[r = out] * (((endValue pay out.2 + finalValue param data tgA prepared.2 [] out) +
+        finalA4 K data.root out.1.1 out.1.2.1 out.2) +
+        Pr{let T ← completion out.2.known}[PairHit model T out.2]) =
+      ((∑' out, Pr{let r ← run}[r = out] * endValue pay out.2 +
         ∑' out, Pr{let r ← run}[r = out] * finalValue param data tgA prepared.2 [] out) +
-        ∑' out, Pr{let r ← run}[r = out] * finalA4 K data.root out.1.1 out.1.2.1 out.2 := by
-    rw [← tsum_add, ← tsum_add]
+        ∑' out, Pr{let r ← run}[r = out] * finalA4 K data.root out.1.1 out.1.2.1 out.2) +
+        ∑' out, Pr{let r ← run}[r = out] * Pr{let T ← completion out.2.known}[PairHit model T out.2] := by
+    rw [← tsum_add, ← tsum_add, ← tsum_add]
     refine tsum_congr fun out => ?_
     ring
   rw [hsplit]
+  -- the pair rows: a query at the canonical input of a pair row with hidden leaf values
+  have hpairHit : ∑' out, Pr{let r ← run}[r = out] *
+      Pr{let T ← completion out.2.known}[PairHit model T out.2] ≤ (x : ℝ≥0∞) * ν * ν := by
+    exact pairGuess_costGame tgA prepared.2 model param data param candidateActive (pairLabel remaining)
+      (sampleModel_parse keyOutput highs (remaining := remaining)) hMi hMo
+      (sampleModel_pair keyOutput highs remaining) (fun y hy => (plain_msg keyOutput highs y hy).2)
+      (fun index lay budget s hs out hout =>
+        layerSearch_state keyOutput fixed highs remaining prepared hprepared tgA index lay budget s hs out hout)
+      verifierHashCalls (fun forgery => verify_hashBound _ _ _) (internalize adversary) a x hownM hx known
+      (forsPaired_start_above prepared.2 fixed prepared.1 known hk)
+      (prepared_not_pair keyOutput fixed highs remaining prepared hprepared) Q
+  refine add_le_add ?_ hpairHit
   set Ev := ∑' out, Pr{let r ← run}[r = out] * endValue pay out.2 with hEv
   set Efin := ∑' out, Pr{let r ← run}[r = out] * finalValue param data tgA prepared.2 [] out with hEfin
   set EA4 := ∑' out, Pr{let r ← run}[r = out] * finalA4 K data.root out.1.1 out.1.2.1 out.2 with hEA4
@@ -326,7 +353,7 @@ theorem sample_boundL (hb : 0 < keptHeight topLayer) (adversary : Adversary) (hn
         hfail hfair hQO verifierHashCalls verify_hashBound M [] a x hownM hx hnr' (Q - keygenCost) start [] [] 0 []
         (start_prepared prepared.2 known) (start_pinv param data prepared.2 hclean known)
         (start_minv param data prepared.2 hclean known)
-        (fun _ _ _ _ h => by cases h) (countInvOwn_start prepared.2 hclean known x)
+        (fun _ _ _ h => by cases h) (countInvOwn_start prepared.2 hclean known x)
       have hval : startExcessO wbar b0 x ≤ ENNReal.ofReal (B : ℝ) := hval
       have hpot : potO param data wbar b0 Fset tgA prepared.2 Lmax start [] [] [] 0 x ≤ cov + lm := by
         refine le_trans (potO_start_le param data wbar b0 Fset tgA prepared.2 Lmax start x) ?_
@@ -400,29 +427,31 @@ section Close
 open Completeness SeedModel _root_.leanSphincs.Security.Graph Assembly Reduce Internalize
 
 set_option maxRecDepth 100000 in
-/-- The seed-free experiment at the adversary's own count: the average of `sample_boundL` over the samples. -/
+/-- The seed-free experiment at the adversary's own count: the average of `sample_boundL` over the samples;
+the last term, `x ν²`, is the price of the pair rows. -/
 theorem small_seedFree_boundL (hb : 0 < keptHeight topLayer) (adversary : Adversary) (hnr : adversary.NoRepeat)
     (Q : ℕ) (hQ : Q < 2 ^ 256) (a x : ℕ) (hown : adversary.OwnBound a) (hx : a + verifierHashCalls ≤ x)
     (ρ : ℕ → ℝ) (hρ0 : ∀ j, 0 ≤ ρ j)
     (hN : ∀ y < x, NumericS (avgR ρ y) (ρ y) ((y : ℝ) / 2 ^ digestBits))
     (ρc : ℝ) (κ : ℕ → ℝ) (hκ0 : ∀ j, 0 ≤ κ j) (hκ1 : ∀ j, κ j ≤ 1)
     (hκ : ∀ y ≤ x, 2 - ρ y +
-      (signatureLimit : ℝ) * (((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) ≤ κ y)
+      2 * (signatureLimit : ℝ) * (((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) ≤ κ y)
     (hdrop : ∀ y ≤ x, dropK (fun j => ENNReal.ofReal (κ j)) y + ENNReal.ofReal ρc ≤ ENNReal.ofReal (ρ y))
     (B cN : ℚ)
     (hfair : x + 2 ^ 32 + (H0.scanM - 1) * H0.LmaxOf x + (2 * H0.scanM - 1) ≤ 2 ^ digestBits)
     (hval : startExcessO (H0.wbarOf x) (ENNReal.ofReal (ρc / 2 ^ digestBits)) x ≤ ENNReal.ofReal (B : ℝ))
     (hnear : startNearF (H0.wbarOf x) x ≤ ENNReal.ofReal (cN : ℝ)) :
     Pr{let r ← seedFreeExperiment (internalize adversary) Q}[Win r] ≤
-      (smallMainL ρ κ x B cN + 2 * lam (H0.LmaxOf x) 0 x) + smallFailF x * expectedFail := by
-  refine le_trans (seedFree_le_exposeP adversary Q) ?_
-  set A := smallMainL ρ κ x B cN + 2 * lam (H0.LmaxOf x) 0 x with hA
+      (smallMainL ρ κ x B cN + 2 * lam (H0.LmaxOf x) 0 x) + smallFailF x * expectedFail +
+        (x : ℝ≥0∞) * ν * ν := by
+  refine le_trans (seedFree_le_stopped adversary Q aboveList) (le_trans ?_ (le_of_eq (add_right_comm _ _ _)))
+  set A := smallMainL ρ κ x B cN + 2 * lam (H0.LmaxOf x) 0 x + (x : ℝ≥0∞) * ν * ν with hA
   set C := smallFailF x with hC
   have hsample : ∀ keyOutput fixed highs remaining prepared,
       prepared ∈ support (preparation keyOutput fixed highs remaining) →
       ∀ known ∈ support (exposeR (aboveList prepared.1)
         (knownOf fixed)),
-      Pr{let r ← HiddenOutside.stoppedExperiment (sampleModel keyOutput highs)
+      Pr{let r ← HiddenOutside.stoppedExperiment (sampleModel keyOutput highs remaining)
           (erase (trace (richProgram (internalize adversary) Q (truncateHash keyOutput)
             (sampleData keyOutput fixed highs remaining)))) known prepared.2}[(HiddenReveal.StopOr RichWin) r] ≤
         A + C * failMass (failSet prepared.1) := by

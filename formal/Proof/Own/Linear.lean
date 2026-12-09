@@ -34,7 +34,7 @@ section Model
 
 variable (M : HiddenRows.Model HashInput HashOutput Address Coordinate)
   (hMp : M.parse = HiddenGraph.parse K.p (candidateActive))
-  (hMi : M.incoming = Address.inputCoordinate) (hMo : M.outgoing = Address.outputCoordinate)
+  (hMi : M.incoming = Address.inputCoordinate)
 
 include hMp in
 /-- A message-digest query does not raise the potential at a fixed level: cached, it changes nothing; fresh,
@@ -46,6 +46,10 @@ theorem digest_flat (hmsg : ∀ x, ForsSigner.IsMsgInput x → K.tg.kind x = .no
     rw [hMp]
     exact parse_msg_none _ _ x hd
   rw [← costStep_ordinary, costStep_inl, lazyStep_unparsed M x s hp]
+  rcases unparsedStep_cases M x s.known s with hstep | ⟨answer, hstep⟩
+  swap
+  · rw [hstep, OracleComp.tsum_prEvent_pure_mul]
+  rw [hstep]
   cases hc : s.cache x with
   | some u => rw [readOutside_cached x s u hc, OracleComp.tsum_prEvent_pure_mul]
   | none =>
@@ -65,12 +69,12 @@ variable (tg' : Targeting HashInput HashOutput Coordinate) (hdig : tg'.digest = 
   (hsec : ∀ x, SecondOrderInput K.p K.R x → K.tg.kind x = .none)
   (hmsg : ∀ x, ForsSigner.IsMsgInput x → K.tg.kind x = .none)
 
-include hMp hMi hMo hdig hρ hN hsec hmsg in
+include hMp hMi hdig hρ hN hsec hmsg in
 /-- A paid query met with `y` units left takes the level to `y - 1` and pays `wLin`. -/
 theorem paid_step (x : HashInput) (y : ℕ) (hy : 1 ≤ y) (s : St) (hinv : K.Inv s) :
     ∑' r, Pr{let z ← ordinaryStep M x s.known s}[z = r] * K.potL ρ total (y - 1) r.2 +
       wLin tg'.digest (IsFleafIn K.p) ρ (.inl x) (y - 1 + 1) ≤ K.potL ρ total y s := by
-  have h := K.stepL M hMp hMi hMo tg' hdig hρ hN hsec hmsg (.inl (.inr (.inl x))) y s hinv hy
+  have h := K.stepL M hMp hMi tg' hdig hρ hN hsec hmsg (.inl (.inr (.inl x))) y s hinv hy
   rw [costStep_ordinary] at h
   have h' : ∑' r, Pr{let z ← ordinaryStep M x s.known s}[z = r] * K.potL ρ total (y - 1) r.2 +
       (wLin tg'.digest (IsFleafIn K.p) ρ (.inl x) y + 0) ≤ K.potL ρ total y s := h
@@ -78,7 +82,7 @@ theorem paid_step (x : HashInput) (y : ℕ) (hy : 1 ≤ y) (s : St) (hinv : K.In
   rw [Nat.sub_add_cancel hy]
   exact h'
 
-include hMp hMi hMo hdig hρ hN hsec hmsg in
+include hMp hMi hdig hρ hN hsec hmsg in
 /-- A paid query of a cost program from the level `y`, the rest of the program being bounded from the level
 `y - 1`. -/
 theorem paid_query (x : HashInput) (y : ℕ) (hy : 1 ≤ y) (s : St) (hinv : K.Inv s) (budget : ℕ) {β : Type}
@@ -110,11 +114,11 @@ theorem paid_query (x : HashInput) (y : ℕ) (hy : 1 ≤ y) (s : St) (hinv : K.I
             rw [← costStep_ordinary] at hr
             exact K.inv_step M hMp hMi (.inl (.inr (.inl x))) s hinv r hr
           · rw [(prEvent_eq_zero_of_not_mem_support _) hr, zero_mul, zero_mul]
-      _ ≤ _ := K.paid_step M hMp hMi hMo tg' hdig hρ hN hsec hmsg x y hy s hinv
+      _ ≤ _ := K.paid_step M hMp hMi tg' hdig hρ hN hsec hmsg x y hy s hinv
   · rw [OracleComp.tsum_prEvent_pure_mul, add_zero]
     exact K.endValue_le_potL ρ total y s
 
-include hMp hMi hMo hdig hρ hN hsec hmsg in
+include hMp hMi hdig hρ hN hsec hmsg in
 /-- A lifted hash computation of at most `n` queries, all paid, from a level `y ≥ n`, at the end of a run. -/
 theorem hash_potL {α β : Type} (g : α → β) (c : OracleComp HashSpec α) :
     ∀ (n y budget : ℕ) (s : St), HashBound c n → n ≤ y → K.Inv s →
@@ -133,13 +137,13 @@ theorem hash_potL {α β : Type} (g : α → β) (c : OracleComp HashSpec α) :
       intro n y budget s hb hn hinv
       obtain ⟨hn1, hnext⟩ := (hashBound_query_bind x next n).1 hb
       rw [ForsPotential.payHash_query_bind, liftM_bind, bind_assoc]
-      exact K.paid_query M hMp hMi hMo tg' hdig initial hρ hN hsec hmsg x y (hn1.trans hn) s hinv budget
+      exact K.paid_query M hMp hMi tg' hdig initial hρ hN hsec hmsg x y (hn1.trans hn) s hinv budget
         (fun u => (liftM (next u) : OracleComp CostSpec α) >>= fun v => pure (g v)) _
         fun r _ hinvr => ih r.1 (n - 1) (y - 1) (budget - 1) r.2 (hnext r.1) (by omega) hinvr
 
 variable (parameter : PublicParameter) (data : PublicData)
 
-include hMp hMi hMo hdig hρ hN hsec hmsg in
+include hMp hMi hdig hρ hN hsec hmsg in
 /-- The game of an adversary at its own count: from a level `y` that covers its own queries and those of the
 verification, the expected payoff and the payments of the paid queries are at most the potential at the level
 `y`, for every interpreter budget, provided a signing call does not raise the potential at a fixed level. -/
@@ -159,7 +163,7 @@ theorem adv_potL
   | pure forgery =>
       intro L a y budget s _ hy hinv
       rw [ForsPotential.advProg_pure, ForsPotential.payAdv_pure]
-      exact K.hash_potL M hMp hMi hMo tg' hdig initial hρ hN hsec hmsg
+      exact K.hash_potL M hMp hMi tg' hdig initial hρ hN hsec hmsg
         (fun verified => (forgery, L, verified)) _ vh y budget s (hverify forgery) (by omega) hinv
   | query_bind input next ih =>
       intro L a y budget s hM hy hinv
@@ -184,7 +188,7 @@ theorem adv_potL
             exact mul_le_of_le_one_left' (OracleComp.tsum_prEvent_le_one _)
       · obtain ⟨ha, hnext⟩ := (ownBound_hash x next a).1 hM
         rw [ForsPotential.advProg_hash, ForsPotential.payAdv_hash]
-        exact K.paid_query M hMp hMi hMo tg' hdig initial hρ hN hsec hmsg x y (by omega) s hinv budget _ _
+        exact K.paid_query M hMp hMi tg' hdig initial hρ hN hsec hmsg x y (by omega) s hinv budget _ _
           fun r _ hinvr => ih r.1 L (a - 1) (y - 1) (budget - 1) r.2 (hnext r.1) (by omega) hinvr
       · rw [ForsPotential.advProg_sign, ForsPotential.payAdv_sign, interp_bind,
           OracleComp.tsum_prEvent_bind_mul]
@@ -230,14 +234,14 @@ level and every state of the invariant, the expected potential after the call, e
 the potential before it. -/
 theorem sign_potL (hprepared : prepared ∈ support (preparation keyOutput fixed highs remaining))
     (tg : Targeting HashInput HashOutput Coordinate) (ρ : ℕ → ℝ) (total y : ℕ) (m : Message) :
-    Flat tg prepared.2 (sampleModel keyOutput highs)
+    Flat tg prepared.2 (sampleModel keyOutput highs remaining)
       (ctxA keyOutput fixed highs remaining prepared known (ρ 0)).Inv
       ((ctxA keyOutput fixed highs remaining prepared known (ρ 0)).potL ρ total y)
       (signCostSource (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining) m) := by
   set K := ctxA keyOutput fixed highs remaining prepared known (ρ 0) with hK
-  have hMp : (sampleModel keyOutput highs).parse = HiddenGraph.parse K.p (candidateActive) :=
-    sampleModel_parse keyOutput highs
-  have hMi := sampleModel_incoming keyOutput highs
+  have hMp : (sampleModel keyOutput highs remaining).parse = HiddenGraph.parse K.p (candidateActive) :=
+    sampleModel_parse keyOutput highs (remaining := remaining)
+  have hMi := sampleModel_incoming keyOutput highs (remaining := remaining)
   by_cases hy : y ≤ total
   · have hpot : K.potL ρ total y = (K.withRho (avgR ρ y)).pot y := by
       funext s
@@ -245,9 +249,9 @@ theorem sign_potL (hprepared : prepared ∈ support (preparation keyOutput fixed
       rw [ite_eq_left hy]
     rw [hpot]
     exact ForsPotential.flat_sign_sample keyOutput fixed highs remaining prepared hprepared tg
-      (fun input s hs => K.inv_step (sampleModel keyOutput highs) hMp hMi input s hs)
+      (fun input s hs => K.inv_step (sampleModel keyOutput highs remaining) hMp hMi input s hs)
       (fun s hs => hs.prepared)
-      (fun x hx s hs => (K.withRho (avgR ρ y)).digest_flat (sampleModel keyOutput highs) hMp
+      (fun x hx s hs => (K.withRho (avgR ρ y)).digest_flat (sampleModel keyOutput highs remaining) hMp
         (ctxA_msg keyOutput fixed highs remaining prepared known (ρ 0)) y hx s (hs.withRho _))
       (fun c s _ => (K.withRho (avgR ρ y)).sample_mean y s c) m
   · intro budget s _
@@ -272,11 +276,11 @@ theorem smallRoute_potentialL
       forgery.message forgery.signature : OracleComp HashSpec Bool) vh)
     (M : OracleComp (OracleWorld + SigningSpec) SignedMessage) (L : QueryLog SigningSpec) (a : ℕ)
     (hM : OwnBound M a) (hy : a + vh ≤ total) (budget : ℕ) :
-    ∑' out, Pr{let x ← (interp tg prepared.2 (sampleModel keyOutput highs)
+    ∑' out, Pr{let x ← (interp tg prepared.2 (sampleModel keyOutput highs remaining)
           (ForsPotential.advProg (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining) M L)
           budget (DebtState.start prepared.2 known))}[x = out] *
         endValue (payoffA keyOutput fixed highs remaining prepared known (ρ 0)) out.2 +
-      ForsPotential.payAdv tg prepared.2 (sampleModel keyOutput highs)
+      ForsPotential.payAdv tg prepared.2 (sampleModel keyOutput highs remaining)
         (fun z _ x => wLin tg.digest (IsFleafIn (truncateHash keyOutput)) ρ (.inl x) (z + 1))
         (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining)
         (fun forgery => Concrete.verify
@@ -284,11 +288,10 @@ theorem smallRoute_potentialL
           forgery.message forgery.signature) M total budget (DebtState.start prepared.2 known) ≤
       ENNReal.ofReal ((∑ j ∈ Finset.range total, ρ j) / 2 ^ digestBits) := by
   set K := ctxA keyOutput fixed highs remaining prepared known (ρ 0) with hK
-  have hMp : (sampleModel keyOutput highs).parse = HiddenGraph.parse K.p (candidateActive) :=
-    sampleModel_parse keyOutput highs
-  have hMi := sampleModel_incoming keyOutput highs
-  have hMo := sampleModel_outgoing keyOutput highs
-  have h := K.adv_potL (sampleModel keyOutput highs) hMp hMi hMo tg hdigest prepared.2 hρ hN
+  have hMp : (sampleModel keyOutput highs remaining).parse = HiddenGraph.parse K.p (candidateActive) :=
+    sampleModel_parse keyOutput highs (remaining := remaining)
+  have hMi := sampleModel_incoming keyOutput highs (remaining := remaining)
+  have h := K.adv_potL (sampleModel keyOutput highs remaining) hMp hMi tg hdigest prepared.2 hρ hN
     (ctxA_sec keyOutput fixed highs remaining prepared known (ρ 0))
     (ctxA_msg keyOutput fixed highs remaining prepared known (ρ 0))
     (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining)

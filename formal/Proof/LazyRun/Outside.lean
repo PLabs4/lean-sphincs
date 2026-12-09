@@ -65,7 +65,9 @@ noncomputable def stoppedStep {α : Type} (model : HiddenRows.Model D R A ι) (t
         let result ← outsideRead bytes cache
         next result.1 known result.2
       match model.parse bytes with
-      | none => ordinary
+      | none =>
+          if HiddenRows.PairStop model table known bytes then pure none
+          else (HiddenRows.pairAnswer model table bytes).elim ordinary fun answer => next answer known cache
       | some query =>
           if known (model.incoming query.1) = none ∧ query.2 = table (model.incoming query.1) then pure none
           else if query.2 = table (model.incoming query.1) then

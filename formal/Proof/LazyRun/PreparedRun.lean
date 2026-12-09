@@ -121,110 +121,6 @@ def badFor (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : Coordin
     ∃ outcome, v.1.1.1 = some outcome ∧
       ForsCover (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining).root outcome v.1.1.2 v.2
 
-theorem stopped_table_le (hb : 0 < keptHeight topLayer) (adversary : Adversary) (q : ℕ) (hq : q < 2 ^ 256)
-    (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
-    (remaining : RemainingOutputs)
-    (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
-    (hprepared : prepared ∈ support (preparation keyOutput fixed highs remaining))
-    (table : Coordinate → Digest) (hagree : Agrees (knownOf fixed) table) :
-    Pr{let x ← HiddenOutside.stopped (sampleModel keyOutput highs) table
-        (erase (trace (richProgram (internalize adversary) q (truncateHash keyOutput)
-          (sampleData keyOutput fixed highs remaining))))
-        (knownOf fixed) prepared.2}[(HiddenReveal.StopOr RichWin) x] ≤
-      Pr{let r ←
-        fixedRun (sampleModel keyOutput highs) table
-          (erase (trace (richProgram (internalize adversary) q (truncateHash keyOutput)
-            (sampleData keyOutput fixed highs remaining))))
-          (DebtState.start prepared.2 (knownOf fixed))}[CorrectGuess table r.2 ∨
-          badFor keyOutput fixed highs remaining prepared.1 table (r.1, r.2.cache)] := by
-  have htable := (agrees_iff_extending _ table).1 hagree
-  refine le_trans (prEvent_mono_of_support _ _ _ fun r hr hwin => ?_)
-    (stopped_le_fixedRun (sampleModel keyOutput highs) table _ _
-      (DebtState.start prepared.2 (knownOf fixed)) hagree)
-  rcases r with _ | ⟨⟨⟨res, reveals⟩, entries⟩, cacheF⟩
-  · trivial
-  · obtain ⟨outcome, hres, hw⟩ := hwin
-    simp only at hres
-    subst hres
-    rcases win_implies_bad hb adversary q hq keyOutput fixed highs remaining prepared hprepared table htable
-      outcome reveals entries cacheF hr hw with h | h
-    · exact Or.inl h
-    · exact Or.inr ⟨outcome, rfl, h⟩
-
-set_option maxRecDepth 100000 in
-/-- The stopped experiment of one prepared sample is bounded by the interpreted run. -/
-theorem stopped_le_interp (hb : 0 < keptHeight topLayer) (adversary : Adversary) (q : ℕ) (hq : q < 2 ^ 256)
-    (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
-    (remaining : RemainingOutputs)
-    (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
-    (hprepared : prepared ∈ support (preparation keyOutput fixed highs remaining))
-    (tg : Targeting HashInput HashOutput Coordinate) :
-    Pr{let x ← HiddenOutside.stoppedExperiment (sampleModel keyOutput highs)
-        (erase (trace (richProgram (internalize adversary) q (truncateHash keyOutput)
-          (sampleData keyOutput fixed highs remaining))))
-        (knownOf fixed) prepared.2}[(HiddenReveal.StopOr RichWin) x] ≤
-      Pr{let x ←
-        interp tg prepared.2 (sampleModel keyOutput highs)
-          (costGameX (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining)
-            (internalize adversary)) q (DebtState.start prepared.2 (knownOf fixed)) >>=
-          fun result => (fun table => (table, result)) <$> completion result.2.known}[CorrectGuess x.1 x.2.2 ∨
-          badFor keyOutput fixed highs remaining prepared.1 x.1 (((x.2.1.1, x.2.1.2.1), x.2.1.2.2.1), x.2.2.cache)] := by
-  unfold HiddenOutside.stoppedExperiment
-  rw [OracleComp.prEvent_bind_eq_tsum]
-  calc _ ≤ ∑' table, Pr{let x ← completion (knownOf fixed)}[x = table] *
-        Pr{let r ← (fixedRun (sampleModel keyOutput highs) table
-            (erase (trace (richProgram (internalize adversary) q (truncateHash keyOutput)
-              (sampleData keyOutput fixed highs remaining))))
-            (DebtState.start prepared.2 (knownOf fixed)))}[CorrectGuess table r.2 ∨
-            badFor keyOutput fixed highs remaining prepared.1 table (r.1, r.2.cache)] := by
-        refine tsum_le_tsum fun table => ?_
-        by_cases htab : table ∈ support (completion (knownOf fixed))
-        · have hag : Agrees (knownOf fixed) table := by
-            unfold completion at htab
-            rw [support_map] at htab
-            obtain ⟨t, _, rfl⟩ := htab
-            exact fun c v hc => completion_known _ c v hc t
-          have := stopped_table_le hb adversary q hq keyOutput fixed highs remaining prepared
-            hprepared table hag
-          exact mul_le_mul_right this _
-        · rw [(prEvent_eq_zero_of_not_mem_support _) htab, zero_mul, zero_mul]
-    _ = Pr{let x ← (withTable (fun table => fixedRun (sampleModel keyOutput highs) table
-            (erase (trace (richProgram (internalize adversary) q (truncateHash keyOutput)
-              (sampleData keyOutput fixed highs remaining))))
-            (DebtState.start prepared.2 (knownOf fixed)))
-            (knownOf fixed))}[CorrectGuess x.1 x.2.2 ∨
-            badFor keyOutput fixed highs remaining prepared.1 x.1 (x.2.1, x.2.2.cache)] := by
-        unfold withTable
-        rw [OracleComp.prEvent_bind_eq_tsum]
-        refine tsum_congr fun table => ?_
-        rw [prEvent_map]
-    _ = Pr{let x ← (lazyRun (sampleModel keyOutput highs)
-            (erase (trace (richProgram (internalize adversary) q (truncateHash keyOutput)
-              (sampleData keyOutput fixed highs remaining))))
-            (DebtState.start prepared.2 (knownOf fixed)) >>= fun result =>
-              (fun table => (table, result)) <$> completion result.2.known)}[CorrectGuess x.1 x.2.2 ∨
-            badFor keyOutput fixed highs remaining prepared.1 x.1 (x.2.1, x.2.2.cache)] :=
-        (withTable_fixedRun _ _ _).prEvent_eq _
-    _ = _ := by
-        unfold richProgram
-        rw [lazyRun_wrapped tg prepared.2]
-        have hcomp : ((fun out : Run HashInput Coordinate HiddenBridge.Outcome × State =>
-              (((out.1.1, out.1.2.1), out.1.2.2.1), out.2)) <$>
-            interp tg prepared.2 (sampleModel keyOutput highs)
-              (costGameX (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining)
-                (internalize adversary)) q (DebtState.start prepared.2 (knownOf fixed))) >>=
-              (fun result => (fun table => (table, result)) <$> completion result.2.known) =
-            (fun x : (Coordinate → Digest) × (Run HashInput Coordinate HiddenBridge.Outcome × State) =>
-              (x.1, (((x.2.1.1, x.2.1.2.1), x.2.1.2.2.1), x.2.2))) <$>
-            (interp tg prepared.2 (sampleModel keyOutput highs)
-              (costGameX (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining)
-                (internalize adversary)) q (DebtState.start prepared.2 (knownOf fixed)) >>=
-              fun result => (fun table => (table, result)) <$> completion result.2.known) := by
-          rw [bind_map_left, map_bind]
-          refine bind_congr fun out => ?_
-          rw [Functor.map_map]
-        rw [hcomp, prEvent_map]
-
 /-- The hash calls of key generation, taken from the interpreter budget before the adversary runs. -/
 abbrev keygenCost : ℕ := Prefix.keygenHashCost
 
@@ -263,20 +159,6 @@ theorem noQ_search {bad : HashInput → Prop} [DecidablePred bad]
       · cases found with
         | none => exact noQ_search parameter lay tree leaf message hbad attempts (start + 1)
         | some _ => trivial
-
-theorem not_row_encoding (keyOutput : HashOutput) (highs : CoordinateHighs) (parameter : PublicParameter)
-    (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex) (payload : HashInput) :
-    (sampleModel keyOutput highs).parse (tweakableHashInput parameter (.encoding lay tree leaf) payload) = none := by
-  rw [sampleModel_parse]
-  cases h : HiddenGraph.parse (truncateHash keyOutput) (candidateActive)
-      (tweakableHashInput parameter (.encoding lay tree leaf) payload) with
-  | none => rfl
-  | some query =>
-      obtain ⟨heq, _⟩ := (HiddenGraph.parse_some_iff _ _ _ query).1 h
-      have hfields := (tweakableInput_injective heq).1
-      have htag := congrArg TweakFields.type hfields
-      rcases query with ⟨address, value⟩
-      cases address <;> simp [Address.position, Position.domain, hashDomainFields, instanceFields, treeFields] at htag
 
 theorem preparation_parts (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
     (remaining : RemainingOutputs) (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
@@ -346,11 +228,11 @@ theorem layerCostSearch_fail (keyOutput : HashOutput) (fixed : HiddenGraph.Table
     (tg : Targeting HashInput HashOutput Coordinate) (index : Index) (lay : Layer)
     (budget : ℕ) (s1 : State) (hprep : Prepared prepared.2 s1)
     (out : Run HashInput Coordinate (Option (Counter × Encoding)) × State)
-    (hout : out ∈ support (interp tg prepared.2 (sampleModel keyOutput highs)
+    (hout : out ∈ support (interp tg prepared.2 (sampleModel keyOutput highs remaining)
       (layerCostSearch (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining)
         index lay) budget s1))
     (hnone : out.1.1 = some none) : prepared.1 (keyAt index lay) = none := by
-  set model := sampleModel keyOutput highs
+  set model := sampleModel keyOutput highs remaining
   unfold layerCostSearch at hout
   obtain ⟨o1, ho1, h1⟩ := interp_bind_mem tg prepared.2 model _ _ budget s1 out hout
   rcases h1 with ⟨_, hn, _⟩ | ⟨_, _, o2, ho2, hres2, _, _⟩
@@ -366,10 +248,10 @@ theorem layerCostSearch_fail (keyOutput : HashOutput) (fixed : HiddenGraph.Table
         (liftM (ReferenceChoice.search (truncateHash keyOutput) lay (treeIndexAt index lay)
           (leafIndexAt index lay) (keyMessages (sampleData keyOutput fixed highs remaining) (keyAt index lay))
           encodingAttemptLimit 0) : OracleComp CostSpec _) (budget - traceCost o1.1.2.2.1) o1.2) := ho3
-    have hrow := noQ_search (bad := fun x => model.parse x ≠ none)
+    have hrow := noQ_search (bad := fun x => ¬model.Plain x)
       (truncateHash keyOutput) lay (treeIndexAt index lay) (leafIndexAt index lay)
       (keyMessages (sampleData keyOutput fixed highs remaining) (keyAt index lay))
-      (fun counter h => h (not_row_encoding keyOutput highs _ _ _ _ _)) encodingAttemptLimit 0
+      (fun counter h => h (plain_encoding keyOutput highs _ _ _ _ _)) encodingAttemptLimit 0
     have hstep := interp_liftHash_replay (D := HashInput) (R := HashOutput) tg prepared.2 model
       (ReferenceChoice.search (truncateHash keyOutput) lay (treeIndexAt index lay) (leafIndexAt index lay)
         (keyMessages (sampleData keyOutput fixed highs remaining) (keyAt index lay)) encodingAttemptLimit 0 :
@@ -395,11 +277,11 @@ theorem finishRest_fail (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (hi
     (tg : Targeting HashInput HashOutput Coordinate) (m : Message) (ρ : Randomness) (digest : MessageDigest)
     (budget : ℕ) (s1 : State) (hprep : Prepared prepared.2 s1)
     (out : Run HashInput Coordinate (Option Signature) × State)
-    (hout : out ∈ support (interp tg prepared.2 (sampleModel keyOutput highs)
+    (hout : out ∈ support (interp tg prepared.2 (sampleModel keyOutput highs remaining)
       (finishRest (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining) m ρ digest) budget s1))
     (hnone : out.1.1 = some none) :
     (Lifetime.localDigestView digest).1 ∈ failSet prepared.1 := by
-  set model := sampleModel keyOutput highs
+  set model := sampleModel keyOutput highs remaining
   rw [localDigestView_fst]
   unfold failSet
   rw [Finset.mem_filter]
@@ -508,6 +390,36 @@ theorem prepared_clean (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (hig
   unfold structCache
   exact programGraphCache_empty_none _ _ _ _ _ x fun position _ =>
     msg_not_graph _ position _ x (Graph.canonicalPayload_ne _ _ _ _) hx
+
+/-- The prepared cache holds no pair input: the prepared positions are not pair positions and the searches
+query encoding inputs only. -/
+theorem prepared_not_pair (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
+    (remaining : RemainingOutputs) (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
+    (hprepared : prepared ∈ support (preparation keyOutput fixed highs remaining)) :
+    ∀ bytes, (sampleModel keyOutput highs remaining).pair bytes ≠ none → prepared.2 bytes = none := by
+  intro x hx
+  have hrun : prepared ∈ support ((simulateQ (randomOracle (spec := HashSpec))
+      (searchAll (truncateHash keyOutput) (keyMessages (sampleData keyOutput fixed highs remaining)))).run
+      (structCache (splitMaterial keyOutput highs remaining fixed) (splitAnswers highs remaining fixed))) :=
+    hprepared
+  have hnoQ : (searchAll (truncateHash keyOutput)
+      (keyMessages (sampleData keyOutput fixed highs remaining))).IsQueryBoundP
+        (fun bytes => (sampleModel keyOutput highs remaining).pair bytes ≠ none) 0 := by
+    unfold searchAll
+    exact noQ_bind (noQ_sequenceFin _ fun lay => noQ_sequenceFin _ fun tree => noQ_sequenceFin _ fun leaf =>
+      noQ_search (bad := fun bytes => (sampleModel keyOutput highs remaining).pair bytes ≠ none) _ _ _ _ _
+        (fun counter h => h (plain_encoding keyOutput highs _ _ _ _ _).2) _ _)
+      fun _ => trivial
+  rw [randomOracle_run_avoid (P := fun bytes => (sampleModel keyOutput highs remaining).pair bytes ≠ none)
+    _ hnoQ _ prepared hrun x hx]
+  obtain ⟨p, hp⟩ := Option.ne_none_iff_exists'.1 hx
+  rw [sampleModel_pair] at hp
+  obtain ⟨index, κ, nd, a, b, rfl, -⟩ := pairRow_some hp
+  unfold structCache
+  refine programGraphCache_empty_none _ _ _ _ _ _ fun position hmem heq => ?_
+  have hpos : pairPosition index κ nd = position :=
+    Position.fields_injective (tweakableInput_injective heq).1
+  exact ((mem_graphOrder _ _).mp hmem).2.2 (hpos ▸ isPairPosition_pair index κ nd)
 
 end Clean
 
@@ -747,7 +659,7 @@ attribute [local instance] sampleCellFintypeInst sampleCellDecEq hiddenTableSamp
 def TargetingFor (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
     (remaining : RemainingOutputs) (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec) : Prop :=
   ∃ tg : Targeting HashInput HashOutput Coordinate,
-    Compatible tg (sampleModel keyOutput highs) ∧ UniformTruncation (R := HashOutput) tg ∧
+    Compatible tg (sampleModel keyOutput highs remaining) ∧ UniformTruncation (R := HashOutput) tg ∧
     (∀ x, IsMsgInput x → tg.kind x = .none ∧ tg.digest x) ∧
     ∀ table, tableExtending (knownOf fixed) table = table →
       ∀ s : State, Prepared prepared.2 s → Agrees s.known table →

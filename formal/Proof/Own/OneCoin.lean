@@ -196,7 +196,7 @@ theorem new_pair_boundO {Cmax : ℕ} (hfair : FairS w Cmax Lmax) (hQ : Qtot ≤ 
 
 /-- A paid ordinary query: the level goes from `y + 1` to `y`, the query pays `pay`, at least the baseline
 payment. The payments of the rest do not see a presampled answer (`PayInv`). -/
-theorem goodO_ordinary (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem goodO_ordinary (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hdigest : ∀ p call, tg.digest (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     {Cmax : ℕ} (hfair : FairS w Cmax Lmax) (hQ : Qtot ≤ Cmax) (L : QueryLog SigningSpec) (x : HashInput)
@@ -219,8 +219,7 @@ theorem goodO_ordinary (hparse : ∀ p call, model.parse (pblk parameter data p 
       s.cache (pblk parameter data p firstCall) = none
   · obtain ⟨p, c, rfl, hp0⟩ := hnew
     have hfresh : ∀ call, s.cache (pblk parameter data p call) = none := hP.first p hp0
-    rw [ordinaryStep, hparse p c]
-    simp only
+    rw [ordinaryStep_plain _ _ _ _ (hparse p c)]
     rw [readOutside_fresh _ s (hfresh c), OracleComp.tsum_prEvent_map_mul, OracleComp.tsum_prEvent_map_mul]
     have hbase : (if Realized tg initial s then (0 : ℝ≥0∞) else 1) ≤ pay s := by
       refine le_trans (le_of_eq ?_) (hpay s)
@@ -306,7 +305,7 @@ theorem goodO_pure (hw : w ≤ 1) (L : QueryLog SigningSpec) (forgery : SignedMe
 
 /-- A lifted hash computation of at most `n` queries, all paid: from the level `y + n`, with the payments of
 `payHash`; the rest is good at every level from `y` on. -/
-theorem goodO_liftHash (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem goodO_liftHash (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hdigest : ∀ p call, tg.digest (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     {Cmax : ℕ} (hfair : FairS w Cmax Lmax) (hQ : Qtot ≤ Cmax) (L : QueryLog SigningSpec)
@@ -348,7 +347,7 @@ variable {A : Type} (tg : Targeting HashInput HashOutput Coordinate) (initial : 
 
 /-- The invariants hold in the state after a signing call on a message whose signature was not requested:
 the level `y` is kept, whatever the interpreter budget. -/
-theorem sign_paramsS_own (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem sign_paramsS_own (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hfail : ∀ ρ digest budget (s1 : State), Prepared initial s1 →
       ∀ out ∈ support (interp tg initial model (finishRest parameter data m ρ digest) budget s1),
         out.1.1 = some none → (Lifetime.localDigestView digest).1 ∈ Fail)
@@ -377,7 +376,7 @@ variable {A : Type} (tg : Targeting HashInput HashOutput Coordinate) (initial : 
   (Qtot : ℕ) (m : Message)
 
 /-- The potential after a signing call, read at any level `k' ≤ y`, for every interpreter budget. -/
-theorem sign_pointO (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem sign_pointO (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hfail : ∀ ρ digest budget (s1 : State), Prepared initial s1 →
       ∀ out ∈ support (interp tg initial model (finishRest parameter data m ρ digest) budget s1),
         out.1.1 = some none → (Lifetime.localDigestView digest).1 ∈ Fail)
@@ -457,7 +456,7 @@ theorem sign_pointO (hparse : ∀ p call, model.parse (pblk parameter data p cal
       hprep out hout r hr (fun _ => False) (fun _ _ _ h => h) n hk
 
 /-- The signing step in expectation at the level `y`, for every interpreter budget. -/
-theorem sign_expectO (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem sign_expectO (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     (budget y : ℕ) (s : State) (P : List Pair) (Ms : List Message)
     (L : QueryLog SigningSpec) (hm : MsgLive L m) (d : Multiset View) (hM : MInv parameter data s Ms)
@@ -477,7 +476,7 @@ theorem sign_expectO (hparse : ∀ p call, model.parse (pblk parameter data p ca
   set n := signatureLimit - (L.length + 1) with hn
   have hn1 : signatureLimit - L.length = n + 1 := by omega
   rw [hn1]
-  have hparse' : ∀ ρ call, model.parse (GraphView.pblk parameter data m ρ call) = none :=
+  have hparse' : ∀ ρ call, model.Plain (GraphView.pblk parameter data m ρ call) :=
     fun ρ call => hparse (m, ρ) call
   have hkind' : ∀ ρ call, tg.kind (GraphView.pblk parameter data m ρ call) = .none :=
     fun ρ call => hkind (m, ρ) call
@@ -519,7 +518,7 @@ theorem sign_expectO (hparse : ∀ p call, model.parse (pblk parameter data p ca
     _ = _ := by push_cast; ring
 
 /-- A signing call on a message whose signature was not requested keeps the level; the signer pays nothing. -/
-theorem goodO_sign (Lmax : ℕ) (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem goodO_sign (Lmax : ℕ) (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     (hfail : ∀ m ρ digest budget (s1 : State), Prepared initial s1 →
       ∀ out ∈ support (interp tg initial model (finishRest parameter data m ρ digest) budget s1),

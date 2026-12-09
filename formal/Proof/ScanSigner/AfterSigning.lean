@@ -32,7 +32,7 @@ theorem allSome_of_eq {n : Nat} {α : Type} (values : Fin n → Option α) (u : 
 
 omit [Fintype ι] in
 theorem all_read_support {β : Type} : ∀ {n : Nat} (x : Fin n → D), Function.Injective x →
-    (∀ index, model.parse (x index) = none) → ∀ (state : DebtState D R ι)
+    (∀ index, model.Plain (x index)) → ∀ (state : DebtState D R ι)
       (rest : (Fin n → R) → OracleComp (SourceCostSpec D R ι) β) (budget : ℕ)
       (out : Run D ι β × DebtState D R ι),
     out ∈ support (interp tg initial model (Concrete.sequenceFin (fun index =>
@@ -65,8 +65,7 @@ theorem all_read_support {β : Type} : ∀ {n : Nat} (x : Fin n → D), Function
         Fin.succ_ne_zero index (hx heq)
       rw [hstep, interp_ordinary] at hout
       split_ifs at hout with hbudget
-      · rw [ordinaryStep, hp 0] at hout
-        simp only at hout
+      · rw [ordinaryStep_plain _ _ _ _ (hp 0)] at hout
         rw [support_bind] at hout
         obtain ⟨res, hres, hout⟩ := Set.mem_iUnion₂.1 hout
         rw [support_map] at hout
@@ -115,9 +114,11 @@ set_option maxRecDepth 10000
 attribute [local instance] Classical.propDecidable
 
 
-/-- A reveal is a FORS position the digest opens, or not a FORS position at all. -/
+/-- A reveal is a FORS position the digest opens (the secret or the value of the selected leaf, or the value
+of its sibling leaf), or not a FORS position at all. -/
 def ForsOk (digest : MessageDigest) (x : Coordinate) : Prop :=
-  ∀ i κ l q, x = .fors i κ l q → i = digestIndex digest ∧ l = digestLeaves digest κ
+  ∀ i κ l q, x = .fors i κ l q → i = digestIndex digest ∧
+    (l = digestLeaves digest κ ∨ (q = 1 ∧ l = sib (digestLeaves digest κ)))
 
 theorem revealsIn_treeCostSource (digest : MessageDigest) (data : PublicData) (κ : FTree) :
     RevealsIn (D := HashInput) (R := HashOutput) (ForsOk digest)
@@ -126,8 +127,11 @@ theorem revealsIn_treeCostSource (digest : MessageDigest) (data : PublicData) (�
   refine revealsIn_bind _ (revealsIn_sequenceFin _ _ fun k => revealsIn_reveal _ _ ?_)
     fun _ => revealsIn_pure _ _
   intro i κ' l q h
-  cases h
-  exact ⟨rfl, rfl⟩
+  rcases treeCoordinate_cases (digestIndex digest) κ (digestLeaves digest κ) k with hk | hk | hk <;>
+    rw [hk] at h <;> cases h
+  · exact ⟨rfl, Or.inl rfl⟩
+  · exact ⟨rfl, Or.inl rfl⟩
+  · exact ⟨rfl, Or.inr ⟨rfl, rfl⟩⟩
 
 theorem revealsIn_sequenceDep (P : Coordinate → Prop) : ∀ {n : Nat} {α : Fin n → Type}
     {computation : (i : Fin n) → OracleComp CostSpec (Option (α i))},
@@ -222,7 +226,7 @@ theorem finishRest_none (randomness : Randomness) (digest : MessageDigest) (budg
     rw [hv]
     exact fun h => by cases h
 
-theorem finish_post (hparse : ∀ ρ call, model.parse (pblk parameter data message ρ call) = none)
+theorem finish_post (hparse : ∀ ρ call, model.Plain (pblk parameter data message ρ call))
     (Fail : Finset (Fin (2 ^ subtreeHeight)))
     (hfail : ∀ ρ digest budget (s1 : DebtState HashInput HashOutput Coordinate), Prepared initial s1 →
       ∀ out ∈ support (interp tg initial model (finishRest parameter data message ρ digest) budget s1),

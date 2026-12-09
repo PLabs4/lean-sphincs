@@ -278,17 +278,17 @@ section Contact
 
 variable (K : Ctx) (data : PublicData) (model : HiddenRows.Model HashInput HashOutput Address Coordinate)
   (hMp : model.parse = HiddenGraph.parse K.p (candidateActive))
-  (hMi : model.incoming = Address.inputCoordinate) (hMo : model.outgoing = Address.outputCoordinate)
+  (hMo : model.outgoing = Address.outputCoordinate)
 
 variable {K data model}
 
-include hMp hMi hMo in
+include hMp hMo in
 /-- One contact through a signing call, at any interpreter budget, from the invariant of the pairs alone: the
 mean of its weight times its capped coefficient after the call is at most their product before, with the reveal
 rate and the mass off the identity of the message added to the coefficient. -/
 theorem sign_contact {m : Message} {budget : ℕ} {s : State} {P : List Pair}
     {R : List Coordinate} (hP : PInv K.p data s P)
-    (hparse : ∀ p call, model.parse (pblk K.p data p call) = none)
+    (hparse : ∀ p call, model.Plain (pblk K.p data p call))
     (hmsg : ∀ x, IsMsgInput x → K.tg.kind x = .none)
     (f : FIn) (Cd : ℝ≥0∞) (Z : Run HashInput Coordinate (Option Signature) × State → ℝ≥0∞) (hZ : ∀ o, Z o ≤ 1) :
     ∑' o1, Pr{let x ← interp K.tg K.initial model (signCostSource K.p data m) budget s}[x = o1] *
@@ -298,8 +298,8 @@ theorem sign_contact {m : Message} {budget : ℕ} {s : State} {P : List Pair}
           Z o1) f := by
   set run := interp K.tg K.initial model (signCostSource K.p data m) budget s with hrun
   set nm : ℝ≥0∞ := offMass K.p data s m with hnm
-  have hfacts := fun o1 (ho1 : o1 ∈ support run) => sign_step_facts (R := R) hMp hMi hMo o1 ho1 f
-  obtain ⟨hmean, hopen⟩ := sign_cw_mean (m := m) (R := R) hMp hMi hMo f
+  have hfacts := fun o1 (ho1 : o1 ∈ support run) => sign_step_facts (R := R) hMp hMo o1 ho1 f
+  obtain ⟨hmean, hopen⟩ := sign_cw_mean (m := m) (R := R) hMp hMo f
   have hmass : ∑' o1, Pr{let x ← run}[x = o1] = 1 := HiddenDebt.interp_mass _ _ _ _ _ _
   by_cases hS : Settled R f
   · unfold gA
@@ -388,7 +388,7 @@ variable {A : Type} (tg : Targeting HashInput HashOutput Coordinate) (initial : 
 potential after the call is read at any level `k' ≤ K`, which the signer's queries do not lower. -/
 theorem sign_pointG_own (hW : WitnessProps W) {gate : State → Prop}
     (hgate : ∀ s s' : State, Extends s s' → gate s → gate s')
-    (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+    (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hfail : ∀ ρ digest budget (s1 : State), Prepared initial s1 →
       ∀ out ∈ support (interp tg initial model (finishRest parameter data m ρ digest) budget s1),
         out.1.1 = some none → (Lifetime.localDigestView digest).1 ∈ Fail)
@@ -418,7 +418,7 @@ variable (K : Ctx) (data : PublicData) (wbar : ℝ≥0∞) (κ : ℕ → ℝ≥0
 include hMp hMi hMo in
 /-- A signing call on a fresh message is paid by the contact potential at a fixed level `y`, at any interpreter
 budget: no query of the signer lowers the level. -/
-theorem psiF_sign (hparse : ∀ p call, model.parse (pblk K.p data p call) = none)
+theorem psiF_sign (hparse : ∀ p call, model.Plain (pblk K.p data p call))
     (hmsg : ∀ x, IsMsgInput x → K.tg.kind x = .none)
     (hfail : ∀ m ρ digest budget (s1 : State), Prepared K.initial s1 →
       ∀ out ∈ support (interp K.tg K.initial model (finishRest K.p data m ρ digest) budget s1),
@@ -574,7 +574,7 @@ theorem psiF_sign (hparse : ∀ p call, model.parse (pblk K.p data p call) = non
           unfold Ctx.plw
           refine Finset.sum_le_sum fun g _ => ?_
           split_ifs
-          · exact (sign_cw_mean (m := m) (R := R) hMp hMi hMo g).1
+          · exact (sign_cw_mean (m := m) (R := R) hMp hMo g).1
           · simp
   set EZ : FIn → ℝ≥0∞ := fun f => ∑' o1, Pr{let x ← (run)}[x = o1] * Z f o1 with hEZ
   have hEZle : ∀ f, EZ f ≤ min 1 (potNF K data wbar Fail s P Ms L d y + K.plw s f) := fun f =>
@@ -598,14 +598,14 @@ theorem psiF_sign (hparse : ∀ p call, model.parse (pblk K.p data p call) = non
             split_ifs
             · exact mul_le_mul_right (gA_mono _ (min_le_right _ _) f) _
             · exact le_rfl) _)
-          (sign_contact hMp hMi hMo hB.pinv hparse hmsg f Cd (Z f) (hZ1 f))
+          (sign_contact hMp hMo hB.pinv hparse hmsg f Cd (Z f) (hZ1 f))
       have h2 : ∑' o1, Pr{let x ← (run)}[x = o1] *
           (if o1.1.1.isSome then K.cw o1.2 f * gA (R ++ o1.1.2.1) (min 1 (Cd + Z f o1)) f else 0) ≤ K.cw s f :=
         le_trans (tsum_le_tsum fun o1 => mul_le_mul_right (by
             split_ifs
             · exact mul_le_of_le_one_right' (gA_le_one _ (min_le_left _ _) f)
             · exact zero_le) _)
-          (sign_cw_mean (m := m) (R := R) hMp hMi hMo f).1
+          (sign_cw_mean (m := m) (R := R) hMp hMo f).1
       exact le_gA_min h1 h2
     · simp only [ite_eq_right hr, mul_zero, tsum_zero, le_refl]
   have hlevel : ∀ j, ∑' o1, Pr{let x ← (run)}[x = o1] * min 1 (cl j + canon j o1 + (j : ℝ≥0∞) * ν) ≤
@@ -686,7 +686,7 @@ theorem potNF_ge_of_near (hw : wbar ≤ 1) {y : ℕ} {s : State} {P : List Pair}
     {forgery : SignedMessage} {L : QueryLog SigningSpec} {verified : Bool}
     (h : ForsNearRecorded s T K data.root (forgery, L, verified) R) :
     1 ≤ potNF K data wbar Fail s P Ms L d y := by
-  obtain ⟨hvalid, digest, hdig, hland, hunsigned, κ, -, hcov⟩ := h
+  obtain ⟨hvalid, digest, hdig, hland, hunsigned, κ, -, hsib, hcov⟩ := h
   set q : Pair := (forgery.message, forgery.signature.randomness) with hq
   have hpb : cachedDigest s.cache K.p data.root forgery.message forgery.signature.randomness =
       (pcache K.p data q.1 s q.2).map truncateMessageDigest := rfl
@@ -718,7 +718,7 @@ theorem potNF_ge_of_near (hw : wbar ≤ 1) {y : ℕ} {s : State} {P : List Pair}
       · exact le_rfl
       · calc (1 : ℝ≥0∞) ≤ witnessNear (pview K.p data s q) d := by
               rw [hv]
-              exact nearWitness_pos hD _ κ hcov
+              exact nearWitness_pos hD _ κ hsib hcov
           _ ≤ _ := base_le_candValueG wbar witnessNear_props hw s Ms L d _ _ q
 
 /-- The end of the game: the contact potential at any level pays the final value of A4. -/
@@ -828,7 +828,7 @@ include hMp hMi hMo in
 that never repeats a message and itself makes at most `a` hash queries, the expected final value of A4 is at
 most the start potential at a level `y` with `a + vh ≤ y` (`vh` bounding the hash queries of a verification)
 plus the payments `wA4` of the paid queries: those of the adversary and of the final verification. -/
-theorem a4F_bound_vh (hparse : ∀ p call, model.parse (pblk K.p data p call) = none)
+theorem a4F_bound_vh (hparse : ∀ p call, model.Plain (pblk K.p data p call))
     (hmsg : ∀ x, IsMsgInput x → K.tg.kind x = .none)
     (hclean : ∀ p call, K.initial (pblk K.p data p call) = none)
     (hfail : ∀ m ρ digest budget (s1 : State), Prepared K.initial s1 →
@@ -861,7 +861,7 @@ theorem a4F_bound_vh (hparse : ∀ p call, model.parse (pblk K.p data p call) = 
 
 include hMp hMi hMo in
 /-- The contact bound at the adversary's own count, from a level `y` with `a + verifierHashCalls ≤ y`. -/
-theorem a4F_bound (hparse : ∀ p call, model.parse (pblk K.p data p call) = none)
+theorem a4F_bound (hparse : ∀ p call, model.Plain (pblk K.p data p call))
     (hmsg : ∀ x, IsMsgInput x → K.tg.kind x = .none)
     (hclean : ∀ p call, K.initial (pblk K.p data p call) = none)
     (hfail : ∀ m ρ digest budget (s1 : State), Prepared K.initial s1 →

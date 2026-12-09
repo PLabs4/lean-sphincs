@@ -99,7 +99,8 @@ def TwoForsContacts : Prop :=
   ∃ index κ leaf κ' leaf', (κ, leaf) ≠ (κ', leaf') ∧
     FContactAt parameter table cache index κ leaf ∧ FContactAt parameter table cache index κ' leaf'
 
-/-- A cached, landed, unsigned forgery digest covered at every tree but one, which is contacted. -/
+/-- A cached, landed, unsigned forgery digest covered at every tree but one, which is contacted at a leaf whose
+sibling's secret was revealed. -/
 def ForsNear (root : Digest) (outcome : Outcome) (reveals : List Coordinate) : Prop :=
   SigningTranscript.Valid outcome.2.1 ∧
   ∃ digest, cachedDigest cache parameter root outcome.1.message outcome.1.signature.randomness = some digest ∧
@@ -107,6 +108,7 @@ def ForsNear (root : Digest) (outcome : Outcome) (reveals : List Coordinate) : P
     (∀ entry ∈ outcome.2.1, ∀ signature, entry.2 = some signature →
       ¬(entry.1 = outcome.1.message ∧ signature.randomness = outcome.1.signature.randomness)) ∧
     ∃ κ, FContactAt parameter table cache (digestIndex digest) κ (digestLeaves digest κ) ∧
+      sib (digestLeaves digest κ) ∈ revealedSet reveals (digestIndex digest) κ ∧
       ∀ κ' ≠ κ, TreeCov (revealedSet reveals) (fullDigestView digest) κ'
 
 end Events

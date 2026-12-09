@@ -29,7 +29,7 @@ variable (parameter : PublicParameter) (data : PublicData) (wbar b0 : ℝ≥0∞
   (initial : HiddenOutside.Cache HashInput HashOutput) (model : HiddenRows.Model HashInput HashOutput A Coordinate)
 
 /-- The verification of at most `n` hash queries, from the level `y + n`. -/
-theorem goodO_finish (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem goodO_finish (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hdigest : ∀ p call, tg.digest (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     {Cmax : ℕ} (hfair : FairS wbar Cmax Lmax) (hQ : Qtot ≤ Cmax)
@@ -48,7 +48,7 @@ theorem goodO_finish (hparse : ∀ p call, model.parse (pblk parameter data p ca
 /-- The game of an adversary that never repeats a message is paid by the one-coin potential at the level `y`
 and the payments of its own queries and of the verification, for a rate at least the baseline payment that
 does not see a presampled answer. The verification makes at most `vh` hash queries. -/
-theorem goodO_advProg_rate (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem goodO_advProg_rate (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hdigest : ∀ p call, tg.digest (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     (hfail : ∀ m ρ digest budget (s1 : State), Prepared initial s1 →
@@ -98,7 +98,7 @@ theorem goodO_advProg_rate (hparse : ∀ p call, model.parse (pblk parameter dat
 
 /-- The game at the adversary's own count, each digest query of the adversary and of the verification paying
 one baseline, whatever the state. -/
-theorem goodO_advProg (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem goodO_advProg (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hdigest : ∀ p call, tg.digest (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     (hfail : ∀ m ρ digest budget (s1 : State), Prepared initial s1 →

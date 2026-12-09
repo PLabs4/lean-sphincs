@@ -18,24 +18,24 @@ namespace leanSphincs.LifetimesH28
 
 open Security ForsPotential
 
-/-- Every instance kept, 29,040,000 signatures. -/
+/-- Every instance kept, 32,480,000 signatures. -/
 theorem kept28_bits (P : Params) (hb0 : 0 < keptHeight topLayer) (hD : digestBits = 144)
     (hv : numChains ≤ 36) (hH : totalHeight = 28) (hb : subtreeHeight = 28) (hk : forsTrees = 16) (ha : forsHeight = 10)
-    (hV : verifierHashCalls = 812) (hN : signatureLimit = 29040000) :
+    (hV : verifierHashCalls = 812) (hN : signatureLimit = 32480000) :
     SecurityBits P 143 814 := by
-  have h := @det_bitsFLHD P hb0 144 36 28 28 16 10 29040000 hD hv hH hb hk ha hN
-    157190127416727109317193395126441659596800
+  have h := @det_bitsFLHD P hb0 144 36 28 28 16 10 32480000 hD hv hH hb hk ha hN
+    584434708473034907228952228662232448237568
     H0.segs_h28_b28 H0.tab_h28_b28 H0.small_h28_b28 H0.near_h28_b28 H0.cut_h28_b28 H0.tab_h28_b28_ok H0.rate_h28_b28_ok H0.small_h28_b28_ok
     H0.near_h28_b28_ok H0.check_h28_b28_ok [H0.cover_h28_b28_0] [] H0.covers_h28_b28_ok
   rwa [hV] at h
 
-/-- The instances below 2^20 (2^10 of the 2^18 leaves of the top layer), 287,700 signatures. -/
+/-- The instances below 2^20 (2^10 of the 2^18 leaves of the top layer), 307,800 signatures. -/
 theorem kept20_bits (P : Params) (hb0 : 0 < keptHeight topLayer) (hD : digestBits = 144)
     (hv : numChains ≤ 36) (hH : totalHeight = 28) (hb : subtreeHeight = 20) (hk : forsTrees = 16) (ha : forsHeight = 10)
-    (hV : verifierHashCalls = 812) (hN : signatureLimit = 287700) :
+    (hV : verifierHashCalls = 812) (hN : signatureLimit = 307800) :
     SecurityBits P 143 814 := by
-  have h := @det_bitsFLHD P hb0 144 36 28 20 16 10 287700 hD hv hH hb hk ha hN
-    305982280725421029015329189811139630858240
+  have h := @det_bitsFLHD P hb0 144 36 28 20 16 10 307800 hD hv hH hb hk ha hN
+    586813163681143397622914664855950682226688
     H0.segs_h28_b20 H0.tab_h28_b20 H0.small_h28_b20 H0.near_h28_b20 H0.cut_h28_b20 H0.tab_h28_b20_ok H0.rate_h28_b20_ok H0.small_h28_b20_ok
     H0.near_h28_b20_ok H0.check_h28_b20_ok [H0.cover_h28_b20_0, H0.cover_h28_b20_1] [H0.coverh_h28_b20_0] H0.covers_h28_b20_ok
   rwa [hV] at h

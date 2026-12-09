@@ -45,7 +45,11 @@ theorem stopped_map {α β : Type} (model : HiddenRows.Model D R A ι) (table : 
         | inl bytes =>
             rw [HiddenRows.stopped_hash, HiddenRows.stopped_hash]
             cases model.parse bytes with
-            | none => exact ih _ known
+            | none =>
+                dsimp only
+                split_ifs
+                · simp
+                · exact ih _ known
             | some query =>
                 dsimp only
                 split_ifs
@@ -106,8 +110,10 @@ theorem costRun_le_stopped {α : Type} (model : HiddenRows.Model HashInput HashO
         cases hp : model.parse bytes with
         | none =>
             dsimp only
-            rw [stopped_map, probEvent_stopOr_map, prEvent_map]
-            exact ih _ known hknown _
+            split_ifs with hstop
+            · simp [HiddenReveal.StopOr]
+            · rw [stopped_map, probEvent_stopOr_map, prEvent_map]
+              exact ih _ known hknown _
         | some query =>
             dsimp only
             split_ifs with hstop hcanonical
