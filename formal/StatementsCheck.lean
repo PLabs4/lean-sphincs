@@ -59,6 +59,28 @@ info: leanSphincs.correctness : ∀ (profile : leanSphincs.Spec.Profile),
 #guard_msgs (whitespace := lax) in
 #check @leanSphincs.correctness
 
+/--
+info: @leanSphincs.randomPermutationModelEquiv : ∀ {α : Type}
+  (game : OracleComp leanSphincs.Model.RandomPermutationOracles α),
+  leanSphincs.Model.runWithRandomPermutation game =ᵈ do
+    let σ ← leanSphincs.Model.uniformPermutation
+    simulateQ (leanSphincs.Model.permutationImpl σ) game
+-/
+#guard_msgs (whitespace := lax) in
+#check @leanSphincs.randomPermutationModelEquiv
+
+/--
+info: @leanSphincs.randomPermutationModelEquiv_prEvent : ∀ {α : Type}
+  (game : OracleComp leanSphincs.Model.RandomPermutationOracles α) (p : α → Prop),
+  Pr{let x ← leanSphincs.Model.runWithRandomPermutation game}[p x] =
+    Pr{let x ←
+          do
+            let σ ← leanSphincs.Model.uniformPermutation
+            simulateQ (leanSphincs.Model.permutationImpl σ) game}[p x]
+-/
+#guard_msgs (whitespace := lax) in
+#check @leanSphincs.randomPermutationModelEquiv_prEvent
+
 /-! The scheme of the security and correctness theorems is the one of `Scheme/Spec.lean`. -/
 
 example (p : leanSphincs.Spec.Profile) :
@@ -282,6 +304,25 @@ fun {α} game => (simulateQ leanSphincs.Model.lazyRandomPermutationOracles game)
 -/
 #guard_msgs (whitespace := lax) in
 #print leanSphincs.Model.runWithRandomPermutation
+
+/--
+info: def leanSphincs.Model.permutationImpl : Equiv.Perm leanSphincs.Model.KeccakState →
+  QueryImpl leanSphincs.Model.RandomPermutationOracles ProbComp :=
+fun σ x =>
+  match x with
+  | Sum.inl n => liftM (liftM (OracleSpec.query n))
+  | Sum.inr (leanSphincs.Model.PermutationQuery.forward x) => pure (σ x)
+  | Sum.inr (leanSphincs.Model.PermutationQuery.inverse y) => pure ((Equiv.symm σ) y)
+-/
+#guard_msgs (whitespace := lax) in
+#print leanSphincs.Model.permutationImpl
+
+/--
+info: def leanSphincs.Model.uniformPermutation : ProbComp (Equiv.Perm leanSphincs.Model.KeccakState) :=
+$ᵗ Equiv.Perm leanSphincs.Model.KeccakState
+-/
+#guard_msgs (whitespace := lax) in
+#print leanSphincs.Model.uniformPermutation
 
 /-! A signature scheme over the model's oracles (`Model/SignatureScheme.lean`). -/
 

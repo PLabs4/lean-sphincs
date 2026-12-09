@@ -32,6 +32,10 @@ The proofs run on another form of the scheme (`Proof/Generic/`); `Proof/Spec/` p
 - `correctness` (`Statements/Correctness.lean`): for a seed and a message that an adversary chooses after `q`
   calls of the permutation, the signer returns a signature and the verifier accepts it, except with probability
   `(q + 2^35)² / 2^508`.
+- `randomPermutationModelEquiv` and `randomPermutationModelEquiv_prEvent` (`Statements/RandomPermutationModel.lean`):
+  running a computation against the lazily sampled random permutation of `Model/RandomPermutationModel.lean` gives
+  the same output distribution (and the same probability for every event) as drawing a uniformly random bijection
+  of `KeccakState` at the start and answering `π` and `π⁻¹` with it.
 
 ## Check
 
