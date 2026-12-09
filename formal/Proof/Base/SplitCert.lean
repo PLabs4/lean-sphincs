@@ -60,7 +60,7 @@ theorem exp_le_expUp (u : ℚ) (s P : ℕ) (hu : 0 ≤ u) (hus : u < 2 ^ s) : Re
     exact h'
   have h := sqUp_ge P s _ (Real.exp v) (Real.exp_pos v).le (le_trans hexpv hround)
   rw [← Real.exp_nat_mul] at h
-  unfold expUp
+  rw [expUp_def]
   convert h using 2
   rw [hv]
   push_cast
@@ -103,6 +103,7 @@ theorem expLowGo_le (u : ℚ) (P : ℕ) (hu : 0 ≤ u) :
 
 theorem expLow_le (u : ℚ) (J P : ℕ) (hu : 0 ≤ u) : (expLow u J P : ℝ) ≤ Real.exp u := by
   have h := expLowGo_le u P hu J 0 1 0 (by simp) (by simp)
+  rw [expLow_def]
   refine le_trans h ?_
   exact Real.sum_le_exp_of_nonneg (by exact_mod_cast hu) _
 
@@ -117,7 +118,7 @@ theorem expLowGo_ge (u : ℚ) (P : ℕ) (hu : 0 ≤ u) :
 
 theorem one_le_expLow (u : ℚ) (J P : ℕ) (hu : 0 ≤ u) : 1 ≤ expLow u J P := by
   have := expLowGo_ge u P hu J 0 1 0 zero_le_one
-  unfold expLow
+  rw [expLow_def]
   linarith
 
 theorem eLowQ_le : (eLowQ : ℝ) ≤ Real.exp 1 := by

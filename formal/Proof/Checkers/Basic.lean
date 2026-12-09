@@ -22,14 +22,27 @@ def sqUp (P : ℕ) : ℕ → ℚ → ℚ
   | 0, x => x
   | s + 1, x => sqUp P s (rup (x * x) P)
 
-def expUp (u : ℚ) (s P : ℕ) : ℚ := sqUp P s (rup (1 / (1 - u / 2 ^ s)) P)
+/-- `sqUp` on the numerators over `2^P` (`sqUp_intCast_div`). -/
+def sqUpZ (P : ℕ) : ℕ → ℤ → ℤ
+  | 0, m => m
+  | s + 1, m => sqUpZ P s (-(-(m * m) / ((2 ^ P : ℕ) : ℤ)))
+
+/-- `sqUp P s (rup (1 / (1 - u / 2 ^ s)) P)` (`expUp_def`), computed by `sqUpZ`: the kernel evaluates the
+squarings in integers, several times faster than in `ℚ`. -/
+def expUp (u : ℚ) (s P : ℕ) : ℚ := (sqUpZ P s ⌈1 / (1 - u / 2 ^ s) * 2 ^ P⌉ : ℚ) / 2 ^ P
 
 def expLowGo (u : ℚ) (P : ℕ) : ℕ → ℕ → ℚ → ℚ → ℚ
   | 0, _, t, acc => acc + t
   | r + 1, j, t, acc => expLowGo u P r (j + 1) (rdown (t * u / (j + 1)) P) (acc + t)
 
-/-- Lower bound for `e^u` from `J + 1` terms of the series. -/
-def expLow (u : ℚ) (J P : ℕ) : ℚ := expLowGo u P J 0 1 0
+/-- `expLowGo u P` on the numerators over `2^P` of `t` and `acc`, for `u = p / q` (`expLowGo_intCast_div`). -/
+def expLowGoZ (p : ℤ) (q : ℕ) : ℕ → ℕ → ℤ → ℤ → ℤ
+  | 0, _, t, acc => acc + t
+  | r + 1, j, t, acc => expLowGoZ p q r (j + 1) (t * p / ((q * (j + 1) : ℕ) : ℤ)) (acc + t)
+
+/-- Lower bound for `e^u` from `J + 1` terms of the series: `expLowGo u P J 0 1 0` (`expLow_def`),
+computed by `expLowGoZ` in integers. -/
+def expLow (u : ℚ) (J P : ℕ) : ℚ := (expLowGoZ u.num u.den J 0 (2 ^ P : ℕ) 0 : ℚ) / 2 ^ P
 
 def eLowQ : ℚ := 27182818283 / 10 ^ 10
 
@@ -37,6 +50,47 @@ theorem le_rup (x : ℚ) (P : ℕ) : x ≤ rup x P := by
   unfold rup
   rw [le_div_iff₀ (by positivity)]
   exact Int.le_ceil _
+
+theorem sqUp_intCast_div (P : ℕ) :
+    ∀ (s : ℕ) (m : ℤ), sqUp P s ((m : ℚ) / 2 ^ P) = (sqUpZ P s m : ℚ) / 2 ^ P
+  | 0, _ => rfl
+  | s + 1, m => by
+      simp only [sqUp, sqUpZ]
+      rw [← sqUp_intCast_div P s]
+      congr 1
+      unfold rup
+      congr 2
+      have e : (m : ℚ) / 2 ^ P * ((m : ℚ) / 2 ^ P) * 2 ^ P = ((m * m : ℤ) : ℚ) / ((2 ^ P : ℕ) : ℚ) := by
+        push_cast; field_simp
+      rw [e, Rat.ceil_intCast_div_natCast]
+
+theorem expUp_def (u : ℚ) (s P : ℕ) : expUp u s P = sqUp P s (rup (1 / (1 - u / 2 ^ s)) P) := by
+  rw [rup, sqUp_intCast_div, expUp]
+
+theorem expLowGo_intCast_div (u : ℚ) (P : ℕ) :
+    ∀ (r j : ℕ) (t acc : ℤ), expLowGo u P r j ((t : ℚ) / 2 ^ P) ((acc : ℚ) / 2 ^ P) =
+      (expLowGoZ u.num u.den r j t acc : ℚ) / 2 ^ P
+  | 0, _, t, acc => by simp only [expLowGo, expLowGoZ]; push_cast; ring
+  | r + 1, j, t, acc => by
+      simp only [expLowGo, expLowGoZ]
+      rw [← expLowGo_intCast_div u P r (j + 1)]
+      congr 1
+      · unfold rdown
+        congr 2
+        have hd : (0 : ℚ) < u.den := by exact_mod_cast u.den_pos
+        have e : (t : ℚ) / 2 ^ P * u / ((j : ℚ) + 1) * 2 ^ P =
+            ((t * u.num : ℤ) : ℚ) / ((u.den * (j + 1) : ℕ) : ℚ) := by
+          conv_lhs => rw [← Rat.num_div_den u]
+          push_cast; field_simp
+        rw [e, Rat.floor_intCast_div_natCast]
+      · push_cast; ring
+
+theorem expLow_def (u : ℚ) (J P : ℕ) : expLow u J P = expLowGo u P J 0 1 0 := by
+  have h := expLowGo_intCast_div u P J 0 ((2 ^ P : ℕ) : ℤ) 0
+  rw [expLow, ← h]
+  congr 1
+  · push_cast; exact div_self (by positivity)
+  · simp
 
 end leanSphincs.Base.H0
 

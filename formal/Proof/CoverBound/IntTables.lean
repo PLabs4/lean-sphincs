@@ -206,7 +206,7 @@ theorem expLowGo_eq {u : ℚ} {un ud P : ℕ} (hu : u = (un : ℚ) / ud) (hd : 0
 
 theorem expLow_eq {u : ℚ} {un ud J P : ℕ} (hd : 0 < ud) (hu : u = (un : ℚ) / ud) :
     expLow u J P = (expLowN un ud P J 0 (2 ^ P) 0 : ℚ) / 2 ^ P := by
-  unfold expLow
+  rw [expLow_def]
   rw [← expLowGo_eq hu hd]
   push_cast
   rw [div_self (by positivity), zero_div]
