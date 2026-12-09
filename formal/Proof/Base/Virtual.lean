@@ -1,7 +1,6 @@
 module
 
 public import Proof.Base.Domination
-public import Mathlib
 
 @[expose] public section
 

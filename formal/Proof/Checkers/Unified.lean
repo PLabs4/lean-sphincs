@@ -365,6 +365,36 @@ def checkHingeTable (D H b k a var : ℕ) (env : PoisEnvCert) (tab : HingeTableC
     checkChernoff D H b k a var env (env.cells.getD i (0, 0, 0, 0)) tab.thr true
       (tab.certs.getD i ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0⟩))
 
+/-- The cells `lo, …, lo + n - 1` of `checkHingeTable`. A certificate module checks a table in several
+declarations (`checkHingeCells_append`, `hingeTables_one_of_cells`): the kernel then holds the terms of
+fewer cells at once. -/
+def checkHingeCells (D H b k a var : ℕ) (env : PoisEnvCert) (tab : HingeTableCert) (lo n : ℕ) : Bool :=
+  (List.range' lo n).all fun i =>
+    checkChernoff D H b k a var env (env.cells.getD i (0, 0, 0, 0)) tab.thr true
+      (tab.certs.getD i ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0⟩)
+
+theorem checkHingeCells_append {D H b k a var : ℕ} {env : PoisEnvCert} {tab : HingeTableCert}
+    {lo m n : ℕ} (h₁ : checkHingeCells D H b k a var env tab lo m = true)
+    (h₂ : checkHingeCells D H b k a var env tab (lo + m) n = true) :
+    checkHingeCells D H b k a var env tab lo (m + n) = true := by
+  unfold checkHingeCells at *
+  rw [← List.range'_append_1, List.all_append, h₁, h₂, Bool.and_self]
+
+/-- A one-table list passes `checkHingeTable` when its table passes the cell ranges `[0, n)`, `n` cells. -/
+theorem hingeTables_one_of_cells {D H b k a var : ℕ} {env : PoisEnvCert} {l : List HingeTableCert}
+    (n : ℕ) (hl : l.length = 1) (hn : env.cells.length = n)
+    (h0 : (decide (0 ≤ (l.getD 0 ⟨0, []⟩).thr) &&
+      decide ((l.getD 0 ⟨0, []⟩).certs.length = n)) = true)
+    (h : checkHingeCells D H b k a var env (l.getD 0 ⟨0, []⟩) 0 n = true) :
+    l.all (checkHingeTable D H b k a var env) = true := by
+  match l, hl with
+  | [t], _ =>
+    subst hn
+    simp only [List.getD_cons_zero] at h0 h
+    simp only [List.all_cons, List.all_nil, Bool.and_true, checkHingeTable, List.range_eq_range']
+    unfold checkHingeCells at h
+    rw [h0, h, Bool.true_and]
+
 /-- Certificate for one `x`-interval `[xLo, xHi]`. -/
 structure IntervalCert where
   xLo : ℕ

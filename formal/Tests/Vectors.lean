@@ -33,6 +33,38 @@ def hex (s : String) : List UInt8 :=
     | _ => []
   go s.toList
 
+/-! ## The evaluation of `shake256`
+
+`shake256` reads byte `j` of its output as `List.getD j` of the flattened blocks, which its compiled
+code rebuilds for every `j`: a read of `L` bytes takes time quadratic in `L`, 4 s in the interpreter
+for the 18,432 bytes of a FORS tree. `shake256Fast` is the same sponge (the same absorbing,
+Keccak-f[1600] and squeezing) with the blocks flattened once, into an array. The two are equal
+(`shake256_eq_shake256Fast`), and `@[csimp]` has the `#guard`s of this module and of the modules
+that import it evaluate `shake256` as `shake256Fast`. -/
+
+/-- `shake256With`, with the output's bytes read from one array. -/
+def shake256WithFast {m : Type → Type} [Monad m] (π : KeccakState → m KeccakState)
+    (data : List UInt8) (outputBytes : ℕ) : m (Vector UInt8 outputBytes) := do
+  let state ← absorbWith π shakePadFirst (data.length / rate) (Vector.replicate 25 0) data
+  let blocks ← squeezeWith π ((outputBytes - 1) / rate) state
+  let bytes := (blocks.flatMap Vector.toList).toArray
+  pure (Vector.ofFn fun j : Fin outputBytes ↦ bytes.getD j.val 0)
+
+theorem shake256With_eq_shake256WithFast : @shake256With = @shake256WithFast := by
+  funext m _ π data outputBytes
+  simp only [shake256With, shake256WithFast]
+  congr; funext state; congr; funext blocks; congr 1
+  ext j hj
+  simp
+
+/-- `shake256` over `shake256WithFast`. -/
+def shake256Fast (data : List UInt8) (outputBytes : ℕ) : Vector UInt8 outputBytes :=
+  Id.run (shake256WithFast (fun s ↦ pure (keccakF1600 s)) data outputBytes)
+
+@[csimp] theorem shake256_eq_shake256Fast : @shake256 = @shake256Fast := by
+  funext data outputBytes
+  simp only [shake256, shake256Fast, shake256With_eq_shake256WithFast]
+
 /-! ## Keccak-256 (the first set) -/
 
 #guard keccak256 [] =

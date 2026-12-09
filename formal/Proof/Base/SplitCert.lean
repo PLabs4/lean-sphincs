@@ -3,6 +3,8 @@ module
 public import Proof.Checkers.Basic
 public import Proof.Base.Poisson
 public import Mathlib.Analysis.Complex.ExponentialBounds
+-- `Real.pi_gt_d2`, for `Proof/Unified/ThinningCert.lean`.
+public import Mathlib.Analysis.Real.Pi.Bounds
 
 @[expose] public section
 

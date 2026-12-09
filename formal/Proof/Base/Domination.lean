@@ -1,6 +1,5 @@
 module
 
-public import Mathlib
 public import VCVio.OracleComp.EvalDist
 public import VCVio.OracleComp.ProbComp
 public import Mathlib.Algebra.BigOperators.Ring.Finset

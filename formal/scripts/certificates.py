@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Generate the unified FORS lifetime certificates of leanSPHINCS:
   - Proof/Certificates/H28.lean
-  - Proof/Certificates/H28/B28.lean and H28/B28/{UData,UEnv,UNear,UP1_*,UExc*,UCands*,UIvs*,UCheck}.lean
-  - Proof/Certificates/H28/B20.lean and H28/B20/{UData,UEnv,UNear,UP1_*,UExc*,UCands*,UIvs*,UCheck,HeavyCoverData,HeavyCover}.lean
+  - Proof/Certificates/H28/B28.lean and H28/B28/{UData,UEnv,UNear*,UP1_*,UExc*,UCands*,UIvs*,UCheck}.lean
+  - Proof/Certificates/H28/B20.lean and H28/B20/{UData,UEnv,UNear*,UP1_*,UExc*,UCands*,UIvs*,UCheck,HeavyCoverData,HeavyCover}.lean
   - Proof/LifetimesH28.lean
 
 Every certificate is verified in exact rational arithmetic (`fractions.Fraction`) mirroring
@@ -84,6 +84,12 @@ from heavy_cover import (
 
 # Pinned parameters for both profiles at 143 bits:
 #   (b, N, qCut, d_exc, d_del, min_pcell, has_heavy_cover)
+# Peak memory of the certificate modules: cells of a hinge table per declaration, intervals per declaration,
+# interval declarations per module (`emit_unified_lean`).
+HINGE_PARTS_CELLS = 21
+IV_PER_DECL = 4
+IV_DECLS_PER_MODULE = 2
+
 PROFILES = (
     (28, 32610000, (1 << 143) - 1, 2.9, 3.3, 5e-8, False),
     (20, 340000, 5553492967727470354312102768816222653927344, 2.8, 3.2, 5e-8, True),
@@ -1346,10 +1352,46 @@ def emit_unified_lean(cert, out_dir: str, mod_prefix: str, tag: str, cover_info)
     def chunks(lst, sz):
         return [lst[i:i + sz] for i in range(0, len(lst), sz)] or [[]]
 
+    # One hinge table per module; the kernel checks each table in `HINGE_PARTS_CELLS`-cell ranges, one
+    # declaration per range (`checkHingeCells`), and each interval module checks `IV_PER_DECL`-interval chunks
+    # in separate declarations: the kernel frees its caches between declarations, so a module holds the
+    # terms of fewer cells or intervals at once (peak memory), at no cost in time.
     exc_chunks = chunks(cert['excTabs'], 1)
+    near_chunks = chunks(cert['nearTabs'], 1)
     p1_chunks = chunks(cert['p1Tabs'], 1)
     dc_chunks = chunks(cert['deltaCands'], 12)
-    iv_chunks = chunks(cert['intervals'], 8)
+    iv_chunks = chunks(cert['intervals'], IV_PER_DECL)
+    iv_mods = chunks(list(range(len(iv_chunks))), IV_DECLS_PER_MODULE)
+    n_cells = len(cert['envExc']['cells'])
+    n_parts = max(1, -(-n_cells // HINGE_PARTS_CELLS))
+    cell_parts = [(n_cells * i // n_parts, n_cells * (i + 1) // n_parts) for i in range(n_parts)]
+    cert_header = [
+        "module", "", f"public import {mod_prefix}.UData", "",
+        "@[expose] public section", "",
+        "namespace leanSphincs.Security.Unified", "",
+        "set_option maxRecDepth 1000000",
+        "set_option maxHeartbeats 0",
+        "set_option Elab.async false", "",
+    ]
+
+    def hinge_lines(lst: str, var: int, n_tabs: int):
+        """The check of the hinge-table list `lst` (`var` 0 or 1) against `envExc`: by cell ranges for one table."""
+        stmt = f"{lst}.all (checkHingeTable {D} {H} {b} {K} {A} {var} envExc_{tag}) = true"
+        if n_tabs != 1:
+            return [f"theorem {lst}_ok : {stmt} := by decide +kernel"]
+        tab = f"({lst}.getD 0 ⟨0, []⟩)"
+        lines, pf = [], None
+        for pi, (lo, hi) in enumerate(cell_parts):
+            nm = f"{lst}_c{pi}"
+            lines.append(f"theorem {nm} : checkHingeCells {D} {H} {b} {K} {A} {var} envExc_{tag} {tab} {lo} {hi - lo} "
+                         f"= true := by decide +kernel")
+            pf = nm if pf is None else f"(checkHingeCells_append {pf} {nm})"
+        lines += [
+            f"theorem {lst}_ok : {stmt} :=",
+            f"  hingeTables_one_of_cells {n_cells} (by decide +kernel) (by decide +kernel) (by decide +kernel)",
+            f"    {pf}",
+        ]
+        return lines
 
     # 1. Data.lean (all data definitions, zero proof checks!)
     data_lines = [
@@ -1372,8 +1414,11 @@ def emit_unified_lean(cert, out_dir: str, mod_prefix: str, tag: str, cover_info)
     exc_concat = " ++ ".join(f"excTabs_{tag}_{ci}" for ci in range(len(exc_chunks)))
     data_lines.append(f"def excTabs_{tag} : List HingeTableCert := {exc_concat}\n")
 
-    near_body = ",\n".join(fmt_hinge_tab(t) for t in cert['nearTabs'])
-    data_lines.append(f"def nearTabs_{tag} : List HingeTableCert := [\n{near_body}]\n")
+    for ci, ch in enumerate(near_chunks):
+        body = ",\n".join(fmt_hinge_tab(t) for t in ch)
+        data_lines.append(f"def nearTabs_{tag}_{ci} : List HingeTableCert := [\n{body}]\n")
+    near_concat = " ++ ".join(f"nearTabs_{tag}_{ci}" for ci in range(len(near_chunks)))
+    data_lines.append(f"def nearTabs_{tag} : List HingeTableCert := {near_concat}\n")
     for ci, ch in enumerate(p1_chunks):
         body = ",\n".join(fmt_hinge_tab(t) for t in ch)
         data_lines.append(f"def p1Tabs_{tag}_{ci} : List HingeTableCert := [\n{body}]\n")
@@ -1430,53 +1475,29 @@ def emit_unified_lean(cert, out_dir: str, mod_prefix: str, tag: str, cover_info)
     with open(os.path.join(out_dir, "UEnv.lean"), "w") as f:
         f.write("\n".join(env_lines) + "\n")
 
-    # 2b. UNear.lean
-    near_lines = [
-        "module", "", f"public import {mod_prefix}.UData", "",
-        "@[expose] public section", "",
-        "namespace leanSphincs.Security.Unified", "",
-        "set_option maxRecDepth 1000000",
-        "set_option maxHeartbeats 0",
-        "set_option Elab.async false", "",
-        f"theorem nearTabs_{tag}_ok : nearTabs_{tag}.all (checkHingeTable {D} {H} {b} {K} {A} 1 envExc_{tag}) = true := by decide +kernel",
-        "", "end leanSphincs.Security.Unified",
-    ]
-    with open(os.path.join(out_dir, "UNear.lean"), "w") as f:
-        f.write("\n".join(near_lines) + "\n")
+    submods = [f"{mod_prefix}.UData", f"{mod_prefix}.UEnv"]
 
-    submods = [f"{mod_prefix}.UData", f"{mod_prefix}.UEnv", f"{mod_prefix}.UNear"]
+    # 2b. UNear{ci}.lean
+    for ci, ch in enumerate(near_chunks):
+        mname = f"UNear{ci}"
+        submods.append(f"{mod_prefix}.{mname}")
+        lines = cert_header + hinge_lines(f"nearTabs_{tag}_{ci}", 1, len(ch)) + ["", "end leanSphincs.Security.Unified"]
+        with open(os.path.join(out_dir, f"{mname}.lean"), "w") as f:
+            f.write("\n".join(lines) + "\n")
 
     # 2c. UP1{ci}.lean
-    for ci in range(len(p1_chunks)):
+    for ci, ch in enumerate(p1_chunks):
         mname = f"UP1_{ci}"
         submods.append(f"{mod_prefix}.{mname}")
-        lines = [
-            "module", "", f"public import {mod_prefix}.UData", "",
-            "@[expose] public section", "",
-            "namespace leanSphincs.Security.Unified", "",
-            "set_option maxRecDepth 1000000",
-            "set_option maxHeartbeats 0",
-            "set_option Elab.async false", "",
-            f"theorem p1Tabs_{tag}_{ci}_ok : p1Tabs_{tag}_{ci}.all (checkHingeTable {D} {H} {b} {K} {A} 0 envExc_{tag}) = true := by decide +kernel",
-            "", "end leanSphincs.Security.Unified",
-        ]
+        lines = cert_header + hinge_lines(f"p1Tabs_{tag}_{ci}", 0, len(ch)) + ["", "end leanSphincs.Security.Unified"]
         with open(os.path.join(out_dir, f"{mname}.lean"), "w") as f:
             f.write("\n".join(lines) + "\n")
 
     # 3. UExc{ci}.lean
-    for ci in range(len(exc_chunks)):
+    for ci, ch in enumerate(exc_chunks):
         mname = f"UExc{ci}"
         submods.append(f"{mod_prefix}.{mname}")
-        lines = [
-            "module", "", f"public import {mod_prefix}.UData", "",
-            "@[expose] public section", "",
-            "namespace leanSphincs.Security.Unified", "",
-            "set_option maxRecDepth 1000000",
-            "set_option maxHeartbeats 0",
-            "set_option Elab.async false", "",
-            f"theorem excTabs_{tag}_{ci}_ok : excTabs_{tag}_{ci}.all (checkHingeTable {D} {H} {b} {K} {A} 0 envExc_{tag}) = true := by decide +kernel",
-            "", "end leanSphincs.Security.Unified",
-        ]
+        lines = cert_header + hinge_lines(f"excTabs_{tag}_{ci}", 0, len(ch)) + ["", "end leanSphincs.Security.Unified"]
         with open(os.path.join(out_dir, f"{mname}.lean"), "w") as f:
             f.write("\n".join(lines) + "\n")
 
@@ -1498,19 +1519,12 @@ def emit_unified_lean(cert, out_dir: str, mod_prefix: str, tag: str, cover_info)
             f.write("\n".join(lines) + "\n")
 
     # 5. UIvs{ci}.lean
-    for ci in range(len(iv_chunks)):
-        mname = f"UIvs{ci}"
+    for mi, cis in enumerate(iv_mods):
+        mname = f"UIvs{mi}"
         submods.append(f"{mod_prefix}.{mname}")
-        lines = [
-            "module", "", f"public import {mod_prefix}.UData", "",
-            "@[expose] public section", "",
-            "namespace leanSphincs.Security.Unified", "",
-            "set_option maxRecDepth 1000000",
-            "set_option maxHeartbeats 0",
-            "set_option Elab.async false", "",
-            f"theorem intervals_{tag}_{ci}_ok : intervals_{tag}_{ci}.all (checkInterval {D} {V} {H} {b} {K} {A} {N} envExc_{tag} envDelta_{tag} excTabs_{tag} nearTabs_{tag} p1Tabs_{tag} deltaCands_{tag}) = true := by decide +kernel",
-            "", "end leanSphincs.Security.Unified",
-        ]
+        lines = cert_header + [
+            f"theorem intervals_{tag}_{ci}_ok : intervals_{tag}_{ci}.all (checkInterval {D} {V} {H} {b} {K} {A} {N} envExc_{tag} envDelta_{tag} excTabs_{tag} nearTabs_{tag} p1Tabs_{tag} deltaCands_{tag}) = true := by decide +kernel"
+            for ci in cis] + ["", "end leanSphincs.Security.Unified"]
         with open(os.path.join(out_dir, f"{mname}.lean"), "w") as f:
             f.write("\n".join(lines) + "\n")
 
@@ -1522,6 +1536,7 @@ def emit_unified_lean(cert, out_dir: str, mod_prefix: str, tag: str, cover_info)
         return res
 
     exc_all_pf = fold_append([f"excTabs_{tag}_{ci}_ok" for ci in range(len(exc_chunks))])
+    near_all_pf = fold_append([f"nearTabs_{tag}_{ci}_ok" for ci in range(len(near_chunks))])
     p1_all_pf = fold_append([f"p1Tabs_{tag}_{ci}_ok" for ci in range(len(p1_chunks))])
     dc_all_pf = fold_append([f"deltaCands_{tag}_{ci}_ok" for ci in range(len(dc_chunks))])
     iv_all_pf = fold_append([f"intervals_{tag}_{ci}_ok" for ci in range(len(iv_chunks))])
@@ -1534,7 +1549,7 @@ def emit_unified_lean(cert, out_dir: str, mod_prefix: str, tag: str, cover_info)
         f"  checkUnifiedCert_of_parts (by decide) (by decide) (by decide)",
         f"    envExc_{tag}_ok envDelta_{tag}_ok",
         f"    {exc_all_pf}",
-        f"    nearTabs_{tag}_ok",
+        f"    {near_all_pf}",
         f"    {p1_all_pf}",
         f"    {dc_all_pf}",
         f"    cover_{tag}_ok",
@@ -1561,7 +1576,7 @@ and those of the final verification.
 Each kept subtree is proved by the unified Monotone-Poissonization + Cell-Thinning + Bellman checker
 (`checkUnifiedCert`, `Checkers/Unified.lean`):
 - `H28/B28.lean` (`r = 28`, 32,610,000 signatures) covers the full budget range `1 ≤ x < 2^143` in a
-  single unified certificate (`UCheck`, importing `UData`, `UEnv`, `UNear`, `UP1_*`, `UExc*`, `UCands*`,
+  single unified certificate (`UCheck`, importing `UData`, `UEnv`, `UNear*`, `UP1_*`, `UExc*`, `UCands*`,
   `UIvs*`).
 - `H28/B20.lean` (`r = 20`, 340,000 signatures) covers `1 ≤ x ≤ qCut` (`qCut ≈ 2^141.994`) in its unified
   certificate (`UCheck`) and closes `[qCut + 1, 2^143]` with one heavy cover (`HeavyCoverData`,

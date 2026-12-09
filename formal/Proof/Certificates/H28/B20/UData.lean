@@ -1834,7 +1834,7 @@ def excTabs_h28_b20_19 : List HingeTableCert := [
 
 def excTabs_h28_b20 : List HingeTableCert := excTabs_h28_b20_0 ++ excTabs_h28_b20_1 ++ excTabs_h28_b20_2 ++ excTabs_h28_b20_3 ++ excTabs_h28_b20_4 ++ excTabs_h28_b20_5 ++ excTabs_h28_b20_6 ++ excTabs_h28_b20_7 ++ excTabs_h28_b20_8 ++ excTabs_h28_b20_9 ++ excTabs_h28_b20_10 ++ excTabs_h28_b20_11 ++ excTabs_h28_b20_12 ++ excTabs_h28_b20_13 ++ excTabs_h28_b20_14 ++ excTabs_h28_b20_15 ++ excTabs_h28_b20_16 ++ excTabs_h28_b20_17 ++ excTabs_h28_b20_18 ++ excTabs_h28_b20_19
 
-def nearTabs_h28_b20 : List HingeTableCert := [
+def nearTabs_h28_b20_0 : List HingeTableCert := [
 {
   thr := (5764 : ℚ)
   certs := [
@@ -1921,7 +1921,9 @@ def nearTabs_h28_b20 : List HingeTableCert := [
     ⟨1, ((39793 : ℚ) / 134217728), 8, 18, ((1152921847013051591 : ℚ) / 1152921504606846976), ((20417945989845849 : ℚ) / 18014398509481984), ((4098108534512331491 : ℚ) / 1152921504606846976), (0 : ℚ), (0 : ℚ), (0 : ℚ), ((3700796083785543 : ℚ) / 1099511627776)⟩,
     ⟨1, ((64035 : ℚ) / 16777216), 8, 70, ((144115756541149933 : ℚ) / 144115188075855872), ((736952392080155359 : ℚ) / 144115188075855872), (0 : ℚ), (0 : ℚ), (0 : ℚ), (0 : ℚ), ((706609932891 : ℚ) / 34359738368)⟩,
     ⟨1, ((64035 : ℚ) / 16777216), 8, 70, ((144115756541149933 : ℚ) / 144115188075855872), ((736952392080155359 : ℚ) / 144115188075855872), (0 : ℚ), (0 : ℚ), (0 : ℚ), (0 : ℚ), ((7226661300743 : ℚ) / 68719476736)⟩]
-},
+}]
+
+def nearTabs_h28_b20_1 : List HingeTableCert := [
 {
   thr := (8646 : ℚ)
   certs := [
@@ -2009,6 +2011,8 @@ def nearTabs_h28_b20 : List HingeTableCert := [
     ⟨1, ((21345 : ℚ) / 8388608), 8, 70, ((1152924502043337331 : ℚ) / 1152921504606846976), ((212798348185926681 : ℚ) / 72057594037927936), (0 : ℚ), (0 : ℚ), (0 : ℚ), (0 : ℚ), ((1093507625311 : ℚ) / 35184372088832)⟩,
     ⟨1, ((21345 : ℚ) / 8388608), 8, 70, ((1152924502043337331 : ℚ) / 1152921504606846976), ((212798348185926681 : ℚ) / 72057594037927936), (0 : ℚ), (0 : ℚ), (0 : ℚ), (0 : ℚ), ((100915808443 : ℚ) / 1099511627776)⟩]
 }]
+
+def nearTabs_h28_b20 : List HingeTableCert := nearTabs_h28_b20_0 ++ nearTabs_h28_b20_1
 
 def p1Tabs_h28_b20_0 : List HingeTableCert := [
 {
@@ -3894,7 +3898,9 @@ def intervals_h28_b20_0 : List IntervalCert := [
   covCap := ((356933761025 : ℚ) / 1099511627776)
   jDel := 11
   candChoices := [some 0, none, none, none, none, none, none, none, none, none, none, none, some 14, none, none, none, none, none, none, none, none, none, none, none, none, none, some 27, none, none, none, none, none, none, none, none, none, none, some 40, none, none, none, none, none, none, none, none, none, some 54, none, none, none, none, none, none, none, none, none, some 67, none, none, none, none, none, none, some 81, none, none, none, none, none, none, some 95, none, none, none, some 107, none, none, none, some 117, none, some 121, none]
-},
+}]
+
+def intervals_h28_b20_1 : List IntervalCert := [
 {
   xLo := 680564733841876926926749214863536422913
   xHi := 2722258935367507707706996859454145691648
@@ -3956,7 +3962,7 @@ def intervals_h28_b20_0 : List IntervalCert := [
   candChoices := [some 0, none, none, none, none, none, none, none, none, none, none, none, some 7, none, none, none, none, none, none, none, none, none, none, none, none, none, some 25, none, none, none, none, none, none, none, none, none, none, some 38, none, none, none, none, none, none, none, none, none, some 52, none, none, none, none, none, none, none, none, none, some 66, none, none, none, none, none, none, some 79, none, none, none, none, none, none, some 92, none, none, none, some 105, none, none, none, some 115, none, some 119, none]
 }]
 
-def intervals_h28_b20_1 : List IntervalCert := [
+def intervals_h28_b20_2 : List IntervalCert := [
 {
   xLo := 7699711013376146104704412401228236980225
   xHi := 10889035741470033248679626667074932178944
@@ -4016,7 +4022,9 @@ def intervals_h28_b20_1 : List IntervalCert := [
   covCap := ((371099715467 : ℚ) / 1099511627776)
   jDel := 18
   candChoices := [some 0, none, none, none, none, none, none, none, none, none, none, none, some 7, none, none, none, none, none, none, none, none, none, none, none, none, none, some 24, none, none, none, none, none, none, none, none, none, none, some 37, none, none, none, none, none, none, none, none, none, some 51, none, none, none, none, none, none, none, none, none, some 64, none, none, none, none, none, none, some 75, none, none, none, none, none, none, some 89, none, none, none, some 101, none, none, none, some 113, none, some 119, none]
-},
+}]
+
+def intervals_h28_b20_3 : List IntervalCert := [
 {
   xLo := 23749155354682877690609922972596148633601
   xHi := 25898637558550190836264004780946878365696
@@ -4078,7 +4086,7 @@ def intervals_h28_b20_1 : List IntervalCert := [
   candChoices := [some 0, none, none, none, none, none, none, none, none, none, none, none, some 7, none, none, none, none, none, none, none, none, none, none, none, none, none, some 23, none, none, none, none, none, none, none, none, none, none, some 37, none, none, none, none, none, none, none, none, none, some 50, none, none, none, none, none, none, none, none, none, some 63, none, none, none, none, none, none, some 75, none, none, none, none, none, none, some 89, none, none, none, some 102, none, none, none, some 110, none, some 119, none]
 }]
 
-def intervals_h28_b20_2 : List IntervalCert := [
+def intervals_h28_b20_4 : List IntervalCert := [
 {
   xLo := 33586377597498143114000394778040913100801
   xHi := 36626204482286902652641122446845755260928
@@ -4138,7 +4146,9 @@ def intervals_h28_b20_2 : List IntervalCert := [
   covCap := ((385683590933 : ℚ) / 1099511627776)
   jDel := 24
   candChoices := [some 0, none, none, none, none, none, none, none, none, none, none, none, some 7, none, none, none, none, none, none, none, none, none, none, none, none, none, some 23, none, none, none, none, none, none, none, none, none, none, some 36, none, none, none, none, none, none, none, none, none, some 49, none, none, none, none, none, none, none, none, none, some 63, none, none, none, none, none, none, some 76, none, none, none, none, none, none, some 89, none, none, none, some 102, none, none, none, some 111, none, some 119, none]
-},
+}]
+
+def intervals_h28_b20_5 : List IntervalCert := [
 {
   xLo := 47498310709365765052626402862225694916609
   xHi := 51797275117100391343934566478927154380800
@@ -4200,7 +4210,7 @@ def intervals_h28_b20_2 : List IntervalCert := [
   candChoices := [some 0, none, none, none, none, none, none, none, none, none, none, none, some 7, none, none, none, none, none, none, none, none, none, none, none, none, none, some 22, none, none, none, none, none, none, none, none, none, none, some 35, none, none, none, none, none, none, none, none, none, some 49, none, none, none, none, none, none, none, none, none, some 56, none, none, none, none, none, none, some 69, none, none, none, none, none, none, some 83, none, none, none, some 97, none, none, none, some 111, none, some 119, none]
 }]
 
-def intervals_h28_b20_3 : List IntervalCert := [
+def intervals_h28_b20_6 : List IntervalCert := [
 {
   xLo := 67172755194996295899407346473115223851009
   xHi := 73252408964573824648095358727758305820672
@@ -4260,7 +4270,9 @@ def intervals_h28_b20_3 : List IntervalCert := [
   covCap := ((414851341865 : ℚ) / 1099511627776)
   jDel := 33
   candChoices := [some 0, none, none, none, none, none, none, none, none, none, none, none, some 7, none, none, none, none, none, none, none, none, none, none, none, none, none, some 15, none, none, none, none, none, none, none, none, none, none, some 35, none, none, none, none, none, none, none, none, none, some 49, none, none, none, none, none, none, none, none, none, some 56, none, none, none, none, none, none, some 70, none, none, none, none, none, none, some 83, none, none, none, some 98, none, none, none, some 111, none, some 119, none]
-},
+}]
+
+def intervals_h28_b20_7 : List IntervalCert := [
 {
   xLo := 94996621418731549448065919558518185132033
   xHi := 103594550234200802030682246791921104060416
@@ -4322,7 +4334,7 @@ def intervals_h28_b20_3 : List IntervalCert := [
   candChoices := [some 0, none, none, none, none, none, none, none, none, none, none, none, some 7, none, none, none, none, none, none, none, none, none, none, none, none, none, some 15, none, none, none, none, none, none, none, none, none, none, some 35, none, none, none, none, none, none, none, none, none, some 42, none, none, none, none, none, none, none, none, none, some 58, none, none, none, none, none, none, some 71, none, none, none, none, none, none, some 84, none, none, none, some 98, none, none, none, some 112, none, some 119, none]
 }]
 
-def intervals_h28_b20_4 : List IntervalCert := [
+def intervals_h28_b20_8 : List IntervalCert := [
 {
   xLo := 134345510389992611141627806780297243000833
   xHi := 146504817929147668639003831289583406940160
@@ -4382,7 +4394,9 @@ def intervals_h28_b20_4 : List IntervalCert := [
   covCap := ((473186843729 : ℚ) / 1099511627776)
   jDel := 40
   candChoices := [some 0, none, none, none, none, none, none, none, none, none, none, none, some 7, none, none, none, none, none, none, none, none, none, none, none, none, none, some 15, none, none, none, none, none, none, none, none, none, none, some 28, none, none, none, none, none, none, none, none, none, some 43, none, none, none, none, none, none, none, none, none, some 59, none, none, none, none, none, none, some 71, none, none, none, none, none, none, some 85, none, none, none, some 99, none, none, none, some 109, none, some 119, none]
-},
+}]
+
+def intervals_h28_b20_9 : List IntervalCert := [
 {
   xLo := 189993242837463137581758066785169960861697
   xHi := 207189100468401642746990721251975798718464
@@ -4444,7 +4458,7 @@ def intervals_h28_b20_4 : List IntervalCert := [
   candChoices := [some 2, none, none, none, none, none, none, none, none, none, none, none, some 9, none, none, none, none, none, none, none, none, none, none, none, none, none, some 17, none, none, none, none, none, none, none, none, none, none, some 30, none, none, none, none, none, none, none, none, none, some 44, none, none, none, none, none, none, none, none, none, some 60, none, none, none, none, none, none, some 72, none, none, none, none, none, none, some 85, none, none, none, some 99, none, none, none, some 109, none, some 119, none]
 }]
 
-def intervals_h28_b20_5 : List IntervalCert := [
+def intervals_h28_b20_10 : List IntervalCert := [
 {
   xLo := 268691020779985338340134296564995257794561
   xHi := 293009635858295453334886345583567585673216
@@ -4504,7 +4518,9 @@ def intervals_h28_b20_5 : List IntervalCert := [
   covCap := ((268564843401 : ℚ) / 549755813888)
   jDel := 40
   candChoices := [some 4, none, none, none, none, none, none, none, none, none, none, none, some 11, none, none, none, none, none, none, none, none, none, none, none, none, none, some 19, none, none, none, none, none, none, none, none, none, none, some 32, none, none, none, none, none, none, none, none, none, some 46, none, none, none, none, none, none, none, none, none, some 61, none, none, none, none, none, none, some 73, none, none, none, none, none, none, some 86, none, none, none, some 100, none, none, none, some 109, none, some 119, none]
-},
+}]
+
+def intervals_h28_b20_11 : List IntervalCert := [
 {
   xLo := 379986485674926352534768588906607102918657
   xHi := 396809924667055655939911209794145720774547
@@ -4566,7 +4582,7 @@ def intervals_h28_b20_5 : List IntervalCert := [
   candChoices := [some 5, none, none, none, none, none, none, none, none, none, none, none, some 12, none, none, none, none, none, none, none, none, none, none, none, none, none, some 20, none, none, none, none, none, none, none, none, none, none, some 33, none, none, none, none, none, none, none, none, none, some 47, none, none, none, none, none, none, none, none, none, some 61, none, none, none, none, none, none, some 73, none, none, none, none, none, none, some 86, none, none, none, some 100, none, none, none, some 109, none, some 119, none]
 }]
 
-def intervals_h28_b20_6 : List IntervalCert := [
+def intervals_h28_b20_12 : List IntervalCert := [
 {
   xLo := 432724291247742588875807955111669786123765
   xHi := 442199719379441699180014201151216360433239
@@ -4626,7 +4642,9 @@ def intervals_h28_b20_6 : List IntervalCert := [
   covCap := ((145203139155 : ℚ) / 274877906944)
   jDel := 40
   candChoices := [some 4, none, none, none, none, none, none, none, none, none, none, none, some 11, none, none, none, none, none, none, none, none, none, none, none, none, none, some 19, none, none, none, none, none, none, none, none, none, none, some 32, none, none, none, none, none, none, none, none, none, some 46, none, none, none, none, none, none, none, none, none, some 61, none, none, none, none, none, none, some 73, none, none, none, none, none, none, some 86, none, none, none, some 100, none, none, none, some 109, none, some 119, none]
-},
+}]
+
+def intervals_h28_b20_13 : List IntervalCert := [
 {
   xLo := 471889185717756388811357733211776679369486
   xHi := 477027722045741040699414051235338007866907
@@ -4688,7 +4706,7 @@ def intervals_h28_b20_6 : List IntervalCert := [
   candChoices := [some 5, none, none, none, none, none, none, none, none, none, none, none, some 12, none, none, none, none, none, none, none, none, none, none, none, none, none, some 20, none, none, none, none, none, none, none, none, none, none, some 33, none, none, none, none, none, none, none, none, none, some 47, none, none, none, none, none, none, none, none, none, some 61, none, none, none, none, none, none, some 73, none, none, none, none, none, none, some 86, none, none, none, some 100, none, none, none, some 109, none, some 119, none]
 }]
 
-def intervals_h28_b20_7 : List IntervalCert := [
+def intervals_h28_b20_14 : List IntervalCert := [
 {
   xLo := 492781504856073814928597125696210253905921
   xHi := 498147543623439026811277955739354751267262
@@ -4748,7 +4766,9 @@ def intervals_h28_b20_7 : List IntervalCert := [
   covCap := ((601113143885 : ℚ) / 1099511627776)
   jDel := 40
   candChoices := [some 5, none, none, none, none, none, none, none, none, none, none, none, some 12, none, none, none, none, none, none, none, none, none, none, none, none, none, some 20, none, none, none, none, none, none, none, none, none, none, some 33, none, none, none, none, none, none, none, none, none, some 47, none, none, none, none, none, none, none, none, none, some 61, none, none, none, none, none, none, some 73, none, none, none, none, none, none, some 86, none, none, none, some 100, none, none, none, some 109, none, some 119, none]
-},
+}]
+
+def intervals_h28_b20_15 : List IntervalCert := [
 {
   xLo := 514598805986325223585631219462612011723033
   xHi := 520202419586573831025733956545278248865435
@@ -4810,7 +4830,7 @@ def intervals_h28_b20_7 : List IntervalCert := [
   candChoices := [some 5, none, none, none, none, none, none, none, none, none, none, none, some 12, none, none, none, none, none, none, none, none, none, none, none, none, none, some 20, none, none, none, none, none, none, none, none, none, none, some 33, none, none, none, none, none, none, none, none, none, some 47, none, none, none, none, none, none, none, none, none, some 62, none, none, none, none, none, none, some 73, none, none, none, none, none, none, some 86, none, none, none, some 100, none, none, none, some 109, none, some 119, none]
 }]
 
-def intervals_h28_b20_8 : List IntervalCert := [
+def intervals_h28_b20_16 : List IntervalCert := [
 {
   xLo := 537382041559970754051521048466257696784385
   xHi := 543233748329564062351726539209580475286915
@@ -4870,7 +4890,9 @@ def intervals_h28_b20_8 : List IntervalCert := [
   covCap := ((155812772819 : ℚ) / 274877906944)
   jDel := 40
   candChoices := [some 5, none, none, none, none, none, none, none, none, none, none, none, some 12, none, none, none, none, none, none, none, none, none, none, none, none, none, some 20, none, none, none, none, none, none, none, none, none, none, some 33, none, none, none, none, none, none, none, none, none, some 47, none, none, none, none, none, none, none, none, none, some 62, none, none, none, none, none, none, some 74, none, none, none, none, none, none, some 86, none, none, none, some 100, none, none, none, some 109, none, some 119, none]
-},
+}]
+
+def intervals_h28_b20_17 : List IntervalCert := [
 {
   xLo := 561173977148396368900054762875192598094099
   xHi := 567284761110335676106779682698082716183629
@@ -4932,7 +4954,7 @@ def intervals_h28_b20_8 : List IntervalCert := [
   candChoices := [some 5, none, none, none, none, none, none, none, none, none, none, none, some 12, none, none, none, none, none, none, none, none, none, none, none, none, none, some 20, none, none, none, none, none, none, none, none, none, none, some 33, none, none, none, none, none, none, none, none, none, some 47, none, none, none, none, none, none, none, none, none, some 62, none, none, none, none, none, none, some 74, none, none, none, none, none, none, some 86, none, none, none, some 100, none, none, none, some 109, none, some 119, none]
 }]
 
-def intervals_h28_b20_9 : List IntervalCert := [
+def intervals_h28_b20_18 : List IntervalCert := [
 {
   xLo := 586019271716590984041025146503402352541697
   xHi := 598851422823546376609927690409483271642625
@@ -4992,7 +5014,9 @@ def intervals_h28_b20_9 : List IntervalCert := [
   covCap := ((330135456321 : ℚ) / 549755813888)
   jDel := 40
   candChoices := [some 5, none, none, none, none, none, none, none, none, none, none, none, some 12, none, none, none, none, none, none, none, none, none, none, none, none, none, some 20, none, none, none, none, none, none, none, none, none, none, some 33, none, none, none, none, none, none, none, none, none, some 47, none, none, none, none, none, none, none, none, none, some 62, none, none, none, none, none, none, some 74, none, none, none, none, none, none, some 87, none, none, none, some 100, none, none, none, some 109, none, some 119, none]
-},
+}]
+
+def intervals_h28_b20_19 : List IntervalCert := [
 {
   xLo := 639058547297805216790060140815554264956929
   xHi := 653052107306669114855716801255306679293571
@@ -5054,7 +5078,7 @@ def intervals_h28_b20_9 : List IntervalCert := [
   candChoices := [some 6, none, none, none, none, none, none, none, none, none, none, none, some 13, none, none, none, none, none, none, none, none, none, none, none, none, none, some 21, none, none, none, none, none, none, none, none, none, none, some 34, none, none, none, none, none, none, none, none, none, some 48, none, none, none, none, none, none, none, none, none, some 62, none, none, none, none, none, none, some 74, none, none, none, none, none, none, some 87, none, none, none, some 100, none, none, none, some 109, none, some 119, none]
 }]
 
-def intervals_h28_b20_10 : List IntervalCert := [
+def intervals_h28_b20_20 : List IntervalCert := [
 {
   xLo := 696898287454082901628020660055467471405057
   xHi := 727752610606862265692737738164265622047201
@@ -5114,7 +5138,9 @@ def intervals_h28_b20_10 : List IntervalCert := [
   covCap := (0 : ℚ)
   jDel := 0
   candChoices := []
-},
+}]
+
+def intervals_h28_b20_21 : List IntervalCert := [
 {
   xLo := 985563009712147629857194251392420507811841
   xHi := 1172038543433181813339545382334270342692864
@@ -5176,7 +5202,7 @@ def intervals_h28_b20_10 : List IntervalCert := [
   candChoices := []
 }]
 
-def intervals_h28_b20_11 : List IntervalCert := [
+def intervals_h28_b20_22 : List IntervalCert := [
 {
   xLo := 1971126019424294950229378681439772290842625
   xHi := 2344077086866363317194080943323471960604672
@@ -5238,7 +5264,7 @@ def intervals_h28_b20_11 : List IntervalCert := [
   candChoices := []
 }]
 
-def intervals_h28_b20 : List IntervalCert := intervals_h28_b20_0 ++ intervals_h28_b20_1 ++ intervals_h28_b20_2 ++ intervals_h28_b20_3 ++ intervals_h28_b20_4 ++ intervals_h28_b20_5 ++ intervals_h28_b20_6 ++ intervals_h28_b20_7 ++ intervals_h28_b20_8 ++ intervals_h28_b20_9 ++ intervals_h28_b20_10 ++ intervals_h28_b20_11
+def intervals_h28_b20 : List IntervalCert := intervals_h28_b20_0 ++ intervals_h28_b20_1 ++ intervals_h28_b20_2 ++ intervals_h28_b20_3 ++ intervals_h28_b20_4 ++ intervals_h28_b20_5 ++ intervals_h28_b20_6 ++ intervals_h28_b20_7 ++ intervals_h28_b20_8 ++ intervals_h28_b20_9 ++ intervals_h28_b20_10 ++ intervals_h28_b20_11 ++ intervals_h28_b20_12 ++ intervals_h28_b20_13 ++ intervals_h28_b20_14 ++ intervals_h28_b20_15 ++ intervals_h28_b20_16 ++ intervals_h28_b20_17 ++ intervals_h28_b20_18 ++ intervals_h28_b20_19 ++ intervals_h28_b20_20 ++ intervals_h28_b20_21 ++ intervals_h28_b20_22
 
 def cert_h28_b20 : UnifiedCert where
   qCut := 5553492967727470354312102768816222653927344
