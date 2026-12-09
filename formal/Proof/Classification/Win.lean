@@ -19,6 +19,7 @@ open Concrete Completeness _root_.leanSphincs.Security.Graph GraphCorrectness Ta
 
 set_option backward.isDefEq.respectTransparency false
 set_option maxRecDepth 10000
+set_option linter.constructorNameAsVariable false
 attribute [local instance] Classical.propDecidable
 
 
@@ -1186,6 +1187,7 @@ theorem win_implies_bad (hb : 0 < keptHeight topLayer) (adversary : Adversary) (
       ForsCover (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining).root
         outcome reveals cacheF := by
   let : ShakeTable := SeedModel.materialTable (materialT keyOutput fixed highs remaining table)
+  unfold richProgram at hstop
   obtain ⟨hgrow, hrun, hguess⟩ := lazy_support (sampleModel keyOutput highs remaining) table _
     known prepared.2 cacheF _ entries hstop
   obtain ⟨-, hcached⟩ := lazy_cached (sampleModel keyOutput highs remaining) table _
@@ -1193,6 +1195,7 @@ theorem win_implies_bad (hb : 0 < keptHeight topLayer) (adversary : Adversary) (
   have hOnly : OnlyC (richProgram (Internalize.internalize adversary) q (truncateHash keyOutput)
       (sampleData keyOutput fixed highs remaining)) :=
     OnlyC.withReveals (OnlyC.cap (OnlyC.costGameX _ _ adversary) q)
+  unfold richProgram at hOnly
   have hshortE := costRun_entries_short _ table _ hOnly _ hrun
   have hcost := costRun_withReveals_cap_cost _ table _ q _ hrun
   -- a seed off the run's inputs: neither the material's table nor the Keccak-256 oracle depends on it
@@ -1215,6 +1218,9 @@ theorem win_implies_bad (hb : 0 < keptHeight topLayer) (adversary : Adversary) (
   set f' := sampleFn (materialT keyOutput fixed highs remaining table)
     (answersT fixed highs remaining table) (finalTable keyOutput highs remaining table cacheF) with hf'
   have hrun' := costRun_support_congr _ f' table _ _ hrun (fun input hinput => (hagree input hinput).symm)
+  rw [show withReveals (HiddenCost.cap (costGameX (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining)
+      (Internalize.internalize adversary)) q) = richProgram (Internalize.internalize adversary) q (truncateHash keyOutput)
+      (sampleData keyOutput fixed highs remaining) from rfl] at hrun'
   have hagreement := SeedModel.materialTable_agreement
     (materialT keyOutput fixed highs remaining table) seed
   have hcons := sample_consistent (materialT keyOutput fixed highs remaining table) seed

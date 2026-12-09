@@ -899,6 +899,7 @@ theorem win_implies_badA (hb : 0 < keptHeight topLayer) (adversary : Adversary) 
   have htable' : tableExtending (knownOf fixed) table = table := by
     have hag := (ForsPotential.agrees_iff_extending known table).2 htable
     exact (ForsPotential.agrees_iff_extending _ table).1 fun c v hc => hag c v (hknownOf c v hc)
+  unfold richProgram at hstop
   obtain ⟨hgrow, hrun, hguess⟩ := lazy_support (sampleModel keyOutput highs remaining) table _
     known prepared.2 cacheF _ entries hstop
   have hguessP := lazy_pairs (sampleModel keyOutput highs remaining) table _
@@ -908,6 +909,7 @@ theorem win_implies_badA (hb : 0 < keptHeight topLayer) (adversary : Adversary) 
   have hOnly : OnlyC (richProgram (Internalize.internalize adversary) q (truncateHash keyOutput)
       (sampleData keyOutput fixed highs remaining)) :=
     OnlyC.withReveals (OnlyC.cap (OnlyC.costGameX _ _ adversary) q)
+  unfold richProgram at hOnly
   have hshortE := costRun_entries_short _ table _ hOnly _ hrun
   have hcost := costRun_withReveals_cap_cost _ table _ q _ hrun
   -- a seed off the run's inputs: neither the material's table nor the Keccak-256 oracle depends on it
@@ -930,6 +932,9 @@ theorem win_implies_badA (hb : 0 < keptHeight topLayer) (adversary : Adversary) 
   set f' := sampleFn (materialT keyOutput fixed highs remaining table)
     (answersT fixed highs remaining table) (finalTable keyOutput highs remaining table cacheF) with hf'
   have hrun' := costRun_support_congr _ f' table _ _ hrun (fun input hinput => (hagree input hinput).symm)
+  rw [show withReveals (HiddenCost.cap (costGameX (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining)
+      (Internalize.internalize adversary)) q) = richProgram (Internalize.internalize adversary) q (truncateHash keyOutput)
+      (sampleData keyOutput fixed highs remaining) from rfl] at hrun'
   have hagreement := SeedModel.materialTable_agreement
     (materialT keyOutput fixed highs remaining table) seed
   have hcons := sample_consistent (materialT keyOutput fixed highs remaining table) seed

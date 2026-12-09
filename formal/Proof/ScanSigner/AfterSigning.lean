@@ -208,8 +208,8 @@ theorem finishRest_none (randomness : Randomness) (digest : MessageDigest) (budg
   obtain ⟨o3, ho3, h3⟩ := interp_bind_mem tg initial model _ _ _ _ o2 ho2
   have hr3 := no_reveals_of_false tg initial model _
     (revealsIn_sequenceDep _ fun lay => revealsIn_layerCostSearch _ _ _ _ lay) _ _ o3 ho3
-  rcases h3 with ⟨_, hn, _⟩ | ⟨found, hfound, o4, ho4, hres4, hrev4, _⟩
-  · rw [hres2, hnone] at *; simp_all
+  rcases h3 with ⟨_, _, hrest3⟩ | ⟨found, hfound, o4, ho4, hres4, hrev4, _⟩
+  · exact hrest3.1.trans hr3
   rw [hrev4, hr3, List.nil_append]
   rcases found with _ | found
   · change o4 ∈ support (interp tg initial model (pure none) _ _) at ho4

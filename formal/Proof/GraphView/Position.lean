@@ -102,11 +102,15 @@ instance positionFintype : Fintype Position where
     (Finset.univ.image fun index : Index => Position.froots index)
   complete := by
     intro p
+    simp only [Finset.mem_union, Finset.mem_image, Finset.mem_univ, true_and]
     cases p with
-    | fnode index κ level node =>
-        simp only [Finset.mem_union, Finset.mem_image, Finset.mem_univ, true_and]
-        exact Or.inl (Or.inr ⟨(index, κ, ⟨level, node⟩), rfl⟩)
-    | _ => simp
+    | chain lay tree leafIdx chainIdx step =>
+        exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl ⟨(lay, tree, leafIdx, chainIdx, step), rfl⟩))))
+    | leaf lay tree leafIdx => exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inr ⟨(lay, tree, leafIdx), rfl⟩))))
+    | node lay tree level nodeIdx => exact Or.inl (Or.inl (Or.inl (Or.inr ⟨(lay, tree, level, nodeIdx), rfl⟩)))
+    | fleaf index κ leaf => exact Or.inl (Or.inl (Or.inr ⟨(index, κ, leaf), rfl⟩))
+    | fnode index κ level node => exact Or.inl (Or.inr ⟨(index, κ, ⟨level, node⟩), rfl⟩)
+    | froots index => exact Or.inr ⟨index, rfl⟩
 
 namespace Position
 

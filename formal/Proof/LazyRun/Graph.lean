@@ -34,7 +34,10 @@ instance coordinateFintype : Fintype Coordinate where
       Coordinate.fors x.1 x.2.1 x.2.2.1 x.2.2.2)
   complete := by
     intro p
-    cases p <;> simp
+    simp only [Finset.mem_union, Finset.mem_image, Finset.mem_univ, true_and]
+    cases p with
+    | chain lay tree leaf chainIdx position => exact Or.inl ⟨(lay, tree, leaf, chainIdx, position), rfl⟩
+    | fors index κ leaf position => exact Or.inr ⟨(index, κ, leaf, position), rfl⟩
 
 inductive Address where
   | chain (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex) (chainIdx : ChainIndex)
@@ -49,7 +52,10 @@ instance addressFintype : Fintype Address where
     (Finset.univ.image fun x : Index × FTree × FLeaf => Address.fleaf x.1 x.2.1 x.2.2)
   complete := by
     intro p
-    cases p <;> simp
+    simp only [Finset.mem_union, Finset.mem_image, Finset.mem_univ, true_and]
+    cases p with
+    | chain lay tree leaf chainIdx step => exact Or.inl ⟨(lay, tree, leaf, chainIdx, step), rfl⟩
+    | fleaf index κ leaf => exact Or.inr ⟨(index, κ, leaf), rfl⟩
 
 def Address.position : Address → Position
   | .chain lay tree leaf chainIdx step => .chain lay tree leaf chainIdx step
