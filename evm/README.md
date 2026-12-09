@@ -1,4 +1,4 @@
-These EVM tools take the parameters from [scripts/scheme.py](scripts/scheme.py). After a change (Python needs pycryptodome):
+These EVM tools take the parameters from [scripts/scheme.py](../scripts/scheme.py). After a change (Python needs pycryptodome):
 
 ```sh
 python3 scripts/check.py --write     # the verifier, its tests, the statements Lean checks
