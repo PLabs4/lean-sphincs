@@ -8,11 +8,11 @@ public import Proof.Unified.Bellman
 /-! Per-class step inequalities for `coreWeight` and `(Armed, contactCount)`:
   - `coreWeight_record_fleaf_fresh`
   - `coreWeight_readOutside_other`
-  - `coreWeight_readOutside_fleaf_tracked` / `coreWeight_readOutside_fleaf_untracked`
+  - `coreWeight_readOutside_fleaf_tracked` / `coreWeight_store_fleaf_untracked`
   - `coreWeight_readOutside_isA`
-  - `coreWeight_readOutside_isB_aans` / `coreWeight_readOutside_isB_bad` / `coreWeight_readOutside_isB_contact`
-  - `coreWeight_readOutside_isEnc_armed` / `coreWeight_readOutside_isEnc_unarmed`
-  - `coreWeight_calm_signCostSource` (exact martingale on honest signing). -/
+  - `coreWeight_readOutside_isB`
+  - `coreWeight_readOutside_isEnc`
+then the same for `coreWeightB` (`ccFactor`), and the bounds `CoreLB` and `JointDebtBound`. -/
 
 open OracleComp OracleSpec ENNReal
 

@@ -9,8 +9,8 @@ floor(l / 136) + 1 of them, and SHAKE256 one more per further 136 bytes of outpu
 
 A key keeps a subtree of 2^b leaves of the top layer (the nodes above it are pseudorandom surrogates) and grinds
 the randomizer of a signature until its index lands in it, 2^(TOP - b) attempts on average, one permutation each; the
-two lower trees of a signature are rebuilt when it is made. The signing costs assume a cache of tree nodes
-(PROFILES); the lifetimes are the limits formal/ proves (LIMITS).
+two lower trees of a signature are rebuilt when it is made. As in Scheme/Spec.lean, the signer keeps every node of
+its kept subtree and the surrogates above it (`state_bytes`); the lifetimes are the limits formal/ proves (LIMITS).
 """
 
 import json
@@ -38,11 +38,10 @@ assert CHAIN_LENGTH ** (CHAINS - 1) < 2 ** (8 * N) <= CHAIN_LENGTH**CHAINS
 ADRS = 22   # bytes of FIPS 205's compressed address (ADRSc)
 RATE = 136  # bytes Keccak-256 (and SHAKE256) absorbs per Keccak-f permutation
 
-# The two pruning profiles: the height b of the subtree of the top layer a key keeps, and the cache of tree nodes its
-# signing cost assumes, in KiB (the whole top layer, 2^(TOP + 1) - 1 nodes of 18 bytes, is ~9 MiB).
+# The two pruning profiles: the height b of the subtree of the top layer a key keeps.
 PROFILES = [
-    dict(name="standard users", kept=STANDARD, cache_kib=16),
-    dict(name="automated users", kept=AUTOMATED, cache_kib=9 * 1024),
+    dict(name="standard users", kept=STANDARD),
+    dict(name="automated users", kept=AUTOMATED),
 ]
 # The signature limits proved in Lean at 143 bits, by profile (formal/Statements/Security.lean: the theorems
 # unforgeabilityStandardUsers and unforgeabilityAutomatedUsers); formal/StatementsCheck.lean, which scripts/check.py writes, states them to Lean.
@@ -136,21 +135,10 @@ def keygen_calls(b):
     return 1 + 2**b * leaf + (2**b - 1) + (1 if b < TOP else 0) + (TOP - b)
 
 
-def tree_cost(height, cache_nodes):
-    """Per-signature work for the path in a tree of 2^height leaves with a cache of that many nodes: the best of
-    keeping one level c (rebuild the 2^c leaves below the cached node, hash the cached level up) or keeping every
-    level >= c. The subtree below the cached node is rebuilt up to its two top nodes: its root is the cached
-    node. (The surrogates above a kept subtree are not counted: one SHAKE256 call for the TOP - b of them.)"""
-    if 2 ** (height + 1) - 1 <= cache_nodes:
-        return 0
-    best = 2**height * LEAF + (2**height - 2) * NODE
-    for c in range(1, height + 1):
-        below = 2**c * LEAF + (2**c - 2) * NODE
-        if 2 ** (height - c + 1) - 1 <= cache_nodes:
-            best = min(best, below)
-        if 2 ** (height - c) <= cache_nodes:
-            best = min(best, below + max(0, 2 ** (height - c) - 2) * NODE)   # up to the root's two children
-    return best
+def state_bytes(b):
+    """Bytes of tree nodes the signer keeps (Scheme/Spec.lean, `SecretKey`): every node of its kept subtree,
+    2^(b + 1) - 1 of them, and the TOP - b surrogates above it."""
+    return (2 ** (b + 1) - 1 + TOP - b) * N
 
 
 def grind(b):
@@ -158,12 +146,11 @@ def grind(b):
     return 2 ** (TOP - b) * DIGEST
 
 
-def sign(b, cache_bytes):
-    """Expected permutations of one signature of a key that keeps 2^b leaves of the top layer, with a cache of
-    tree nodes: the randomizer, the grinding (a digest per attempt), the FORS instance, the two lower trees rebuilt, a WOTS+C signature per layer
-    and the path in the kept subtree."""
-    return (RND + grind(b) + FORS_SIGN + LOWER_TREES + len(LAYERS) * WOTS_SIGN
-            + tree_cost(b, cache_bytes // N))
+def sign(b):
+    """Expected permutations of one signature of a key that keeps 2^b leaves of the top layer: the randomizer, the
+    grinding (a digest per attempt), the FORS instance, the two lower trees rebuilt and a WOTS+C signature per layer.
+    The path in the kept subtree is read from the signer's state (`state_bytes`)."""
+    return RND + grind(b) + FORS_SIGN + LOWER_TREES + len(LAYERS) * WOTS_SIGN
 
 
 # ---------------------------------------------------------------- the EVM
@@ -193,8 +180,8 @@ def main():
         b = p["kept"]
         print(f"{p['name']}, 2^{b} top leaves: {LIMITS[b]:,} signatures at {BITS} bits (proved in Lean); "
               f"key generation {keygen(b):,} permutations in {keygen_calls(b):,} hash calls; "
-              f"signing {math.ceil(sign(b, p['cache_kib'] * 1024)):,} ({p['cache_kib']} KiB cache; grinding {grind(b):,}, "
-              f"lower trees {LOWER_TREES:,})")
+              f"signing {math.ceil(sign(b)):,} (grinding {grind(b):,}, lower trees {LOWER_TREES:,}), "
+              f"keeping {state_bytes(b):,} bytes of tree nodes")
 
 
 if __name__ == "__main__":
