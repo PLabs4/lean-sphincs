@@ -44,7 +44,8 @@ def SIG : ℕ := N + K * (A + 1) * N + (LAYERS.map fun h ↦ 4 + V * N + h * N).
 /-- The two searches of the signer stop after this many attempts. -/
 def ATTEMPTS : ℕ := 2 ^ 32
 
-/-- A pruning profile: the signer keeps the first `2^b` leaves of the top tree. -/
+/-- A pruning profile: the signer keeps the first `2^b` leaves of the top tree, an idea from Conduition
+([hypertree pruning](https://github.com/conduition/hypertree-pruning-paper)). -/
 inductive Profile where
   | standard
   | automated
