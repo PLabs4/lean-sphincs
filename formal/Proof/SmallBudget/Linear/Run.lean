@@ -6,7 +6,7 @@ public import Proof.SmallBudget.Linear.Payments
 
 @[expose] public section
 
-/-! The linear potential on the interpreted comparison: every step keeps the potential in expectation while
+/-! The linear potential on the interpreted comparison: every hash query keeps the potential in expectation while
 paying the digest baseline, the invariant is preserved, and the final payoff is at most the potential. -/
 
 open OracleComp OracleSpec ENNReal
@@ -62,7 +62,7 @@ section Model
 
 variable (M : HiddenRows.Model HashInput HashOutput Address Coordinate)
   (hMp : M.parse = HiddenGraph.parse K.p (candidateActive))
-  (hMi : M.incoming = Address.inputCoordinate) (hMo : M.outgoing = Address.outputCoordinate)
+  (hMi : M.incoming = Address.inputCoordinate)
 
 include hMp hMi in
 theorem inv_step (input : (SourceCostSpec HashInput HashOutput Coordinate).Domain) (s : St) (hinv : K.Inv s) :
@@ -76,9 +76,12 @@ theorem inv_step (input : (SourceCostSpec HashInput HashOutput Coordinate).Domai
     cases hp : M.parse bytes with
     | none =>
         rw [lazyStep_unparsed M bytes s hp] at hr
-        refine K.inv_read hinv bytes (fun q hq _ => ?_) r hr
-        rw [← hMp, hp] at hq
-        cases hq
+        rcases unparsedStep_support M bytes _ s r hr with hr | hr
+        · refine K.inv_read hinv bytes (fun q hq _ => ?_) r hr
+          rw [← hMp, hp] at hq
+          cases hq
+        · rw [hr]
+          exact hinv
     | some q =>
         have hq : HiddenGraph.parse K.p (candidateActive) bytes = some q := by rw [← hMp, hp]
         have huniq : ∀ q', HiddenGraph.parse K.p (candidateActive) bytes = some q' → q' = q :=
@@ -124,25 +127,31 @@ theorem stepBytes (tg' : Targeting HashInput HashOutput Coordinate) (hdig : tg'.
     ((K.withRho σ).vrate_ge hN.high s).trans ((K.withRho σ).vrate_le_rate s)
   have hle : K.pot y' s ≤ K.pot y' s + ν * (K.withRho σ).rate s := le_self_add
   rw [digestCount_bytes, hdig, payment_eq, costStep_inl]
+  have hpay : K.pot y' s + ν * ENNReal.ofReal σ * (if ForsSigner.IsMsgInput bytes then 1 else 0) ≤
+      K.pot y' s + ν * (K.withRho σ).rate s := by
+    refine add_le_add le_rfl ?_
+    rw [mul_assoc]
+    refine mul_le_mul_of_nonneg_left ?_ bot_le
+    split_ifs
+    · rw [mul_one]; exact hrate
+    · rw [mul_zero]; exact bot_le
   cases hp : M.parse bytes with
   | none =>
       rw [lazyStep_unparsed M bytes s hp]
-      cases hc : s.cache bytes with
-      | some u =>
-          rw [readOutside_cached bytes s u hc, OracleComp.tsum_prEvent_pure_mul]
-          show K.pot y' s + _ ≤ _
-          refine add_le_add le_rfl ?_
-          rw [mul_assoc]
-          refine mul_le_mul_of_nonneg_left ?_ bot_le
-          split_ifs
-          · rw [mul_one]; exact hrate
-          · rw [mul_zero]; exact bot_le
-      | none =>
-          by_cases hd : ForsSigner.IsMsgInput bytes
-          · rw [ite_eq_left hd, mul_one]
-            exact K.fresh_digest hN hmsg hinv hc hd
-          · rw [ite_eq_right hd, mul_zero, add_zero]
-            exact K.fresh_zero hN hxr hY hsec hinv hc
+      rcases unparsedStep_cases M bytes s.known s with hstep | ⟨answer, hstep⟩
+      · rw [hstep]
+        cases hc : s.cache bytes with
+        | some u =>
+            rw [readOutside_cached bytes s u hc, OracleComp.tsum_prEvent_pure_mul]
+            exact hpay
+        | none =>
+            by_cases hd : ForsSigner.IsMsgInput bytes
+            · rw [ite_eq_left hd, mul_one]
+              exact K.fresh_digest hN hmsg hinv hc hd
+            · rw [ite_eq_right hd, mul_zero, add_zero]
+              exact K.fresh_zero hN hxr hY hsec hinv hc
+      · rw [hstep, OracleComp.tsum_prEvent_pure_mul]
+        exact hpay
   | some q =>
       have hq : HiddenGraph.parse K.p (candidateActive) bytes = some q := by rw [← hMp, hp]
       have hd : ¬ForsSigner.IsMsgInput bytes := fun hd => by
@@ -169,54 +178,6 @@ theorem stepBytes (tg' : Targeting HashInput HashOutput Coordinate) (hdig : tg'.
                 rw [readOutside_cached bytes s u hc, OracleComp.tsum_prEvent_pure_mul]
                 exact hle
             | none => exact K.fresh_zero hN hxr hY hsec hinv hc
-
-include hMp hMi hMo in
-/-- One step keeps the potential in expectation while paying the digest baseline. -/
-theorem step (tg' : Targeting HashInput HashOutput Coordinate) (hdig : tg'.digest = ForsSigner.IsMsgInput)
-    {total : ℕ} (hN : Numeric K.ρ ((total : ℝ) / 2 ^ digestBits))
-    (hsec : ∀ x, SecondOrderInput K.p K.R x → K.tg.kind x = .none)
-    (hmsg : ∀ x, ForsSigner.IsMsgInput x → K.tg.kind x = .none)
-    (input : (SourceCostSpec HashInput HashOutput Coordinate).Domain) (budget : ℕ) (s : St) (hinv : K.Inv s)
-    (hcost : sourceCost input ≤ budget) :
-    ∑' r, Pr{let x ← costStep M input s}[x = r] * K.potCap total (budget - sourceCost input) r.2 +
-      ENNReal.ofReal (K.ρ / 2 ^ digestBits) * digestCount tg' (recorded input) ≤ K.potCap total budget s := by
-  unfold potCap
-  by_cases hb : budget ≤ total
-  swap
-  · rw [ite_eq_right hb]
-    exact le_top
-  rw [ite_eq_left hb]
-  have hpot : ∀ r : (SourceCostSpec HashInput HashOutput Coordinate).Range input × St,
-      (if budget - sourceCost input ≤ total then K.pot (budget - sourceCost input) r.2 else ⊤) =
-        K.pot (budget - sourceCost input) r.2 := fun r => ite_eq_left ((Nat.sub_le _ _).trans hb)
-  simp only [hpot]
-  have hxr : (0 : ℝ) ≤ (total : ℝ) / 2 ^ digestBits := by positivity
-  rcases input with (draw | (bytes | c)) | amount
-  · have hrec : digestCount tg' (recorded (D := HashInput) (R := HashOutput) (ι := Coordinate)
-        (.inl (.inl draw))) = 0 := rfl
-    rw [hrec, Nat.cast_zero, mul_zero, add_zero, costStep_inl, lazyStep_draw, OracleComp.tsum_prEvent_map_mul]
-    simp only [sourceCost, Nat.sub_zero]
-    rw [ENNReal.tsum_mul_right]
-    exact mul_le_of_le_one_left' (OracleComp.tsum_prEvent_le_one _)
-  · have hcost1 : sourceCost (D := HashInput) (R := HashOutput) (ι := Coordinate) (.inl (.inr (.inl bytes))) = 1 :=
-      rfl
-    rw [hcost1] at hcost ⊢
-    obtain ⟨y', rfl⟩ : ∃ y', budget = y' + 1 := ⟨budget - 1, by omega⟩
-    rw [Nat.add_sub_cancel]
-    have hY : (y' : ℝ≥0∞) * ν ≤ ENNReal.ofReal ((total : ℝ) / 2 ^ digestBits) := budget_le_x (by omega)
-    have h := K.stepBytes M hMp hMi tg' hdig hN.toS hxr hY hsec hmsg bytes s hinv
-    rwa [withRho_self, ← pot_succ] at h
-  · have hrec : digestCount tg' (recorded (D := HashInput) (R := HashOutput) (ι := Coordinate)
-        (.inl (.inr (.inr c)))) = 0 := rfl
-    rw [hrec, Nat.cast_zero, mul_zero, add_zero, costStep_inl, lazyStep_reveal]
-    simp only [sourceCost, Nat.sub_zero]
-    exact K.sample_mean budget s c
-  · have hrec : digestCount tg' (recorded (D := HashInput) (R := HashOutput) (ι := Coordinate) (.inr amount)) = 0 :=
-      rfl
-    rw [hrec, Nat.cast_zero, mul_zero, add_zero]
-    change ∑' r, Pr{let x ← ((pure ((), s) : ProbComp _))}[x = r] * _ ≤ _
-    rw [OracleComp.tsum_prEvent_pure_mul]
-    exact K.pot_mono (Nat.sub_le _ _) s
 
 end Model
 

@@ -61,6 +61,14 @@ theorem coordinates_input (address : Address) :
       simp [input, Address.inputCoordinate, Address.position, coordinates, canonicalGraphInput,
         canonicalGraphSlots, Position.domain]
 
+/-- The canonical input of a FORS node of height 1 is the pair input of the two leaf values below it. -/
+theorem canonicalGraphInput_pair (index : Index) (κ : FTree) (nd : PairIndex) :
+    canonicalGraphInput parameter otsSecret ftsSecret (pairPosition index κ nd) labels =
+      pairInput parameter index κ nd (coordinates otsSecret ftsSecret labels (.fors index κ (pairLeft nd) 1))
+        (coordinates otsSecret ftsSecret labels (.fors index κ (pairRight nd) 1)) := by
+  simp [canonicalGraphInput, canonicalGraphSlots, pairInput, pairPosition, pairLevel, Position.children,
+    coordinates, pairLeft, pairRight]
+
 attribute [local irreducible] canonicalGraphInput canonicalGraphSlots
 
 theorem programGraphCache_preserves_label (positions : List Position) (cache : QueryCache HashSpec)

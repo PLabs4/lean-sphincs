@@ -6,7 +6,7 @@ public import Proof.LargeBudget.Covers
 @[expose] public section
 
 /-! The near H-term certificate. The per-index near value is dominated by a convex increasing table `n̄`
-(extended linearly beyond `n1`) above `k κ Ψ1(n)^(k-1)` and the cap `k κ`; the near H-term at every
+(extended linearly beyond `n1`) above `k κ Ψ1(n)^k` and the cap `k κ`; the near H-term at every
 budget is then at most `L E_μ[n̄]`, `L = 2^subtreeHeight` the number of indices. -/
 
 open ENNReal NNReal
@@ -52,15 +52,15 @@ theorem avgN_near_le {H b k a : ℕ} (hH : totalHeight = H) (hb : subtreeHeight 
   · rw [leafQ_of_lt (by omega), avgN_const_mul, avgN_yN, hcard]
     have hP1 := Ψ1R_le_tab n (by omega)
     have hΨ1 : 0 ≤ Ψ1R n := avgNR_nonneg coverAvg_nonneg n 0
-    have hterm : ENNReal.ofReal (Ψ1R n) ^ (forsTrees - 1) ≤
-        ENNReal.ofReal ((((P1tab forsHeight).getD n 0 ^ (forsTrees - 1) : ℚ)) : ℝ) := by
+    have hterm : ENNReal.ofReal (Ψ1R n) ^ forsTrees ≤
+        ENNReal.ofReal ((((P1tab forsHeight).getD n 0 ^ forsTrees : ℚ)) : ℝ) := by
       rw [← ENNReal.ofReal_pow hΨ1]
       apply ENNReal.ofReal_le_ofReal
       push_cast
-      exact pow_le_pow_left₀ hΨ1 hP1 (forsTrees - 1)
-    calc κE * ((forsTrees : ℝ≥0∞) * ENNReal.ofReal (Ψ1R n) ^ (forsTrees - 1))
+      exact pow_le_pow_left₀ hΨ1 hP1 forsTrees
+    calc κE * ((forsTrees : ℝ≥0∞) * ENNReal.ofReal (Ψ1R n) ^ forsTrees)
         ≤ κE * ((forsTrees : ℝ≥0∞) *
-            ENNReal.ofReal ((((P1tab forsHeight).getD n 0 ^ (forsTrees - 1) : ℚ)) : ℝ)) :=
+            ENNReal.ofReal ((((P1tab forsHeight).getD n 0 ^ forsTrees : ℚ)) : ℝ)) :=
           mul_le_mul_right (mul_le_mul_right hterm _) _
       _ = ENNReal.ofReal ((nBound H forsTrees forsHeight n : ℚ) : ℝ) := by
           rw [hκE, ← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (by positivity),

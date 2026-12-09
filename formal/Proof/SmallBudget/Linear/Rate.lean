@@ -146,7 +146,7 @@ theorem arithB (s : St) {l : OtsKey} (hl : Retained l) (i : ChainIndex) (v : Dig
     rw [ite_eq_right hobs, add_zero]
     by_cases ha : K.Armed s
     · rw [ite_eq_left ha, zero_add]
-      calc g + Y * numChains ≤ 1 + 1 := add_le_add hg (by rw [mul_comm]; exact arith_smallS hN hxr hY)
+      calc g + Y * numChains ≤ 1 + 1 := add_le_add hg (by rw [mul_comm]; exact arith_smallS hN hY)
         _ = K.vrate s := by rw [K.vrate_armed ha, one_add_one_eq_two]
         _ ≤ _ := K.vrate_le_rate s
     · rw [ite_eq_right ha]

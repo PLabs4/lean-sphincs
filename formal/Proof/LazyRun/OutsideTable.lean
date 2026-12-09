@@ -69,7 +69,10 @@ theorem outside_stopped_hash {α : Type} (bytes : HashInput)
       (let ordinary := HiddenOutside.outsideRead bytes cache >>= fun result =>
           HiddenOutside.stopped model table (next result.1) known result.2
       match model.parse bytes with
-      | none => ordinary
+      | none =>
+          if HiddenRows.PairStop model table known bytes then pure none
+          else (HiddenRows.pairAnswer model table bytes).elim ordinary
+            fun answer => HiddenOutside.stopped model table (next answer) known cache
       | some query =>
           if known (model.incoming query.1) = none ∧ query.2 = table (model.incoming query.1) then
             pure none
@@ -82,8 +85,15 @@ theorem outside_stopped_hash {α : Type} (bytes : HashInput)
   rfl
 
 theorem rows_answer_none (outside : HashInput → HashOutput) (bytes : HashInput)
-    (h : model.parse bytes = none) : HiddenRows.answer model table outside bytes = outside bytes := by
-  simp [HiddenRows.answer, h]
+    (h : model.parse bytes = none) (hanswer : HiddenRows.pairAnswer model table bytes = none) :
+    HiddenRows.answer model table outside bytes = outside bytes := by
+  simp [HiddenRows.answer, h, hanswer]
+
+theorem rows_answer_pair (outside : HashInput → HashOutput) (bytes : HashInput)
+    (h : model.parse bytes = none) (answer : HashOutput)
+    (hanswer : HiddenRows.pairAnswer model table bytes = some answer) :
+    HiddenRows.answer model table outside bytes = answer := by
+  simp [HiddenRows.answer, h, hanswer]
 
 theorem rows_answer_match (outside : HashInput → HashOutput) (bytes : HashInput)
     (query : A × Digest) (h : model.parse bytes = some query)
@@ -185,9 +195,19 @@ theorem evalDist_stopped_lazy {α : Type}
         rw [outside_stopped_hash]
         cases hp : model.parse bytes with
         | none =>
-            simp only [rows_answer_none model table _ bytes hp]
-            exact evalDist_ordinary_step model table bytes hlong next known cache
-              fun answer cache' => ih answer (hnext answer) known cache'
+            dsimp only
+            by_cases hstop : HiddenRows.PairStop model table known bytes
+            · simp only [hstop, ↓reduceIte, map_pure]
+              exact OracleComp.EvalDistEq.bind_const _ _
+            · simp only [hstop, ↓reduceIte]
+              cases hanswer : HiddenRows.pairAnswer model table bytes with
+              | none =>
+                  simp only [rows_answer_none model table _ bytes hp hanswer, Option.elim_none]
+                  exact evalDist_ordinary_step model table bytes hlong next known cache
+                    fun answer cache' => ih answer (hnext answer) known cache'
+              | some answer =>
+                  simp only [rows_answer_pair model table _ bytes hp answer hanswer, Option.elim_some]
+                  exact ih answer (hnext answer) known cache
         | some query =>
             dsimp only
             by_cases hstop : known (model.incoming query.1) = none ∧ query.2 = table (model.incoming query.1)

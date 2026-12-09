@@ -186,7 +186,12 @@ theorem presample_ordinaryStep {γ : Type} (x bytes : D) (state : DebtState D R 
   cases hp : model.parse bytes with
   | none =>
       simp only [ordinaryStep, hp]
-      exact presample_readOutside x bytes state next
+      cases hka : knownAnswer model state.known bytes with
+      | none =>
+          simp only [unparsedStep, hka]
+          exact presample_readOutside x bytes state next
+      | some answer =>
+          simp only [unparsedStep, hka, pure_bind, EvalDistEq.refl]
   | some query =>
       cases hk : state.known (model.incoming query.1) with
       | none =>

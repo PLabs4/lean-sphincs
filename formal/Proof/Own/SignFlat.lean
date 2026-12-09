@@ -219,7 +219,7 @@ omit [Fintype ι] in
 /-- A replayed hash computation leaves the state unchanged: every query of the recorded run is unparsed and
 cached in the state, whether the replay ends or is aborted. -/
 theorem interp_liftHash_replay_unchanged [DecidableEq D] {α : Type} (c : OracleComp (D →ₒ R) α)
-    (hrow : c.IsQueryBoundP (fun x => model.parse x ≠ none) 0) :
+    (hrow : c.IsQueryBoundP (fun x => ¬model.Plain x) 0) :
     ∀ (cache0 : QueryCache (D →ₒ R)), ∀ r ∈ support ((simulateQ (randomOracle (spec := D →ₒ R)) c).run cache0),
       ∀ budget (s : DebtState D R ι), (∀ x v, r.2 x = some v → s.cache x = some v) →
         ∀ out ∈ support (interp tg initial model (liftM c : OracleComp (SourceCostSpec D R ι) α) budget s),
@@ -232,16 +232,15 @@ theorem interp_liftHash_replay_unchanged [DecidableEq D] {α : Type} (c : Oracle
   | query_bind t next ih =>
       intro cache0 r hr budget s hcache out hout
       rw [isQueryBoundP_query_bind_iff] at hrow
-      have hparse : model.parse t = none := by
+      have hparse : model.Plain t := by
         rcases hrow.1 with h | h
         · exact Classical.not_not.mp h
         · exact absurd h (lt_irrefl 0)
-      have hnext : ∀ u, (next u).IsQueryBoundP (fun x => model.parse x ≠ none) 0 := by
+      have hnext : ∀ u, (next u).IsQueryBoundP (fun x => ¬model.Plain x) 0 := by
         intro u
         have := hrow.2 u
-        split_ifs at this with hq
-        · exact absurd hparse hq
-        · exact this
+        split_ifs at this
+        exact this
       rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, support_bind] at hr
       obtain ⟨a, ha, hr⟩ := Set.mem_iUnion₂.1 hr
       change a ∈ support ((randomOracle (spec := D →ₒ R) t).run cache0) at ha
@@ -261,8 +260,7 @@ theorem interp_liftHash_replay_unchanged [DecidableEq D] {α : Type} (c : Oracle
           (liftM (next u) : OracleComp (SourceCostSpec D R ι) α)) budget s) at hout
       rw [interp_ordinary] at hout
       split_ifs at hout with h1
-      · rw [ordinaryStep, hparse] at hout
-        simp only at hout
+      · rw [ordinaryStep_plain _ _ _ _ (hparse)] at hout
         rw [readOutside_cached t s a.1 hst, pure_bind, support_map] at hout
         obtain ⟨o, ho, rfl⟩ := hout
         exact ih a.1 (hnext a.1) a.2 r hr (budget - 1) s hcache o ho
@@ -388,20 +386,20 @@ leaves the state unchanged, whether it ends or is aborted. -/
 theorem layerSearch_state (index : Index) (lay : Layer) (budget : ℕ) (s : State)
     (hprep : Prepared prepared.2 s)
     (out : Run HashInput Coordinate (Option (Counter × Encoding)) × State)
-    (hout : out ∈ support (interp tg prepared.2 (sampleModel keyOutput highs)
+    (hout : out ∈ support (interp tg prepared.2 (sampleModel keyOutput highs remaining)
       (liftM (layerSearch (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining) index lay) :
         OracleComp CostSpec (Option (Counter × Encoding))) budget s)) : out.2 = s := by
-  set model := sampleModel keyOutput highs
+  set model := sampleModel keyOutput highs remaining
   obtain ⟨c0, r, hr, -, hr2⟩ := preparation_parts keyOutput fixed highs remaining prepared hprepared
     (keyAt index lay)
   have hout' : out ∈ support (interp tg prepared.2 model
       (liftM (ReferenceChoice.search (truncateHash keyOutput) lay (treeIndexAt index lay)
         (leafIndexAt index lay) (keyMessages (sampleData keyOutput fixed highs remaining) (keyAt index lay))
         encodingAttemptLimit 0) : OracleComp CostSpec _) budget s) := hout
-  have hrow := noQ_search (bad := fun x => model.parse x ≠ none)
+  have hrow := noQ_search (bad := fun x => ¬model.Plain x)
     (truncateHash keyOutput) lay (treeIndexAt index lay) (leafIndexAt index lay)
     (keyMessages (sampleData keyOutput fixed highs remaining) (keyAt index lay))
-    (fun counter h => h (not_row_encoding keyOutput highs _ _ _ _ _)) encodingAttemptLimit 0
+    (fun counter h => h (plain_encoding keyOutput highs _ _ _ _ _)) encodingAttemptLimit 0
   exact interp_liftHash_replay_unchanged (D := HashInput) (R := HashOutput) tg prepared.2 model
     (ReferenceChoice.search (truncateHash keyOutput) lay (treeIndexAt index lay) (leafIndexAt index lay)
       (keyMessages (sampleData keyOutput fixed highs remaining) (keyAt index lay)) encodingAttemptLimit 0 :
@@ -413,19 +411,19 @@ include hprepared in
 raise in expectation a potential that neither the message-digest queries nor the reveals raise. -/
 theorem flat_sign_sample {Inv : State → Prop} {Φ : State → ℝ≥0∞}
     (hinv : ∀ input state, Inv state →
-      ∀ result ∈ support (costStep (sampleModel keyOutput highs) input state), Inv result.2)
+      ∀ result ∈ support (costStep (sampleModel keyOutput highs remaining) input state), Inv result.2)
     (hkeep : ∀ state, Inv state → Prepared prepared.2 state)
     (hdigest : ∀ x, IsMsgInput x → ∀ state, Inv state →
-      ∑' r, Pr{let y ← ordinaryStep (sampleModel keyOutput highs) x state.known state}[y = r] * Φ r.2 ≤
+      ∑' r, Pr{let y ← ordinaryStep (sampleModel keyOutput highs remaining) x state.known state}[y = r] * Φ r.2 ≤
         Φ state)
     (hreveal : ∀ c state, Inv state →
       ∑' r, Pr{let y ← sampleCoordinate c state}[y = r] * Φ r.2 ≤ Φ state)
     (message : Message) :
-    Flat tg prepared.2 (sampleModel keyOutput highs) Inv Φ
+    Flat tg prepared.2 (sampleModel keyOutput highs remaining) Inv Φ
       (signCostSource (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining) message) :=
-  flat_signCostSource tg prepared.2 (sampleModel keyOutput highs) (truncateHash keyOutput)
+  flat_signCostSource tg prepared.2 (sampleModel keyOutput highs remaining) (truncateHash keyOutput)
     (sampleData keyOutput fixed highs remaining) hinv hdigest hreveal
-    (fun index lay => flat_of_state_eq tg prepared.2 (sampleModel keyOutput highs) Inv Φ _
+    (fun index lay => flat_of_state_eq tg prepared.2 (sampleModel keyOutput highs remaining) Inv Φ _
       fun budget state hs out hout => layerSearch_state keyOutput fixed highs remaining prepared hprepared tg
         index lay budget state (hkeep state hs) out hout)
     message

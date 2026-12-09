@@ -23,44 +23,6 @@ set_option maxRecDepth 10000
 set_option linter.unusedSectionVars false
 attribute [local instance] Classical.propDecidable
 
-theorem exposeR_known : ∀ (cs : List Coordinate) (known k : Knowledge Coordinate),
-    k ∈ support (exposeR cs known) →
-      (∀ c v, known c = some v → k c = some v) ∧ ∀ c ∈ cs, k c ≠ none
-  | [], known, k, hk => by
-      rw [exposeR, support_pure, Set.mem_singleton_iff] at hk
-      subst hk
-      exact ⟨fun _ _ h => h, fun _ h => absurd h List.not_mem_nil⟩
-  | c :: cs, known, k, hk => by
-      rw [exposeR, mem_support_bind_iff] at hk
-      obtain ⟨r, hr, hk⟩ := hk
-      obtain ⟨ih1, ih2⟩ := exposeR_known cs r.2 k hk
-      cases hc : known c with
-      | some v₀ =>
-          have hr' := randomOracle_run_some known c v₀ hc r hr
-          subst hr'
-          refine ⟨ih1, fun c' hc' => ?_⟩
-          rcases List.mem_cons.1 hc' with rfl | hc'
-          · rw [ih1 _ v₀ hc]
-            simp
-          · exact ih2 c' hc'
-      | none =>
-          have hr' := randomOracle_run_none known c hc r hr
-          have hself : r.2 c = some r.1 := by
-            rw [HiddenDebt.randomOracle_known_support known c r hr]
-            simp
-          refine ⟨fun c' v h => ih1 c' v ?_, fun c' hc' => ?_⟩
-          · have hne : c' ≠ c := by
-              rintro rfl
-              rw [hc] at h
-              cases h
-            rw [hr' c' hne]
-            exact h
-          · rcases List.mem_cons.1 hc' with rfl | hc'
-            · rw [ih1 _ _ hself]
-              simp
-            · exact ih2 c' hc'
-
-
 /-- The first-order targeting of the small-budget route: the sample's targets, removed at second-order inputs. -/
 noncomputable def targetingA (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
     (remaining : RemainingOutputs) (results : OtsKey → Option (Counter × Encoding)) :
@@ -119,8 +81,7 @@ theorem inv_start (hknown : known ∈ support (exposeR (aboveList prepared.1)
     (ctxA keyOutput fixed highs remaining prepared known ρ).Inv (DebtState.start prepared.2 known) where
   prepared := fun _ _ h => h
   anchored c hc := by
-    obtain ⟨-, hlist⟩ := exposeR_known _ _ _ hknown
-    have hne : known c ≠ none := hlist c (mem_aboveList.2 hc)
+    have hne : known c ≠ none := ((exposeR_known_all _ _ _ hknown).2 c).2 (Or.inr (mem_aboveList.2 hc))
     obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.1 hne
     change known c = some ((known c).getD 0)
     rw [hv]

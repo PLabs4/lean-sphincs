@@ -98,7 +98,7 @@ section Inv
 variable {K : Ctx} {data : PublicData} {Qtot : ℕ} {model : HiddenRows.Model HashInput HashOutput Address Coordinate}
 
 theorem binvF_withPair (hMp : model.parse = HiddenGraph.parse K.p (candidateActive))
-    (hparse : ∀ p call, model.parse (pblk K.p data p call) = none)
+    (hparse : ∀ p call, model.Plain (pblk K.p data p call))
     {y : ℕ} {s : State} {P : List Pair} {Ms : List Message} {L : QueryLog SigningSpec} {d : Multiset View}
     {R : List Coordinate}
     (hB : BInvF K data Qtot model s P Ms L d R (y + 1)) {p : Pair}
@@ -134,7 +134,7 @@ theorem binvF_ordinary (hMp : model.parse = HiddenGraph.parse K.p (candidateActi
 /-- The invariants after a signing call on a fresh message, at the same level. -/
 theorem binvF_sign (hMp : model.parse = HiddenGraph.parse K.p (candidateActive))
     (hMi : model.incoming = Address.inputCoordinate)
-    (hparse : ∀ p call, model.parse (pblk K.p data p call) = none) (m : Message)
+    (hparse : ∀ p call, model.Plain (pblk K.p data p call)) (m : Message)
     (budget y : ℕ) {s : State} {P : List Pair} {Ms : List Message} {L : QueryLog SigningSpec}
     {d : Multiset View} {R : List Coordinate}
     (hB : BInvF K data Qtot model s P Ms L d R y) (hm : ∀ entry ∈ L, entry.1 ≠ m)
@@ -162,7 +162,7 @@ theorem binvF_start (hclean : ∀ p call, K.initial (pblk K.p data p call) = non
     BInvF K data total model (DebtState.start K.initial known) [] [] [] 0 [] total :=
   ⟨hinv, start_pinv K.p data K.initial hclean known,
     ⟨List.nodup_nil, fun m ρ h => absurd (hclean (m, ρ) firstCall) h⟩,
-    (fun i κ l q h => by cases h),
+    (fun i κ l h => by cases h),
     countInvOwn_start K.initial hclean known total, guessCached_start K.initial model known,
     (fun c h => by cases h)⟩
 
@@ -190,7 +190,7 @@ theorem goodXF_draw (L : QueryLog SigningSpec) (draw : ℕ)
 The payments of the rest are unchanged by the presampling of an untargeted input. -/
 theorem goodXF_ordinary (hMp : model.parse = HiddenGraph.parse K.p (candidateActive))
     (hMi : model.incoming = Address.inputCoordinate)
-    (hparse : ∀ p call, model.parse (pblk K.p data p call) = none)
+    (hparse : ∀ p call, model.Plain (pblk K.p data p call))
     (hwN : ∀ p call y, payN y ≤ w (.inl (pblk K.p data p call)) y)
     (hmsg : ∀ x, IsMsgInput x → K.tg.kind x = .none)
     (hG0 : ∀ R s, G none R s = 0) (hG1 : ∀ o R s, G o R s ≤ 1)
@@ -239,8 +239,7 @@ theorem goodXF_ordinary (hMp : model.parse = HiddenGraph.parse K.p (candidateAct
       payInv_newPair K.tg hkindAll E' hE' (budget - 1) s p c hfresh
     rw [hexp, interp_ordinary, ite_eq_left hb, OracleComp.tsum_prEvent_bind_mul]
     simp only [OracleComp.tsum_prEvent_map_mul]
-    rw [ordinaryStep, hparse p c]
-    simp only
+    rw [ordinaryStep_plain _ _ _ _ (hparse p c)]
     rw [readOutside_fresh _ s (hfresh c), OracleComp.tsum_prEvent_map_mul, OracleComp.tsum_prEvent_map_mul]
     calc ∑' v, Pr{let x ← (($ᵗ HashOutput : ProbComp HashOutput))}[x = v] *
           ∑' out, Pr{let x ← (interp K.tg K.initial model (next v) (budget - 1)
@@ -290,7 +289,7 @@ theorem goodXF_pure (hfin : FinalPaysF K data Qtot model Φ G) (L : QueryLog Sig
 /-- A lifted hash computation of at most `n` queries, all paid, from a level `y` with `n ≤ y`. -/
 theorem goodXF_liftHash (hMp : model.parse = HiddenGraph.parse K.p (candidateActive))
     (hMi : model.incoming = Address.inputCoordinate)
-    (hparse : ∀ p call, model.parse (pblk K.p data p call) = none)
+    (hparse : ∀ p call, model.Plain (pblk K.p data p call))
     (hwN : ∀ p call y, payN y ≤ w (.inl (pblk K.p data p call)) y)
     (hmsg : ∀ x, IsMsgInput x → K.tg.kind x = .none)
     (hG0 : ∀ R s, G none R s = 0) (hG1 : ∀ o R s, G o R s ≤ 1)
@@ -321,7 +320,7 @@ theorem goodXF_liftHash (hMp : model.parse = HiddenGraph.parse K.p (candidateAct
 /-- A signing call on a fresh message, at a fixed level: the signer pays nothing. -/
 theorem goodXF_sign (hMp : model.parse = HiddenGraph.parse K.p (candidateActive))
     (hMi : model.incoming = Address.inputCoordinate)
-    (hparse : ∀ p call, model.parse (pblk K.p data p call) = none)
+    (hparse : ∀ p call, model.Plain (pblk K.p data p call))
     (hG0 : ∀ R s, G none R s = 0) (hsign : SignPaysF K data Qtot model Φ)
     (L : QueryLog SigningSpec) (m : Message) (hm : ∀ entry ∈ L, entry.1 ≠ m)
     (next : Option Signature → OracleComp CostSpec HiddenBridge.Outcome) (y : ℕ)
@@ -368,7 +367,7 @@ theorem goodXF_sign (hMp : model.parse = HiddenGraph.parse K.p (candidateActive)
 `a + vh ≤ y`, `vh` bounding the hash queries of a verification: its payments are `payAdv`. -/
 theorem goodXF_advProg (hMp : model.parse = HiddenGraph.parse K.p (candidateActive))
     (hMi : model.incoming = Address.inputCoordinate)
-    (hparse : ∀ p call, model.parse (pblk K.p data p call) = none)
+    (hparse : ∀ p call, model.Plain (pblk K.p data p call))
     (hwN : ∀ p call y, payN y ≤ w (.inl (pblk K.p data p call)) y)
     (hmsg : ∀ x, IsMsgInput x → K.tg.kind x = .none)
     (hG0 : ∀ R s, G none R s = 0) (hG1 : ∀ o R s, G o R s ≤ 1)
@@ -420,7 +419,7 @@ theorem goodXF_advProg (hMp : model.parse = HiddenGraph.parse K.p (candidateActi
 `y` plus the payments of the game. -/
 theorem final_le_startF (hMp : model.parse = HiddenGraph.parse K.p (candidateActive))
     (hMi : model.incoming = Address.inputCoordinate)
-    (hparse : ∀ p call, model.parse (pblk K.p data p call) = none)
+    (hparse : ∀ p call, model.Plain (pblk K.p data p call))
     (hwN : ∀ p call y, payN y ≤ w (.inl (pblk K.p data p call)) y)
     (hmsg : ∀ x, IsMsgInput x → K.tg.kind x = .none)
     (hclean : ∀ p call, K.initial (pblk K.p data p call) = none)

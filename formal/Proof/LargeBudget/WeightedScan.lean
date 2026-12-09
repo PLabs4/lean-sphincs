@@ -236,7 +236,7 @@ theorem trials_sum_le (gf : Lifetime.KeptDigestView → ℝ≥0∞) (bound : ℝ
   rw [hsplit, unlanded_mass, fresh_view_mean gf, mul_comm bound]
 
 theorem trial_boundSW
-    (hparse : ∀ ρ call, model.parse (pblk parameter data message ρ call) = none)
+    (hparse : ∀ ρ call, model.Plain (pblk parameter data message ρ call))
     (hkind : ∀ ρ call, tg.kind (pblk parameter data message ρ call) = .none)
     (reference : DebtState HashInput HashOutput Coordinate) (ρ : Randomness)
     (gf : Lifetime.KeptDigestView → ℝ≥0∞) (gp : Randomness → Lifetime.KeptDigestView → ℝ≥0∞)
@@ -285,8 +285,7 @@ theorem trial_boundSW
     · rw [prEvent_eq_zero_of_not_mem_support _ hout, zero_mul, zero_mul]
   rw [interp_ordinary]
   split_ifs with h1
-  · rw [ordinaryStep, hparse ρ firstCall]
-    simp only
+  · rw [ordinaryStep_plain _ _ _ _ (hparse ρ firstCall)]
     rw [OracleComp.tsum_prEvent_bind_mul]
     simp only [OracleComp.tsum_prEvent_map_mul]
     cases hc : state.cache (blk parameter data message ρ) with
@@ -361,7 +360,7 @@ theorem trial_boundSW
 /-- The scan from a start, weighted: the weight of the signed pair is at most the initial weight
 times the walk value over the reference cache. -/
 theorem loop_boundSW
-    (hparse : ∀ ρ call, model.parse (pblk parameter data message ρ call) = none)
+    (hparse : ∀ ρ call, model.Plain (pblk parameter data message ρ call))
     (hkind : ∀ ρ call, tg.kind (pblk parameter data message ρ call) = .none)
     (reference : DebtState HashInput HashOutput Coordinate)
     (gf : Lifetime.KeptDigestView → ℝ≥0∞) (gp : Randomness → Lifetime.KeptDigestView → ℝ≥0∞)
@@ -550,7 +549,7 @@ theorem comb_fin (reference : DebtState HashInput HashOutput Coordinate)
 
 /-- The scan from a start, with the fresh pair it completes, weighted. -/
 theorem loop_bound_combSW
-    (hparse : ∀ ρ call, model.parse (pblk parameter data message ρ call) = none)
+    (hparse : ∀ ρ call, model.Plain (pblk parameter data message ρ call))
     (hkind : ∀ ρ call, tg.kind (pblk parameter data message ρ call) = .none)
     (reference : DebtState HashInput HashOutput Coordinate)
     (gf : Lifetime.KeptDigestView → ℝ≥0∞) (gp : Randomness → Lifetime.KeptDigestView → ℝ≥0∞) :

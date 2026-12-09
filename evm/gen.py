@@ -110,7 +110,7 @@ def digit_patterns():
 
 
 def chain_tree(step, last, unchanged):
-    """The body of the function `chain(d)`, x being the top 4 bits of the word d (the code shifted left to the
+    """The body of the function `chain(d, v)`, x being the top 4 bits of the word d (the code shifted left to the
     chain's digit): a test `lt(d, k << 252)`, x < k whatever the bits below, splits the digits, the lower part
     running in the `if` and leaving the function, the upper part after it; the leaf of a digit x runs the steps
     x, ..., 14 with constant positions: `step` for all but the last, `last` for the step 14, whose hash is the
@@ -148,7 +148,7 @@ def verifier_source():
     reads it (the 14 bytes written after it are either overwritten or past the hashed length), so no value is
     shifted or masked.
 
-    An address is written whole (one `mstore`) or by its low bytes (`mstore8`): the chain at 0x23, the step at
+    An address is written whole (one `mstore`) or by its low bytes (below): the chain at 0x23, the step at
     0x27. Whole, it is the 22 low bytes of a word written at 0x08, a word that ends where the payload starts: the
     write never touches a payload, whether the payload is in place or not, and leaves nothing after the address.
     Its 10 high bytes fall on the bytes 8 to 17 of P, so the word carries them (`tail`, taken from P once, by two
@@ -157,6 +157,10 @@ def verifier_source():
     tree << 104 | type << 96 | key pair << 64 | word << 32 | word, assembled by `or`, without masks: each field
     fits its place. (Written at 0x12, the word would run 10 bytes into the payload: every address would have to be
     written before its payload, and the index of a node, the last field, shifted at every node.)
+
+    A low byte x at `a` is written as the word x << 248 at `a`, before the bytes after `a` are: the word sets `a`
+    to x and the 31 bytes after it to zero, which the writes that follow cover (the chain's word zeroes the step's
+    3 high bytes, as they must be, and the value; the step's word zeroes the value, which is written next).
 
     A node of a path hashes the value and its sibling, the value on the left or on the right by the low bit of
     its index. Each block of a path stores the hash of the level below as a word at the value's place (the first
@@ -186,16 +190,17 @@ def verifier_source():
     hashed. A word stores 32 bytes but a hash reads 18 of each: the bytes a word stores past its 18 are past the
     hashed length or are overwritten by the next write before any hash reads them.
 
-    A chain value is read from the calldata as a word to the payload and the chain's byte of the address is set;
-    the function `chain` runs the steps from the chain's digit and returns the chain's end, which the caller stores
-    in the leaf's input (a digit of 15 runs no step and returns the value as it is). `chain` is a tree of
+    The chain's byte of the address is set, and the function `chain(d, v)` runs the steps from the chain's digit on
+    the chain value v, read from the calldata as a word, and returns the chain's end, which the caller stores in
+    the leaf's input (a digit of 15 runs no step and returns v as it is, writing nothing). `chain` is a tree of
     comparisons of the digit whose leaves run the steps left with their positions as constants (`chain_tree`: 3.9
-    tests a chain on average, and one copy of the steps instead of one per chain). The steps before the last store
-    their hash at the payload; the last one returns it.
+    tests a chain on average, and one copy of the steps instead of one per chain). The value stays on the stack: a
+    step writes its position's byte, then the value at the payload, then hashes; the last step returns its hash.
 
     The digits of a WOTS+C code are the first 144 bits of its encoding hash (Keccak-256, before any truncation),
     most significant digit first; their sum is taken in lanes over the whole code (`digit_sum4`), which the test
-    checks against a plain sum.
+    checks against a plain sum. `wots` returns the leaf and whether the sum is T; it runs the chains either way,
+    and the main body returns false when the sum is not T. Only the main body halts.
 
     The 14 low bytes of the words P and root must be zero: those of the root because the root computed, masked to
     its 18 bytes, is compared with the whole word; those of P by one `shl` in the result. The 28 low bytes of m1
@@ -208,7 +213,7 @@ def verifier_source():
     ROOTS = LEAF                                # the FORS key's input, written and hashed before the one-time keys'
     assert AW >= 0 and LEAF >= NODE - N + 32 and ROOTS + PL + N * K <= LEAF + PL + N * V
     # each field of an address fits its place: the layer and the type a byte, the tree 8 bytes, the others 4; the
-    # chain and the step, set by `mstore8`, a byte
+    # chain and the step, set by their low byte, a byte
     assert max(len(LAYERS), V, W) <= 256 and max(sphincs.WOTS_PK, sphincs.TREE, sphincs.FORS_TREE, sphincs.FORS_ROOTS, sphincs.ENCODING) < 256
     assert sum(LAYERS[1:]) <= 64 and max(LAYERS) <= 32 and K << A <= 2**32
     md = (K * A + 7) // 8
@@ -218,17 +223,16 @@ def verifier_source():
     fail = "{ mstore(0, 0) return(0, 32) }"
 
     def step(j):
-        return "mstore8(%#x, %s) mstore(%#x, keccak256(0, %#x))" % (AD + 21, j, PL, STEP)
+        return "mstore(%#x, %#x) mstore(%#x, v) v := keccak256(0, %#x)" % (AD + 21, j << 248, PL, STEP)
 
     def last(j):
-        return "mstore8(%#x, %s) h := keccak256(0, %#x)" % (AD + 21, j, STEP)
+        return "mstore(%#x, %#x) mstore(%#x, v) h := keccak256(0, %#x)" % (AD + 21, j << 248, PL, STEP)
 
     chains = ""
     for i in range(V):                          # the code shifted left to the chain's digit
         chains += f"""                {{
-                    mstore({PL:#x}, calldataload(add(p, {4 + N * i})))
-                    mstore8({AD + 17:#x}, {i})
-                    mstore({LEAF + PL + N * i:#x}, chain({"shl(%d, digits)" % (4 * i) if i else "digits"}))
+                    mstore({AD + 17:#x}, {i << 248:#x})
+                    mstore({LEAF + PL + N * i:#x}, chain({"shl(%d, digits)" % (4 * i) if i else "digits"}, calldataload(add(p, {4 + N * i}))))
                 }}
 """
 
@@ -269,8 +273,9 @@ def verifier_source():
             tree := shr({height}, tree)
             lay := or(or(tail, {layer << 168:#x}), shl(104, tree))
 """
-        layer_code += f"""            h := wots(h, add(p, {at}), or(lay, shl(64, leaf)))
-            h := path{height}(h, leaf, add(p, {at + 4 + N * V}), or(lay, {sphincs.TREE << 96:#x}))
+        layer_code += f"""            let w{layer}, ok{layer} := wots(h, add(p, {at}), or(lay, shl(64, leaf)))
+            if iszero(ok{layer}) {fail}
+            h := path{height}(w{layer}, leaf, add(p, {at + 4 + N * V}), or(lay, {sphincs.TREE << 96:#x}))
 """
         at += 4 + N * V + N * height
     assert at == sphincs.SIG
@@ -298,14 +303,15 @@ contract LeanSphincs {{
             }}
 
 
-            /// The steps of a chain from position x, the top 4 bits of `d`, to its end `h`: the value at {PL:#x}, the
+            /// The steps of a chain from position x, the top 4 bits of `d`, to its end `h`: the value `v`, the
             /// address at {AD:#x}.
-            function chain(d) -> h {{
-{chain_tree(step, last, "h := mload(%#x)" % PL)}
+            function chain(d, v) -> h {{
+{chain_tree(step, last, "h := v")}
             }}
 
-            /// The leaf of the WOTS+C key of address `base` from its signature of `M` at `p`.
-            function wots(M, p, base) -> h {{
+            /// The leaf of the WOTS+C key of address `base` from its signature of `M` at `p`, and whether its
+            /// digits sum to {T}.
+            function wots(M, p, base) -> h, ok {{
                 mstore({AW:#04x}, or(base, {sphincs.ENCODING << 96:#x}))
                 mstore({PL:#x}, M)
                 calldatacopy({STEP:#x}, p, 4)
@@ -314,7 +320,7 @@ contract LeanSphincs {{
                 mstore({AW:#04x}, base)
                 {{
                     {fold}
-                    if iszero(eq({total}, {T})) {fail}
+                    ok := eq({total}, {T})
                 }}
 {chains}
                 h := keccak256({LEAF:#x}, {PL + N * V})

@@ -113,7 +113,7 @@ theorem elim_map {α β : Type} (values : Option α) (step : α → β) (g : β 
 
 omit [Fintype ι] in
 theorem all_read_bound {β : Type} : ∀ {n : Nat} (x : Fin n → D), Function.Injective x →
-    (∀ index, model.parse (x index) = none) → ∀ (state : DebtState D R ι) (u : Fin n → R),
+    (∀ index, model.Plain (x index)) → ∀ (state : DebtState D R ι) (u : Fin n → R),
     (∀ index, state.cache (x index) = some (u index)) →
     ∀ rest : (Fin n → R) → OracleComp (SourceCostSpec D R ι) β,
     (∀ values, Avoids (fun y => ∃ index, y = x index) (rest values)) →
@@ -159,8 +159,7 @@ theorem all_read_bound {β : Type} : ∀ {n : Nat} (x : Fin n → D), Function.I
         rfl
       rw [hstep, interp_ordinary]
       split_ifs with hbudget
-      · rw [ordinaryStep, hp 0]
-        simp only
+      · rw [ordinaryStep_plain _ _ _ _ (hp 0)]
         rw [readOutside_cached (x 0) state (u 0) (hc 0), pure_bind, OracleComp.tsum_prEvent_map_mul]
         simp only
         have hcons : (Fin.cases (u 0) fun index : Fin n => u index.succ : Fin (n + 1) → R) = u := by
@@ -335,7 +334,7 @@ variable {A : Type} (tg : Targeting HashInput HashOutput Coordinate) (initial : 
 
 theorem finish_boundAll (parameter : PublicParameter) (data : PublicData) (message : Message)
     (randomness : Randomness)
-    (hparse : ∀ call, model.parse (pblk parameter data message randomness call) = none)
+    (hparse : ∀ call, model.Plain (pblk parameter data message randomness call))
     (state : DebtState HashInput HashOutput Coordinate) (u : DigestCall → HashOutput)
     (hc : ∀ call, state.cache (pblk parameter data message randomness call) = some (u call))
     (g : (DigestCall → HashOutput) → ℝ≥0∞) (budget : ℕ) :

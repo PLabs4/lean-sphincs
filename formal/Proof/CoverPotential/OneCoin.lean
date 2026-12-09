@@ -691,7 +691,7 @@ theorem other_message_keptS (budget : ℕ) (s : State)
         (show pblk parameter data q call = pblk parameter data (m, ρ) call' from h)).1)
 
 /-- The invariants hold in the state after a signing call. -/
-theorem sign_paramsS (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem sign_paramsS (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hfail : ∀ ρ digest budget (s1 : State), Prepared initial s1 →
       ∀ out ∈ support (interp tg initial model (finishRest parameter data m ρ digest) budget s1),
         out.1.1 = some none → (Lifetime.localDigestView digest).1 ∈ Fail)
@@ -770,13 +770,15 @@ theorem sign_paramsS (hparse : ∀ p call, model.parse (pblk parameter data p ca
       rw [hk] at hne
       exact mem_addMsg_of_mem (hM.mem m' ρ hne)
   ·
-    intro i κ l q hmem
+    intro i κ l hmem
     rcases List.mem_append.1 hmem with hR | hrev
-    · obtain ⟨v, hv, h1⟩ := hD i κ l q hR
+    · obtain ⟨v, hv, h1⟩ := hD i κ l hR
       exact ⟨v, Multiset.mem_add.2 (Or.inl (Multiset.mem_add.2 (Or.inl hv))), h1⟩
     · rcases hpost with ⟨_, hnil, _⟩ | ⟨ρs, u, hsel, hfors, hsig, hfl⟩
       · rw [hnil] at hrev; cases hrev
-      · obtain ⟨hi, hleaf⟩ := hfors _ hrev i κ l q rfl
+      · obtain ⟨hi, hleaf | ⟨h01, -⟩⟩ := hfors _ hrev i κ l 0 rfl
+        swap
+        · exact absurd h01 (by decide)
         refine ⟨viewOf u, ?_, by rw [hi]; rfl, by rw [hleaf]; rfl⟩
         have hv : pview parameter data out.2 (m, ρs) = viewOf u := pview_of_pcache (q := (m, ρs)) hsel.1
         rcases r with _ | sig
@@ -926,7 +928,7 @@ theorem virtualOnce_succ_nil (J : List View) (e : Multiset View) :
 
 /-- Averaged over a signing call, the upper value of a term is at most its value with one more fresh
 slot and the group of the signed message. -/
-theorem term_expectO (hparse : ∀ ρ call, model.parse (GraphView.pblk parameter data m ρ call) = none)
+theorem term_expectO (hparse : ∀ ρ call, model.Plain (GraphView.pblk parameter data m ρ call))
     (hkind : ∀ ρ call, tg.kind (GraphView.pblk parameter data m ρ call) = .none) (hinv : PairInv parameter data m s)
     (hf : MonoFin f) (rest : List Message) (excl : Pair → Prop) (budget k : ℕ) :
     ∑' out, Pr{let x ← interp tg initial model (signCostSource parameter data m) budget s}[x = out] *
@@ -947,7 +949,7 @@ theorem term_expectO (hparse : ∀ ρ call, model.parse (GraphView.pblk paramete
   funext v
   exact grpAll_shift s excl _ {v} rest e
 
-theorem fresh_expectO (hparse : ∀ ρ call, model.parse (GraphView.pblk parameter data m ρ call) = none)
+theorem fresh_expectO (hparse : ∀ ρ call, model.Plain (GraphView.pblk parameter data m ρ call))
     (hkind : ∀ ρ call, tg.kind (GraphView.pblk parameter data m ρ call) = .none)
     (hinv : PairInv parameter data m s) (gf : View → ℝ≥0∞) (budget : ℕ) :
     ∑' out, Pr{let x ← interp tg initial model (signCostSource parameter data m) budget s}[x = out] *
@@ -1011,7 +1013,7 @@ variable {A : Type} (tg : Targeting HashInput HashOutput Coordinate) (initial : 
   (Qtot : ℕ) (m : Message)
 
 theorem post_term_leO (hw : w ≤ 1) {f : Multiset View → ℝ≥0∞} (hf : MonoFin f)
-    (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+    (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hfail : ∀ ρ digest budget (s1 : State), Prepared initial s1 →
       ∀ out ∈ support (interp tg initial model (finishRest parameter data m ρ digest) budget s1),
         out.1.1 = some none → (Lifetime.localDigestView digest).1 ∈ Fail)

@@ -110,15 +110,16 @@ section Contact
 
 variable (K : Ctx) (data : PublicData) (Qtot : ℕ) (model : HiddenRows.Model HashInput HashOutput Address Coordinate)
   (hMp : model.parse = HiddenGraph.parse K.p (candidateActive))
-  (hMi : model.incoming = Address.inputCoordinate) (hMo : model.outgoing = Address.outputCoordinate)
+  (hMo : model.outgoing = Address.outputCoordinate)
 
-/-- The call opens the leaf of a query: it reveals the leaf's secret or its value. -/
+/-- The call opens the leaf of a query: it reveals the leaf's secret or its value (the value is revealed when
+the call opens the leaf or its sibling). -/
 def OpensF (f : FIn) (reveals : List Coordinate) : Prop :=
   ∃ q, Coordinate.fors f.index f.κ f.leaf q ∈ reveals
 
 variable {K data Qtot model}
 
-include hMp hMi hMo in
+include hMp hMo in
 theorem sign_step_facts {m : Message} {budget : ℕ} {s : State} {R : List Coordinate}
     (o1 : Run HashInput Coordinate (Option Signature) × State)
     (ho1 : o1 ∈ support (interp K.tg K.initial model (signCostSource K.p data m) budget s))
@@ -152,7 +153,7 @@ theorem sign_step_facts {m : Message} {budget : ℕ} {s : State} {R : List Coord
     · exact absurd h hnS
     · exact ⟨0, h⟩
 
-include hMp hMi hMo in
+include hMp hMo in
 theorem sign_cw_mean {m : Message} {budget : ℕ} {s : State} {R : List Coordinate} (f : FIn) :
     ∑' o1, Pr{let x ← interp K.tg K.initial model (signCostSource K.p data m) budget s}[x = o1] *
         K.cw o1.2 f ≤ K.cw s f ∧
@@ -161,7 +162,7 @@ theorem sign_cw_mean {m : Message} {budget : ℕ} {s : State} {R : List Coordina
       K.cw s f * ∑' o1, Pr{let x ← interp K.tg K.initial model (signCostSource K.p data m) budget s}[x = o1] *
         (if OpensF f o1.1.2.1 then 1 else 0) := by
   set run := interp K.tg K.initial model (signCostSource K.p data m) budget s with hrun
-  have hfacts := fun o1 (ho1 : o1 ∈ support run) => sign_step_facts (R := R) hMp hMi hMo o1 ho1 f
+  have hfacts := fun o1 (ho1 : o1 ∈ support run) => sign_step_facts (R := R) hMp hMo o1 ho1 f
   have hmass : ∑' o1, Pr{let x ← run}[x = o1] = 1 := HiddenDebt.interp_mass _ _ _ _ _ _
   by_cases hlat : K.Lat s f
   · -- a latent contact: decided only through an exposure, with chance `2^-D`

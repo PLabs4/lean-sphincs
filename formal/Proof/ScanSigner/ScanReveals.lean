@@ -29,7 +29,7 @@ variable {A : Type} (tg : Targeting HashInput HashOutput Coordinate)
   (parameter : PublicParameter) (data : PublicData) (message : Message)
 
 theorem trial_boundV
-    (hparse : ∀ ρ call, model.parse (pblk parameter data message ρ call) = none)
+    (hparse : ∀ ρ call, model.Plain (pblk parameter data message ρ call))
     (hkind : ∀ ρ call, tg.kind (pblk parameter data message ρ call) = .none)
     (reference : DebtState HashInput HashOutput Coordinate) (ρ : Randomness)
     (gf : Lifetime.KeptDigestView → ℝ≥0∞) (gp : Randomness → Lifetime.KeptDigestView → ℝ≥0∞)
@@ -80,8 +80,7 @@ theorem trial_boundV
           exact mul_le_of_le_one_left' (OracleComp.tsum_prEvent_le_one _)
   rw [interp_ordinary]
   split_ifs with h1
-  · rw [ordinaryStep, hparse ρ firstCall]
-    simp only
+  · rw [ordinaryStep_plain _ _ _ _ (hparse ρ firstCall)]
     rw [OracleComp.tsum_prEvent_bind_mul]
     simp only [OracleComp.tsum_prEvent_map_mul]
     cases hc : state.cache (blk parameter data message ρ) with
@@ -148,7 +147,7 @@ theorem trial_boundV
     exact zero_le
 
 theorem loop_boundV
-    (hparse : ∀ ρ call, model.parse (pblk parameter data message ρ call) = none)
+    (hparse : ∀ ρ call, model.Plain (pblk parameter data message ρ call))
     (hkind : ∀ ρ call, tg.kind (pblk parameter data message ρ call) = .none)
     (reference : DebtState HashInput HashOutput Coordinate)
     (gf : Lifetime.KeptDigestView → ℝ≥0∞) (gp : Randomness → Lifetime.KeptDigestView → ℝ≥0∞)

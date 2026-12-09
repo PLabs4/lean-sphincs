@@ -102,7 +102,7 @@ noncomputable def hiddenRun (adversary : Adversary) (q : Nat) (keyOutput : HashO
     ProbComp (Option Bool × List (HiddenCost.Entry HashInput)) :=
   Stop.costRun
     (HiddenGraph.answer (truncateHash keyOutput) (candidateActive)
-      table (fun address => highs address.outputCoordinate)
+      table (fun address => highs address.outputCoordinate) (pairLabel remaining)
       (outsideFn (splitMaterial keyOutput highs remaining fixed)
         (splitAnswers highs remaining fixed) outsideTable))
     table
@@ -155,10 +155,13 @@ theorem probEvent_bind_mono_support {α β γ : Type} (p : ProbComp α) (k₁ : 
     simp
 
 /-- The row model of one sample, with the sampled high parts. -/
-noncomputable def sampleModel (keyOutput : HashOutput) (highs : CoordinateHighs) :
+noncomputable def sampleModel (keyOutput : HashOutput) (highs : CoordinateHighs) (remaining : RemainingOutputs) :
     HiddenRows.Model HashInput HashOutput Address Coordinate :=
   rowModel (truncateHash keyOutput) (candidateActive)
-    (fun address => highs address.outputCoordinate)
+    (fun address => highs address.outputCoordinate) (pairLabel remaining)
+
+theorem sampleModel_pair (keyOutput : HashOutput) (highs : CoordinateHighs) (remaining : RemainingOutputs) :
+    (sampleModel keyOutput highs remaining).pair = pairRow (truncateHash keyOutput) (pairLabel remaining) := rfl
 
 /-- The capped graph-view program of one sample. -/
 noncomputable def sampleProgram (adversary : Adversary) (q : Nat) (keyOutput : HashOutput)
@@ -172,47 +175,11 @@ theorem hiddenRun_eq (adversary : Adversary) (q : Nat) (keyOutput : HashOutput)
     (fixed : HiddenGraph.Table) (highs : CoordinateHighs) (remaining : RemainingOutputs)
     (outsideTable : Eager.Table) (table : HiddenGraph.Table) :
     hiddenRun adversary q keyOutput fixed highs remaining outsideTable table =
-      Stop.costRun (HiddenRows.answer (sampleModel keyOutput highs) table
+      Stop.costRun (HiddenRows.answer (sampleModel keyOutput highs remaining) table
         (outsideFn (splitMaterial keyOutput highs remaining fixed)
           (splitAnswers highs remaining fixed) outsideTable)) table
         (sampleProgram adversary q keyOutput fixed highs remaining) := by
   unfold hiddenRun sampleModel sampleProgram
   rw [rowModel_answer]
-
-/-- Every event of the seed-free experiment is bounded by the same event or a hidden-input stop in
-the stopped hidden-row experiment, averaged over the public and structural samples. -/
-theorem seedFree_le_stopped (adversary : Adversary) (q : Nat)
-    (event : Option Bool × List (HiddenCost.Entry HashInput) → Prop) :
-    Pr{let x ← seedFreeExperiment adversary q}[event x] ≤
-      Pr{let x ← (do
-        let keyOutput ← $ᵗ HashOutput
-        let fixed ← $ᵗ HiddenGraph.Table
-        let highs ← $ᵗ CoordinateHighs
-        let remaining ← $ᵗ RemainingOutputs
-        let outsideTable ← $ᵗ Eager.Table
-        HiddenRows.stoppedExperiment (sampleModel keyOutput highs)
-          (outsideFn (splitMaterial keyOutput highs remaining fixed)
-            (splitAnswers highs remaining fixed) outsideTable)
-          (HiddenCost.erase (HiddenCost.trace
-            (sampleProgram adversary q keyOutput fixed highs remaining)))
-          (knownOf fixed))}[(HiddenReveal.StopOr event) x] := by
-  rw [(evalDist_seedFree_completion adversary q).prEvent_eq]
-  refine probEvent_bind_mono_support _ _ _ _ _ fun keyOutput _ => ?_
-  refine probEvent_bind_mono_support _ _ _ _ _ fun fixed _ => ?_
-  refine probEvent_bind_mono_support _ _ _ _ _ fun highs _ => ?_
-  refine probEvent_bind_mono_support _ _ _ _ _ fun remaining _ => ?_
-  refine probEvent_bind_mono_support _ _ _ _ _ fun outsideTable _ => ?_
-  unfold HiddenRows.stoppedExperiment
-  rw [(evalDist_completion_bind _ _).prEvent_eq, (evalDist_completion_bind _ _).prEvent_eq]
-  refine probEvent_bind_mono_support _ _ _ _ _ fun fresh _ => ?_
-  have hagree := HiddenRows.knownAgrees_completion (knownOf fixed) fresh
-  have h := costRun_le_stopped (sampleModel keyOutput highs)
-    (tableExtending (knownOf fixed) fresh)
-    (outsideFn (splitMaterial keyOutput highs remaining fixed)
-      (splitAnswers highs remaining fixed) outsideTable)
-    (sampleProgram adversary q keyOutput fixed highs remaining)
-    (knownOf fixed) hagree event
-  rw [hiddenRun_eq]
-  exact h
 
 end leanSphincs.Security.HiddenBridge

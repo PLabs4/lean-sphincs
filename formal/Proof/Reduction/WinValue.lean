@@ -443,8 +443,8 @@ theorem fixedCostP_fors_det (data : PublicData) (index : Index) (leaves : FTree 
       pure x := by
   apply fixedCostP_sequenceFin_pure
   intro κ
-  obtain ⟨x, hx⟩ := fixedCostP_sequenceFin_pure g c _ (fun k : Fin 2 => ⟨_, fixedCostP_reveal g c
-    (.fors index κ (leaves κ) k)⟩)
+  obtain ⟨x, hx⟩ := fixedCostP_sequenceFin_pure g c _ (fun k : Fin 3 => ⟨_, fixedCostP_reveal g c
+    (treeCoordinate index κ (leaves κ) k)⟩)
   exact ⟨_, by rw [treeCostSource, simulateQ_bind, hx, pure_bind, simulateQ_pure]⟩
 
 omit [ShakeTable] in

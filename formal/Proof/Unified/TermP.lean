@@ -590,7 +590,7 @@ theorem interp_presample_new_W {α : Type} {n : ℕ} (x : Fin n → HashInput) (
           congr 3
 
 theorem trial_bound_W_base
-    (hparse : ∀ ρ call, model.parse (GraphView.pblk parameter data message ρ call) = none)
+    (hparse : ∀ ρ call, model.Plain (GraphView.pblk parameter data message ρ call))
     (hkind : ∀ ρ call, tg.kind (GraphView.pblk parameter data message ρ call) = .none)
     (hW_store : ∀ (s : State) (ρ : Randomness) (call : DigestCall) (u : HashOutput),
       W (s.store (GraphView.pblk parameter data message ρ call) u) = W s)
@@ -658,8 +658,7 @@ theorem trial_bound_W_base
       _ ≤ _ := mul_le_mul_left (hW_fin ρ b s' hprep') _
   rw [interp_ordinary]
   split_ifs with h1
-  · rw [ordinaryStep, hparse ρ firstCall]
-    simp only
+  · rw [ordinaryStep_plain _ _ _ _ (hparse ρ firstCall)]
     rw [OracleComp.tsum_prEvent_bind_mul]
     simp only [OracleComp.tsum_prEvent_map_mul]
     cases hc : state.cache (blk parameter data message ρ) with
@@ -730,7 +729,7 @@ theorem trial_bound_W_base
 /-- Generalized weighted scan bound with arbitrary timeout payoff `base : ℝ≥0∞` (no subtraction needed!)
 and arbitrary weight function `W : State → ℝ≥0∞`. -/
 theorem loop_bound_W_base
-    (hparse : ∀ ρ call, model.parse (GraphView.pblk parameter data message ρ call) = none)
+    (hparse : ∀ ρ call, model.Plain (GraphView.pblk parameter data message ρ call))
     (hkind : ∀ ρ call, tg.kind (GraphView.pblk parameter data message ρ call) = .none)
     (hW_store : ∀ (s : State) (ρ : Randomness) (call : DigestCall) (u : HashOutput),
       W (s.store (GraphView.pblk parameter data message ρ call) u) = W s)
@@ -811,7 +810,7 @@ theorem loop_bound_W_base
 for ANY weight `W` and ANY monotone `H : List PV → Multiset View → ℝ≥0∞` (no subtraction!). -/
 theorem sign_grpP_expect_W
     (Fail : Finset (Fin (2 ^ subtreeHeight)))
-    (hparse : ∀ ρ call, model.parse (GraphView.pblk parameter data message ρ call) = none)
+    (hparse : ∀ ρ call, model.Plain (GraphView.pblk parameter data message ρ call))
     (hkind : ∀ ρ call, tg.kind (GraphView.pblk parameter data message ρ call) = .none)
     (hfail : ∀ ρ digest budget (s1 : State), Prepared initial s1 →
       ∀ out ∈ support (interp tg initial model (finishRest parameter data message ρ digest) budget s1),
@@ -1002,7 +1001,7 @@ theorem sign_grpP_expect_W
 theorem sign_expectP_W
     (Fail : Finset (Fin (2 ^ subtreeHeight)))
     {w : ℝ≥0∞} (hw : w ≤ 1)
-    (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+    (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     (hfail : ∀ ρ digest budget (s1 : State), Prepared initial s1 →
       ∀ out ∈ support (interp tg initial model (finishRest parameter data message ρ digest) budget s1),
@@ -1028,7 +1027,7 @@ theorem sign_expectP_W
       W s * (termP parameter data w s Ms L F (livePV parameter data s L P) d (n + 1) k + failMass Fail) := by
   set Ppv := livePV parameter data s L P with hPpv
   set rest := restMsgs message L Ms with hrest
-  have hparse' : ∀ ρ call, model.parse (GraphView.pblk parameter data message ρ call) = none :=
+  have hparse' : ∀ ρ call, model.Plain (GraphView.pblk parameter data message ρ call) :=
     fun ρ call => hparse (message, ρ) call
   have hkind' : ∀ ρ call, tg.kind (GraphView.pblk parameter data message ρ call) = .none :=
     fun ρ call => hkind (message, ρ) call

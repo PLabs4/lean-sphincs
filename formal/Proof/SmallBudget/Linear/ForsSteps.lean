@@ -175,14 +175,18 @@ theorem stepFleafBytes {σ xr : ℝ} (hN : NumericS K.ρ σ xr) (y' : ℕ)
   cases hp : M.parse bytes with
   | none =>
       rw [lazyStep_unparsed M bytes s hp]
-      cases hc : s.cache bytes with
-      | some u =>
-          rw [readOutside_cached bytes s u hc, OracleComp.tsum_prEvent_pure_mul]
-          exact hsame
-      | none =>
-          have h := K.fresh_fleafF hN y' hinv hc hxF hkF (g := 0) bot_le (Or.inl rfl)
-          rw [mul_zero, add_zero] at h
-          exact h
+      rcases unparsedStep_cases M bytes s.known s with hstep | ⟨answer, hstep⟩
+      · rw [hstep]
+        cases hc : s.cache bytes with
+        | some u =>
+            rw [readOutside_cached bytes s u hc, OracleComp.tsum_prEvent_pure_mul]
+            exact hsame
+        | none =>
+            have h := K.fresh_fleafF hN y' hinv hc hxF hkF (g := 0) bot_le (Or.inl rfl)
+            rw [mul_zero, add_zero] at h
+            exact h
+      · rw [hstep, OracleComp.tsum_prEvent_pure_mul]
+        exact hsame
   | some q =>
       have hq : HiddenGraph.parse K.p (candidateActive) bytes = some q := by rw [← hMp, hp]
       cases hk : s.known (M.incoming q.1) with

@@ -179,14 +179,14 @@ theorem calm_reveal (coordinate : Coordinate) :
   · rw [costStep_inl, lazyStep_reveal, meanWeight_sample tg initial coordinate s (hinv.finite _)]
 
 /-- An untargeted, unparsed read: fresh or cached, it adds no debt and keeps the mean survival weight. -/
-theorem calm_read (x : HashInput) (hp : model.parse x = none) (hk : tg.kind x = .none) :
+theorem calm_read (x : HashInput) (hp : model.Plain x) (hk : tg.kind x = .none) :
     Calm tg initial model (liftM (CostSpec.query (.inl (.inr (.inl x)))) : OracleComp CostSpec HashOutput) := by
   rw [← bind_pure (liftM (CostSpec.query (.inl (.inr (.inl x)))))]
   refine calm_query_bind tg initial model _ _ (fun s probes hinv => ⟨fun r hr => ?_, le_of_eq ?_⟩)
     fun _ => calm_pure tg initial model _
-  · rw [costStep_inl, lazyStep_unparsed model x s hp] at hr
+  · rw [costStep_inl, lazyStep_plain model x s hp] at hr
     exact inv_readOutside_none tg initial x s probes hinv hk r hr
-  · rw [costStep_inl, lazyStep_unparsed model x s hp, meanWeight_readOutside_none tg initial x s hk hinv.prepared]
+  · rw [costStep_inl, lazyStep_plain model x s hp, meanWeight_readOutside_none tg initial x s hk hinv.prepared]
 
 theorem calm_liftProb {α : Type} (sample : ProbComp α) :
     Calm tg initial model (liftM sample : OracleComp CostSpec α) := by
@@ -250,7 +250,7 @@ theorem calm_finishRest
     exact calm_pure tg initial model _
 
 /-- A signing call is calm: it makes no probe and keeps the mean survival weight. -/
-theorem calm_signCostSource (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem calm_signCostSource (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     (hsearch : ∀ index lay, Keeps tg initial model (layerCostSearch parameter data index lay))
     (message : Message) : Calm tg initial model (signCostSource parameter data message) := by
@@ -515,6 +515,21 @@ open HiddenBridge Completeness SeedModel _root_.leanSphincs.Security.Graph Assem
 attribute [local instance] sampleCellFintypeInst sampleCellDecEq hiddenTableSampleable highsSampleable
   remainingSampleable
 
+/-- The counter search of a layer leaves the state unchanged when its hash computation does. -/
+theorem keeps_layerCostSearch (tg : Targeting HashInput HashOutput Coordinate)
+    (initial : HiddenOutside.Cache HashInput HashOutput)
+    (model : HiddenRows.Model HashInput HashOutput Address Coordinate) (parameter : PublicParameter)
+    (data : PublicData)
+    (hsearch : ∀ index lay, Keeps tg initial model
+      (liftM (layerSearch parameter data index lay) : OracleComp CostSpec (Option (Counter × Encoding))))
+    (index : Index) (lay : Layer) : Keeps tg initial model (layerCostSearch parameter data index lay) := by
+  unfold layerCostSearch
+  refine keeps_bind tg initial model (keeps_tick tg initial model _) fun _ => ?_
+  refine keeps_bind tg initial model (hsearch index lay) fun found => ?_
+  rcases found with _ | pair
+  · exact keeps_pure tg initial model _
+  · exact keeps_bind tg initial model (keeps_tick tg initial model _) fun _ => keeps_pure tg initial model _
+
 /-- At a prepared sample, the counter search of a layer reads the cache only: its queries replay the
 prepared search. -/
 theorem layerCostSearch_keeps (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
@@ -522,20 +537,10 @@ theorem layerCostSearch_keeps (keyOutput : HashOutput) (fixed : HiddenGraph.Tabl
     (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
     (hprepared : prepared ∈ support (preparation keyOutput fixed highs remaining))
     (tg : Targeting HashInput HashOutput Coordinate) (index : Index) (lay : Layer) :
-    Keeps tg prepared.2 (sampleModel keyOutput highs)
-      (layerCostSearch (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining) index lay) := by
-  set model := sampleModel keyOutput highs
-  have hsearch : Keeps tg prepared.2 model (liftM (layerSearch (truncateHash keyOutput)
-      (sampleData keyOutput fixed highs remaining) index lay) : OracleComp CostSpec _) :=
-    fun budget s hs out hout =>
-      layerSearch_state keyOutput fixed highs remaining prepared hprepared tg index lay budget s hs out hout
-  unfold layerCostSearch
-  refine keeps_bind tg prepared.2 model (keeps_tick tg prepared.2 model _) fun _ => ?_
-  refine keeps_bind tg prepared.2 model hsearch fun found => ?_
-  rcases found with _ | pair
-  · exact keeps_pure tg prepared.2 model _
-  · exact keeps_bind tg prepared.2 model (keeps_tick tg prepared.2 model _) fun _ =>
-      keeps_pure tg prepared.2 model _
+    Keeps tg prepared.2 (sampleModel keyOutput highs remaining)
+      (layerCostSearch (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining) index lay) :=
+  keeps_layerCostSearch tg prepared.2 _ _ _
+    (fun index lay => layerSearch_state keyOutput fixed highs remaining prepared hprepared tg index lay) index lay
 
 end Replay
 

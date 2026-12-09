@@ -2,6 +2,7 @@ module
 
 public import Proof.SmallBudget.Linear.ForsSteps
 public import Proof.ScanSigner.Scan
+public import Proof.SmallBudget.PairGuess
 
 @[expose] public section
 
@@ -38,7 +39,10 @@ theorem ordinaryStep_shape (bytes : HashInput) (s : State) (r : HashOutput × St
   | none =>
       simp only [ordinaryStep, hp] at hr
       left
-      exact ⟨fun a v h => (by cases h), readOutside_support bytes s r hr⟩
+      refine ⟨fun a v h => (by cases h), ?_⟩
+      rcases unparsedStep_support model bytes _ s r hr with hr | hr
+      · exact readOutside_support bytes s r hr
+      · exact Or.inl hr
   | some query =>
       obtain ⟨a, v⟩ := query
       cases hk : s.known (model.incoming a) with
@@ -77,11 +81,6 @@ theorem cache_ne_of_extends {s s' : State} (hext : Extends s s') {x : HashInput}
   obtain ⟨u, hu⟩ := Option.ne_none_iff_exists'.1 h
   rw [hext.1 x u hu]
   exact Option.some_ne_none _
-
-theorem known_expose_ne (s : State) {c y : Coordinate} (val : Digest) (hy : y ≠ c) :
-    (s.expose c val).known y = s.known y := by
-  simp only [DebtState.expose]
-  convert QueryCache.cacheQuery_of_ne (cache := s.known) val hy
 
 end Step
 
@@ -199,7 +198,7 @@ theorem costStep_known_new (input : (SourceCostSpec HashInput HashOutput Coordin
     · rwa [h1] at hk
     · rw [h1] at hk
       have hne : c ≠ model.outgoing a := fun h => hin bytes rfl ⟨a, v, hp, h.symm⟩
-      rwa [known_expose_ne s val hne] at hk
+      rwa [expose_known_ne s _ _ val hne] at hk
   · change r ∈ support (sampleCoordinate coordinate s) at hr
     rw [sampleCoordinate_expose _ s r hr] at hk
     by_cases hcc : c = coordinate
@@ -207,7 +206,7 @@ theorem costStep_known_new (input : (SourceCostSpec HashInput HashOutput Coordin
       subst hcc
       exact List.mem_singleton_self _
     · left
-      rwa [known_expose_ne s _ hcc] at hk
+      rwa [expose_known_ne s _ _ _ hcc] at hk
   · change r ∈ support (pure ((), s) : ProbComp _) at hr
     rw [support_pure, Set.mem_singleton_iff] at hr
     subst hr

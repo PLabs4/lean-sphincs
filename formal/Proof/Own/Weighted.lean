@@ -36,7 +36,7 @@ variable {A : Type} (tg : Targeting HashInput HashOutput Coordinate) (initial : 
   (m : Message)
 
 /-- The signing step in expectation at the level `y`, weighted, for every interpreter budget. -/
-theorem sign_expectW (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem sign_expectW (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     (budget y : ℕ) (s : State) (P : List Pair) (Ms : List Message)
     (L : QueryLog SigningSpec) (hm : MsgLive L m) (d : Multiset View)
@@ -56,7 +56,7 @@ theorem sign_expectW (hparse : ∀ p call, model.parse (pblk parameter data p ca
   set n := signatureLimit - (L.length + 1) with hn
   have hn1 : signatureLimit - L.length = n + 1 := by omega
   rw [hn1]
-  have hparse' : ∀ ρ call, model.parse (GraphView.pblk parameter data m ρ call) = none :=
+  have hparse' : ∀ ρ call, model.Plain (GraphView.pblk parameter data m ρ call) :=
     fun ρ call => hparse (m, ρ) call
   have hkind' : ∀ ρ call, tg.kind (GraphView.pblk parameter data m ρ call) = .none :=
     fun ρ call => hkind (m, ρ) call
@@ -300,7 +300,7 @@ theorem new_pair_boundW {Cmax : ℕ} (hfair : FairS w Cmax Lmax) (hQ : Qtot + di
         split_ifs <;> simp
 
 /-- A paid query takes the level from `y + 1` to `y` and pays the weighted rate. -/
-theorem goodW_ordinary (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem goodW_ordinary (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     (hdigest : ∀ p call, tg.digest (pblk parameter data p call))
     {Cmax : ℕ} (hfair : FairS w Cmax Lmax) (hQ : Qtot + digestAttemptLimit ≤ Cmax) (L : QueryLog SigningSpec)
@@ -324,8 +324,7 @@ theorem goodW_ordinary (hparse : ∀ p call, model.parse (pblk parameter data p 
       s.cache (pblk parameter data p firstCall) = none
   · obtain ⟨p, c, rfl, hp0⟩ := hnew
     have hfresh : ∀ call, s.cache (pblk parameter data p call) = none := hP.first p hp0
-    rw [ordinaryStep, hparse p c]
-    simp only
+    rw [ordinaryStep_plain _ _ _ _ (hparse p c)]
     rw [readOutside_fresh _ s (hfresh c), OracleComp.tsum_prEvent_map_mul, OracleComp.tsum_prEvent_map_mul]
     have hpay : weightRate tg initial y s (pblk parameter data p c) = weight tg initial s :=
       ite_eq_left (hdigest p c)
@@ -378,7 +377,7 @@ theorem goodW_pure (hw : w ≤ 1) (L : QueryLog SigningSpec) (forgery : SignedMe
   exact mul_le_mul_right h _
 
 /-- A lifted hash computation of at most `n` queries, all paid, from a level `y ≥ n`. -/
-theorem goodW_liftHash (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem goodW_liftHash (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     (hdigest : ∀ p call, tg.digest (pblk parameter data p call))
     {Cmax : ℕ} (hfair : FairS w Cmax Lmax) (hQ : Qtot + digestAttemptLimit ≤ Cmax) (L : QueryLog SigningSpec)
@@ -405,7 +404,7 @@ theorem goodW_liftHash (hparse : ∀ p call, model.parse (pblk parameter data p 
         fun v => ih v (n - 1) y' (hn.2 v) (by omega)
 
 /-- A signing call keeps the level: the signer pays nothing. -/
-theorem goodW_sign (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem goodW_sign (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     (hfail : ∀ m ρ digest budget (s1 : State), Prepared initial s1 →
       ∀ out ∈ support (interp tg initial model (finishRest parameter data m ρ digest) budget s1),
@@ -491,7 +490,7 @@ theorem goodW_sign (hparse : ∀ p call, model.parse (pblk parameter data p call
           (interp_weight_constW tg initial model (s := s) sign budget _)) (mul_le_mul_right hflag _)
 
 /-- The final verification: at most `vh` paid queries, from a level `y ≥ vh`. -/
-theorem goodW_finish (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem goodW_finish (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     (hdigest : ∀ p call, tg.digest (pblk parameter data p call))
     {Cmax : ℕ} (hfair : FairS w Cmax Lmax) (hQ : Qtot + digestAttemptLimit ≤ Cmax) (L : QueryLog SigningSpec)
@@ -510,7 +509,7 @@ theorem goodW_finish (hparse : ∀ p call, model.parse (pblk parameter data p ca
 /-- The weighted potential at the level `y ≥ a + vh` pays the game of an adversary that never repeats a message
 and itself makes at most `a` hash queries (`vh` bounds the queries of the verification): the payments are those
 of the paid queries, at the weighted rate. -/
-theorem goodW_advProg (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem goodW_advProg (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     (hdigest : ∀ p call, tg.digest (pblk parameter data p call))
     (hfail : ∀ m ρ digest budget (s1 : State), Prepared initial s1 →

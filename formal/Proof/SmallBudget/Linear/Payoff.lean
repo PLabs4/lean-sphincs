@@ -61,7 +61,7 @@ theorem prepared_origin (input : HashInput) (answer : HashOutput) (hcache : prep
       unfold structCache at hstruct
       rw [splitMaterial_parameter, hnone] at hstruct
       cases hstruct
-    exact ⟨position, ((mem_graphOrder _ _).mp hmem).2, _, rfl⟩
+    exact ⟨position, ((mem_graphOrder _ _).mp hmem).2.1, _, rfl⟩
   · right
     have hquery' : input ∈ queriedInputs f (Concrete.sequenceFin fun lay : Layer =>
         Concrete.sequenceFin fun tree : TreeIndex => Concrete.sequenceFin fun leaf : LeafIndex =>
@@ -304,6 +304,7 @@ def ForsNearRecorded (K : Ctx) (root : Digest) (outcome : Outcome) (reveals : Li
     (∀ entry ∈ outcome.2.1, ∀ signature, entry.2 = some signature →
       ¬(entry.1 = outcome.1.message ∧ signature.randomness = outcome.1.signature.randomness)) ∧
     ∃ κ, RecordedContactAt s T K (digestIndex digest) κ (digestLeaves digest κ) ∧
+      sib (digestLeaves digest κ) ∈ revealedSet reveals (digestIndex digest) κ ∧
       ∀ κ' ≠ κ, TreeCov (revealedSet reveals) (fullDigestView digest) κ'
 
 include hprepared in
@@ -311,10 +312,10 @@ theorem forsNear_split (root : Digest) (outcome : Outcome) (reveals : List Coord
     (h : ForsNear (truncateHash keyOutput) T s.cache root outcome reveals) :
     (∃ f, (ctxA keyOutput fixed highs remaining prepared known ρ).FCT T s f ∧ ¬Ctx.Recd s f) ∨
       ForsNearRecorded s T (ctxA keyOutput fixed highs remaining prepared known ρ) root outcome reveals := by
-  obtain ⟨hvalid, digest, hdigest, hland, hunsigned, κ, hc, hcov⟩ := h
+  obtain ⟨hvalid, digest, hdigest, hland, hunsigned, κ, hc, hsib, hcov⟩ := h
   rcases fContactAt_split keyOutput fixed highs remaining prepared hprepared known ρ s T hc with hng | hrec
   · exact Or.inl hng
-  · exact Or.inr ⟨hvalid, digest, hdigest, hland, hunsigned, κ, hrec, hcov⟩
+  · exact Or.inr ⟨hvalid, digest, hdigest, hland, hunsigned, κ, hrec, hsib, hcov⟩
 
 include hprepared hinv hT in
 /-- Every component of the refined bad event `badA` of a final state is a payoff event, a recorded FORS contact
@@ -396,22 +397,22 @@ variable (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : Coordinat
 
 include hknown in
 theorem inv_final (out : Run HashInput Coordinate α × St)
-    (hout : out ∈ support (interp tg prepared.2 (sampleModel keyOutput highs) comp total
+    (hout : out ∈ support (interp tg prepared.2 (sampleModel keyOutput highs remaining) comp total
       (DebtState.start prepared.2 known))) :
     (ctxA keyOutput fixed highs remaining prepared known ρ).Inv out.2 :=
-  inv_interp (ctxA keyOutput fixed highs remaining prepared known ρ) (sampleModel keyOutput highs)
+  inv_interp (ctxA keyOutput fixed highs remaining prepared known ρ) (sampleModel keyOutput highs remaining)
     (sampleModel_parse keyOutput highs)
     (sampleModel_incoming keyOutput highs) tg prepared.2 comp total _
     (inv_start keyOutput fixed highs remaining prepared known ρ hknown) out hout
 
 include hknown in
 theorem knownOf_extending_final (out : Run HashInput Coordinate α × St)
-    (hout : out ∈ support (interp tg prepared.2 (sampleModel keyOutput highs) comp total
+    (hout : out ∈ support (interp tg prepared.2 (sampleModel keyOutput highs remaining) comp total
       (DebtState.start prepared.2 known)))
     (T : Coordinate → Digest) (hT : tableExtending out.2.known T = T) :
     tableExtending (knownOf fixed) T = T := by
-  have hext := interp_extends tg prepared.2 (sampleModel keyOutput highs) comp total _ out hout
-  have hbase := (exposeR_known _ _ _ hknown).1
+  have hext := interp_extends tg prepared.2 (sampleModel keyOutput highs remaining) comp total _ out hout
+  have hbase := (exposeR_known_all _ _ _ hknown).1
   rw [← hT]
   exact tableExtending_of_extends _ _ (fun c v h => hext.2.1 c v (hbase c v h)) T
 

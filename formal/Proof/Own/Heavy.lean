@@ -129,7 +129,7 @@ variable {A : Type} (tg : Targeting HashInput HashOutput Coordinate) (initial : 
   {parameter : PublicParameter} {data : PublicData} {Qtot : ℕ} {w : ℝ≥0∞} {m : Message} {s : State} {n : ℕ}
   {d : Multiset View} {f : Multiset View → ℝ≥0∞}
 
-theorem term_expectHW (hparse : ∀ ρ call, model.parse (GraphView.pblk parameter data m ρ call) = none)
+theorem term_expectHW (hparse : ∀ ρ call, model.Plain (GraphView.pblk parameter data m ρ call))
     (hkind : ∀ ρ call, tg.kind (GraphView.pblk parameter data m ρ call) = .none)
     (hinv : PairInv parameter data m s) (hf : MonoFin f)
     {Ms : List Message} (hM : MInv parameter data s Ms) {L : QueryLog SigningSpec} {yT : ℕ}
@@ -221,7 +221,7 @@ variable {A : Type} (tg : Targeting HashInput HashOutput Coordinate) (initial : 
   (Fail : Finset (Fin (2 ^ subtreeHeight))) (m : Message)
 
 /-- The potential after a signing call, read at any level `k' ≤ k`, for every interpreter budget. -/
-theorem sign_pointH (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem sign_pointH (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hfail : ∀ ρ digest budget (s1 : State), Prepared initial s1 →
       ∀ out ∈ support (interp tg initial model (finishRest parameter data m ρ digest) budget s1),
         out.1.1 = some none → (Lifetime.localDigestView digest).1 ∈ Fail)
@@ -302,7 +302,7 @@ theorem sign_pointH (hparse : ∀ p call, model.parse (pblk parameter data p cal
 
 /-- The signing step in expectation at the level `y`, weighted, with one heavy message, for every interpreter
 budget. -/
-theorem sign_expectHW (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem sign_expectHW (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     (budget y : ℕ) (s : State) (P : List Pair) (hP : PInv parameter data s P) (Ms : List Message)
     (L : QueryLog SigningSpec) (hm : MsgLive L m) (d : Multiset View) (hM : MInv parameter data s Ms)
@@ -322,7 +322,7 @@ theorem sign_expectHW (hparse : ∀ p call, model.parse (pblk parameter data p c
   set n := signatureLimit - (L.length + 1) with hn
   have hn1 : signatureLimit - L.length = n + 1 := by omega
   rw [hn1]
-  have hparse' : ∀ ρ call, model.parse (GraphView.pblk parameter data m ρ call) = none :=
+  have hparse' : ∀ ρ call, model.Plain (GraphView.pblk parameter data m ρ call) :=
     fun ρ => hparse (m, ρ)
   have hkind' : ∀ ρ call, tg.kind (GraphView.pblk parameter data m ρ call) = .none :=
     fun ρ => hkind (m, ρ)
@@ -615,7 +615,7 @@ theorem new_pair_boundHW (hkind : ∀ p call, tg.kind (pblk parameter data p cal
 
 /-- A paid query takes the level from `y + 1` to `y`: it pays `pay`, at least the survival weight at a digest
 block; the payments of the rest are not changed by answers fixed in advance. -/
-theorem goodHW_ordinary (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem goodHW_ordinary (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     {Cmax : ℕ} (hfair : FairS w Cmax Lmax) (hQ : Qtot / 2 ≤ Cmax) (L : QueryLog SigningSpec) (x : HashInput)
     (next : HashOutput → OracleComp CostSpec HiddenBridge.Outcome) (y : ℕ) (pay : State → ℝ≥0∞)
@@ -637,8 +637,7 @@ theorem goodHW_ordinary (hparse : ∀ p call, model.parse (pblk parameter data p
       s.cache (pblk parameter data p firstCall) = none
   · obtain ⟨p, c, rfl, hp0⟩ := hnew
     have hfresh : ∀ call, s.cache (pblk parameter data p call) = none := hP.first p hp0
-    rw [ordinaryStep, hparse p c]
-    simp only
+    rw [ordinaryStep_plain _ _ _ _ (hparse p c)]
     rw [readOutside_fresh _ s (hfresh c), OracleComp.tsum_prEvent_map_mul, OracleComp.tsum_prEvent_map_mul]
     refine le_trans (new_pair_boundHW parameter data Qtot w b0 Fail Lmax tg initial model hkind hfair hQ L next
       y E hE h (budget - 1) s P Ms d R hprep hP hM hD hT p c hp0) ?_
@@ -732,7 +731,7 @@ theorem goodHW_pure (hw : w ≤ 1) (L : QueryLog SigningSpec) (forgery : SignedM
 
 /-- A lifted hash computation of at most `n` queries, all paid at the rate `wr`, from a level `y ≥ n`; the
 rest is good at every level. -/
-theorem goodHW_liftHash (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem goodHW_liftHash (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     {Cmax : ℕ} (hfair : FairS w Cmax Lmax) (hQ : Qtot / 2 ≤ Cmax) (wr : PayRate) (hwr : RateInv tg wr)
     (hge : ∀ z s p call, weight tg initial s ≤ wr z s (pblk parameter data p call))
@@ -760,7 +759,7 @@ theorem goodHW_liftHash (hparse : ∀ p call, model.parse (pblk parameter data p
         fun v => ih v (n - 1) y' (hrest v) (by omega)
 
 /-- A signing call keeps the level: the signer pays nothing. -/
-theorem goodHW_sign (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem goodHW_sign (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     (hfail : ∀ m ρ digest budget (s1 : State), Prepared initial s1 →
       ∀ out ∈ support (interp tg initial model (finishRest parameter data m ρ digest) budget s1),
@@ -849,7 +848,7 @@ theorem goodHW_sign (hparse : ∀ p call, model.parse (pblk parameter data p cal
           (interp_weight_constW tg initial model (s := s) sign budget _)) le_rfl
 
 /-- The final verification of at most `n` queries, from a level `y ≥ n`. -/
-theorem goodHW_finish (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem goodHW_finish (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     {Cmax : ℕ} (hfair : FairS w Cmax Lmax) (hQ : Qtot / 2 ≤ Cmax) (wr : PayRate) (hwr : RateInv tg wr)
     (hge : ∀ z s p call, weight tg initial s ≤ wr z s (pblk parameter data p call))
@@ -869,7 +868,7 @@ theorem goodHW_finish (hparse : ∀ p call, model.parse (pblk parameter data p c
 message: `M` itself makes at most `a` hash queries, the verification at most `nv`, the level is at least
 `a + nv`, and the payments are those of the game of `M` at a rate that pays at least the survival weight at the
 digest blocks. -/
-theorem goodHW_advProg (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem goodHW_advProg (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     (hfail : ∀ m ρ digest budget (s1 : State), Prepared initial s1 →
       ∀ out ∈ support (interp tg initial model (finishRest parameter data m ρ digest) budget s1),

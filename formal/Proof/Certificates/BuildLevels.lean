@@ -89,7 +89,7 @@ def gZD (D H k a n1 : ℕ) (c1 : ℚ) : List ℤ :=
     (cdivZ (((y ^ k : ℕ) * c1.den : ℕ) * 2 ^ (D + 63)) (p2 (2 * H + 128 * k) * 4 * c1.num))) (P1L a) (P2L a)
 
 def nZD (D H k a n1 : ℕ) : List ℤ :=
-  zipTab n1 (fun x _ : ℕ => cdivZ (((k * x ^ (k - 1) : ℕ) : ℤ) * 2 ^ (D + 63)) (p2 (H + 128 * (k - 1))))
+  zipTab n1 (fun x _ : ℕ => cdivZ (((k * x ^ k : ℕ) : ℤ) * 2 ^ (D + 63)) (p2 (H + 128 * k)))
     (P1L a) (P1L a)
 
 theorem gZD_bound {D H k a n1 n : ℕ} {o : OptF} (hc : 0 < o.c1) (hn1 : n1 ≤ 255) (hn : n < n1 + 1) :

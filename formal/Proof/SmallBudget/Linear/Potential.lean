@@ -301,8 +301,6 @@ unit per input of `UAset`, and the remaining budget at the rate. -/
 noncomputable def pot (y : ℕ) (s : St) : ℝ≥0∞ :=
   K.done s + K.pend s + K.latent s + ν / 2 * ((K.UAset s).encard : ℝ≥0∞) + ((y : ℝ≥0∞) * ν) * K.rate s
 
-noncomputable def potCap (total y : ℕ) (s : St) : ℝ≥0∞ := if y ≤ total then K.pot y s else ⊤
-
 /-- A FORS contact against a completed table. -/
 def FCT (T : Coordinate → Digest) (s : St) (f : FIn) : Prop :=
   ∃ u, K.Fr s (f.input K.p) u ∧ truncateHash u = T f.outC

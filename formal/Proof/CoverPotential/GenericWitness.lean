@@ -313,7 +313,7 @@ variable {A : Type} (tg : Targeting HashInput HashOutput Coordinate) (initial : 
 
 theorem sign_pointG_level (hW : WitnessProps W) {gate : State → Prop}
     (hgate : ∀ s s' : State, Extends s s' → gate s → gate s')
-    (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+    (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hfail : ∀ ρ digest budget (s1 : State), Prepared initial s1 →
       ∀ out ∈ support (interp tg initial model (finishRest parameter data m ρ digest) budget s1),
         out.1.1 = some none → (Lifetime.localDigestView digest).1 ∈ Fail)
@@ -394,7 +394,7 @@ theorem sign_pointG_level (hW : WitnessProps W) {gate : State → Prop}
 
 /-- The signing step in expectation, for a message signed for the first time. -/
 theorem sign_expectG_level (hW : WitnessProps W) (gate : State → Prop)
-    (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+    (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     (hb0 : b0 ≠ ⊤) (budget K : ℕ) (s : State) (P : List Pair) (Ms : List Message)
     (L : QueryLog SigningSpec) (hm : MsgLive L m) (d : Multiset View) (hM : MInv parameter data s Ms)
@@ -414,7 +414,7 @@ theorem sign_expectG_level (hW : WitnessProps W) (gate : State → Prop)
   set n := signatureLimit - (L.length + 1) with hn
   have hn1 : signatureLimit - L.length = n + 1 := by omega
   rw [hn1]
-  have hparse' : ∀ ρ call, model.parse (GraphView.pblk parameter data m ρ call) = none :=
+  have hparse' : ∀ ρ call, model.Plain (GraphView.pblk parameter data m ρ call) :=
     fun ρ call => hparse (m, ρ) call
   have hkind' : ∀ ρ call, tg.kind (GraphView.pblk parameter data m ρ call) = .none :=
     fun ρ call => hkind (m, ρ) call

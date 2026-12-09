@@ -8,7 +8,8 @@ public import Proof.Own.ClosingLarge
 /-! The small route at graded rates at a level `x` of charged hash calls (the adversary's own and those of the
 final verification), in a game of at most `Q` hash calls in all: the deterministic signer (`det_smallL`), the
 closed form (`small_closeWR`, `small_closeL`), and the bound from the rational check `checkSmallLD`
-(`det_small_caseLD`). The bound is `(x + 1) / 2^(D - 1)` plus `2 (Q - (x + 1)) / 2^256`. -/
+(`det_small_caseLD`). The bound is `(x + 1) / 2^(D - 1)` plus `2 (Q - (x + 1)) / 2^256`; the guess of a pair of
+hidden leaf values, `x / 2^(2D)`, is one of the negligible terms of the closed form. -/
 
 open OracleComp OracleSpec ENNReal
 
@@ -32,7 +33,8 @@ open Completeness SeedModel _root_.leanSphincs.Security.Graph Assembly Reduce In
 attribute [local instance] sampleCellFintypeInst sampleCellDecEq hiddenTableSampleable highsSampleable
   remainingSampleable
 
-/-- Small levels at graded rates, deterministic signer, with a failing share of at most `2^-n`. -/
+/-- Small levels at graded rates, deterministic signer, with a failing share of at most `2^-n` and the guess of
+a pair `x ν²`. -/
 theorem det_smallL (hb : 0 < keptHeight topLayer) (adversary : Game.Adversary) (Q : ℕ)
     (hbound : Game.HasHashQueryBound adversary Q) (hQ : Q < 2 ^ 256)
     (a x : ℕ) (hown : Game.HasOwnQueryBound adversary a) (hx : a + verifierHashCalls ≤ x)
@@ -40,7 +42,7 @@ theorem det_smallL (hb : 0 < keptHeight topLayer) (adversary : Game.Adversary) (
     (hN : ∀ y < x, NumericS (avgR ρ y) (ρ y) ((y : ℝ) / 2 ^ digestBits))
     (ρc : ℝ) (κ : ℕ → ℝ) (hκ0 : ∀ j, 0 ≤ κ j) (hκ1 : ∀ j, κ j ≤ 1)
     (hκ : ∀ y ≤ x, 2 - ρ y +
-      (signatureLimit : ℝ) * (((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) ≤ κ y)
+      2 * (signatureLimit : ℝ) * (((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) ≤ κ y)
     (hdrop : ∀ y ≤ x, dropK (fun j => ENNReal.ofReal (κ j)) y + ENNReal.ofReal ρc ≤ ENNReal.ofReal (ρ y))
     (B cN : ℚ)
     (hfair : x + 2 ^ 32 + (H0.scanM - 1) * H0.LmaxOf x + (2 * H0.scanM - 1) ≤ 2 ^ digestBits)
@@ -49,27 +51,30 @@ theorem det_smallL (hb : 0 < keptHeight topLayer) (adversary : Game.Adversary) (
     (n : ℕ) (hn : n ≤ 512) :
     Game.forgeAdvantage adversary ≤
       smallMainL ρ κ x B cN + smallFailF x * (2 : ℝ≥0∞)⁻¹ ^ n +
-        2 * lam (H0.LmaxOf x) 0 x + 2 * ((Q : ℝ≥0∞) / 2 ^ 256) := by
-  refine le_trans (Det.forgeAdvantage_le_seedFree adversary Q hbound _ fun (gs : Absorb.STab) =>
-    small_seedFree_boundL hb (Memo.memoAdv (Absorb.absorb gs adversary)) (Memo.memoAdv_noRepeat _) Q hQ a x
-      (ownBound_memo_absorb gs adversary a hown) hx ρ hρ0 hN ρc κ hκ0 hκ1 hκ hdrop B cN hfair hval hnear)
-    (add_le_add ?_ le_rfl)
-  rw [add_right_comm]
-  exact add_le_add (add_le_add le_rfl (mul_le_mul_right (expectedFail_le_pow n hn) _)) le_rfl
+        2 * lam (H0.LmaxOf x) 0 x + (x : ℝ≥0∞) * ν * ν + 2 * ((Q : ℝ≥0∞) / 2 ^ 256) := by
+  refine Det.forgeAdvantage_le_seedFree adversary Q hbound _ fun (gs : Absorb.STab) => ?_
+  refine le_trans (small_seedFree_boundL hb (Memo.memoAdv (Absorb.absorb gs adversary)) (Memo.memoAdv_noRepeat _)
+    Q hQ a x (ownBound_memo_absorb gs adversary a hown) hx ρ hρ0 hN ρc κ hκ0 hκ1 hκ hdrop B cN hfair hval hnear) ?_
+  calc _ = (smallMainL ρ κ x B cN + 2 * lam (H0.LmaxOf x) 0 x + (x : ℝ≥0∞) * ν * ν) +
+        smallFailF x * expectedFail := by ring
+    _ ≤ (smallMainL ρ κ x B cN + 2 * lam (H0.LmaxOf x) 0 x + (x : ℝ≥0∞) * ν * ν) +
+        smallFailF x * (2 : ℝ≥0∞)⁻¹ ^ n :=
+      add_le_add le_rfl (mul_le_mul_right (expectedFail_le_pow n hn) _)
+    _ = _ := by ring
 
 end Close
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 1000000 in
-/-- The small-route bound in closed form at the level `x`, with `2 q / 2^256` for the guesses of the seed, is at
-most `W q / 2^D` for every `q ≥ x + 1`. -/
+/-- The small-route bound in closed form at the level `x`, with `x ν²` for the guess of a pair and `2 q / 2^256`
+for the guesses of the seed, is at most `W q / 2^D` for every `q ≥ x + 1`. -/
 theorem small_closeWR (x q qh : ℕ) (hxq : x + 1 ≤ q) (hx : x ≤ qh) (hqh : qh ≤ 2 ^ (digestBits - 1))
     (hN : signatureLimit ≤ 2 ^ (H0.slackOf digestBits - digestBits - 2)) (ρ : ℝ) (hρ : 0 ≤ ρ) (B : ℚ) (c : ℝ)
     (hB : 0 ≤ B) (hc : 0 ≤ c) (W : ℝ) (hW : 2 ≤ W)
     (hcheck : ρ + 2 ^ digestBits * (B : ℝ) + c + 1 / 2 ^ 60 ≤ W) :
     (ENNReal.ofReal (ρ * (x : ℕ) / 2 ^ digestBits) + (x : ℝ≥0∞) * ENNReal.ofReal (B : ℝ) +
       ((x : ℝ≥0∞) * ν) * ENNReal.ofReal c) + smallFailF x * (2 : ℝ≥0∞)⁻¹ ^ (H0.slackOf digestBits + 1) +
-        2 * lam (H0.LmaxOf x) 0 x + 2 * ((q : ℝ≥0∞) / 2 ^ 256) ≤
+        2 * lam (H0.LmaxOf x) 0 x + (x : ℝ≥0∞) * ν * ν + 2 * ((q : ℝ≥0∞) / 2 ^ 256) ≤
       ENNReal.ofReal ((q : ℝ) * W / 2 ^ digestBits) := by
   set G := H0.slackOf digestBits with hG
   have hB' : (0 : ℝ) ≤ B := by exact_mod_cast hB
@@ -93,8 +98,8 @@ theorem small_closeWR (x q qh : ℕ) (hxq : x + 1 ≤ q) (hx : x ≤ qh) (hqh : 
   have hq256 : (q : ℝ≥0∞) / 2 ^ 256 = ENNReal.ofReal (q / 2 ^ 256) := by
     rw [ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_pow (by norm_num), ENNReal.ofReal_ofNat,
       ENNReal.ofReal_natCast]
-  refine le_trans (add_le_add (add_le_add le_rfl (mul_le_mul_right
-    (H0.lam_start_le_pow x (G + 1) (by have := slackOf_digestBits.2; omega)) 2)) le_rfl) ?_
+  refine le_trans (add_le_add (add_le_add (add_le_add le_rfl (mul_le_mul_right
+    (H0.lam_start_le_pow x (G + 1) (by have := slackOf_digestBits.2; omega)) 2)) le_rfl) le_rfl) ?_
   unfold smallFailF
   rw [hhalf, hq256, ν_eq_ofReal, hnat x, hnat signatureLimit, h2]
   simp (disch := positivity) only [← ENNReal.ofReal_add, ← ENNReal.ofReal_mul]
@@ -111,7 +116,7 @@ theorem small_closeL (x q qh : ℕ) (hxq : x + 1 ≤ q) (hx : x ≤ qh) (hqh : q
     (hsum : ∑ j ∈ Finset.range x, (ρ j + 2 ^ digestBits * (B : ℝ) + κ j * m j) +
       ((x : ℕ) : ℝ) / 2 ^ 60 ≤ W * (x : ℕ)) :
     smallMainL ρ κ x B cN + smallFailF x * (2 : ℝ≥0∞)⁻¹ ^ (H0.slackOf digestBits + 1) +
-        2 * lam (H0.LmaxOf x) 0 x + 2 * ((q : ℝ≥0∞) / 2 ^ 256) ≤
+        2 * lam (H0.LmaxOf x) 0 x + (x : ℝ≥0∞) * ν * ν + 2 * ((q : ℝ≥0∞) / 2 ^ 256) ≤
       ENNReal.ofReal ((q : ℝ) * W / 2 ^ digestBits) := by
   have hm0 : ∀ j, 0 ≤ m j := fun j => le_trans (le_min zero_le_one (mul_nonneg (Nat.cast_nonneg _) hc)) (hm j)
   -- the effective uniform rate and near term of the level
@@ -133,7 +138,7 @@ theorem small_closeL (x q qh : ℕ) (hxq : x + 1 ≤ q) (hx : x ≤ qh) (hqh : q
             x / 2 ^ 60) / x := by field_simp
         _ ≤ W := h
   refine le_trans ?_ (small_closeWR x q qh hxq hx hqh hN ρe hρe0 B ce hB hce0 W hW hcheck)
-  refine add_le_add (add_le_add (add_le_add ?_ le_rfl) le_rfl) le_rfl
+  refine add_le_add (add_le_add (add_le_add (add_le_add ?_ le_rfl) le_rfl) le_rfl) le_rfl
   unfold smallMainL
   refine add_le_add (add_le_add (le_of_eq ?_) le_rfl) ?_
   · congr 1
@@ -180,7 +185,7 @@ theorem det_small_caseLD (hb0 : 0 < keptHeight topLayer) (D v H b a N : ℕ)
   have hsm := hsmall
   simp only [checkSmallLD, Bool.and_eq_true, decide_eq_true_eq] at hsm
   set segs := (top0, r0) :: rest with hsegs
-  set Nr : ℚ := (N : ℚ) / (2 ^ b * 2 ^ a) with hNr
+  set Nr : ℚ := 2 * (N : ℚ) / (2 ^ b * 2 ^ a) with hNr
   set cc : ℚ := cN + ((2 * H0.scanMb H b - 1 : ℕ) : ℚ) / ((H0.scanMb H b : ℚ) * 2 ^ digestBits) + 1 / 2 ^ digestBits with hcc
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hr0, hok⟩, hlast⟩, hsmallv⟩, hqh⟩, hNs⟩, hcthr⟩, hB⟩, hc⟩, hqh1⟩, hJ1⟩, hJ⟩, hJc⟩,
     hsumQ⟩ := hsm
@@ -265,7 +270,7 @@ theorem det_small_caseLD (hb0 : 0 < keptHeight topLayer) (D v H b a N : ℕ)
     simp only [hκdef]; split_ifs
     · exact hκh1 j
     · exact le_rfl
-  have hrateR : (signatureLimit : ℝ) * (((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) = (Nr : ℝ) := by
+  have hrateR : 2 * (signatureLimit : ℝ) * (((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) = (Nr : ℝ) := by
     rw [hb, ha, hN, hNr]
     push_cast
     field_simp
@@ -276,7 +281,7 @@ theorem det_small_caseLD (hb0 : 0 < keptHeight topLayer) (D v H b a N : ℕ)
       · exact h.le
       · rw [h, heq]
   have hκ : ∀ y ≤ x, 2 - ρ y +
-      (signatureLimit : ℝ) * (((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) ≤ κ y := by
+      2 * (signatureLimit : ℝ) * (((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) ≤ κ y := by
     intro y hy
     have hyq := hy.trans hs
     rw [hrateR]

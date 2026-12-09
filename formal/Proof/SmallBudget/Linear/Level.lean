@@ -84,9 +84,9 @@ section Model
 
 variable (M : HiddenRows.Model HashInput HashOutput Address Coordinate)
   (hMp : M.parse = HiddenGraph.parse K.p (candidateActive))
-  (hMi : M.incoming = Address.inputCoordinate) (hMo : M.outgoing = Address.outputCoordinate)
+  (hMi : M.incoming = Address.inputCoordinate)
 
-include hMp hMi hMo in
+include hMp hMi in
 theorem stepL (tg' : Targeting HashInput HashOutput Coordinate) (hdig : tg'.digest = ForsSigner.IsMsgInput)
     {ρ : ℕ → ℝ} (hρ : ∀ j, 0 ≤ ρ j) {total : ℕ}
     (hN : ∀ y < total, NumericS (avgR ρ y) (ρ y) ((y : ℝ) / 2 ^ digestBits))

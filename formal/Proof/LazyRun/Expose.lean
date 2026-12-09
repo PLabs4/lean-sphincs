@@ -58,6 +58,48 @@ theorem evalDist_completion_exposeT {β : Type} (next : (ι → Digest) → Know
       rw [← hcache]
       exact evalDist_completion_exposeT next cs known'
 
+omit [Fintype ι] in
+/-- Exposing a list keeps what was known, and knows exactly what was known and the list. -/
+theorem exposeR_known_all :
+    ∀ (cs : List ι) (known k : HiddenReveal.Knowledge ι), k ∈ support (exposeR cs known) →
+      (∀ c v, known c = some v → k c = some v) ∧ (∀ c, k c ≠ none ↔ known c ≠ none ∨ c ∈ cs)
+  | [], known, k, hk => by
+      rw [exposeR, support_pure, Set.mem_singleton_iff] at hk
+      subst hk
+      exact ⟨fun _ _ h => h, fun c => by simp⟩
+  | c :: cs, known, k, hk => by
+      rw [exposeR, mem_support_bind_iff] at hk
+      obtain ⟨r, hr, hk⟩ := hk
+      obtain ⟨h1, h2⟩ := exposeR_known_all cs r.2 k hk
+      cases hc : known c with
+      | none =>
+          rw [QueryImpl.withCaching_run_none _ hc, support_map] at hr
+          obtain ⟨value, _, rfl⟩ := hr
+          have hne : ∀ c', c' ≠ c → (known.cacheQuery c value) c' = known c' :=
+            fun c' h => QueryCache.cacheQuery_of_ne _ _ h
+          refine ⟨fun c' v hv => h1 c' v ?_, fun c' => ?_⟩
+          · have hcc : c' ≠ c := by
+              rintro rfl
+              rw [hv] at hc
+              cases hc
+            rw [hne c' hcc]
+            exact hv
+          · rw [h2 c', List.mem_cons]
+            by_cases hcc : c' = c
+            · subst hcc
+              simp
+            · rw [hne c' hcc]
+              simp [hcc]
+      | some value =>
+          rw [QueryImpl.withCaching_run_some _ hc, support_pure, Set.mem_singleton_iff] at hr
+          subst hr
+          refine ⟨h1, fun c' => ?_⟩
+          rw [h2 c', List.mem_cons]
+          by_cases hcc : c' = c
+          · subst hcc
+            simp [hc]
+          · simp [hcc]
+
 end Generic
 
 open Completeness SeedModel Graph Assembly Reduce HiddenGraph Internalize GraphView
@@ -80,7 +122,7 @@ theorem seedFree_le_expose (adversary : Adversary) (q : Nat)
         let outsideTable ← $ᵗ Eager.Table
         let known ← exposeR (cs keyOutput fixed highs remaining outsideTable)
           (knownOf fixed)
-        HiddenRows.stoppedExperiment (sampleModel keyOutput highs)
+        HiddenRows.stoppedExperiment (sampleModel keyOutput highs remaining)
           (outsideFn (splitMaterial keyOutput highs remaining fixed)
             (splitAnswers highs remaining fixed) outsideTable)
           (HiddenCost.erase (HiddenCost.trace
@@ -94,23 +136,18 @@ theorem seedFree_le_expose (adversary : Adversary) (q : Nat)
   refine probEvent_bind_mono_support _ _ _ _ _ fun outsideTable _ => ?_
   unfold HiddenRows.stoppedExperiment
   rw [(evalDist_completion_exposeT
-    (fun table known => HiddenRows.stopped (sampleModel keyOutput highs) table
+    (fun table known => HiddenRows.stopped (sampleModel keyOutput highs remaining) table
       (outsideFn (splitMaterial keyOutput highs remaining fixed)
         (splitAnswers highs remaining fixed) outsideTable)
       (HiddenCost.erase (HiddenCost.trace (sampleProgram adversary q keyOutput fixed highs remaining)))
       known)
     (cs keyOutput fixed highs remaining outsideTable) (knownOf fixed)).symm.prEvent_eq]
   refine probEvent_bind_mono_support _ _ _ _ _ fun table htable => ?_
-  have hagree : HiddenRows.KnownAgrees table (knownOf fixed) := by
-    unfold completion at htable
-    rw [support_map] at htable
-    obtain ⟨t, _, rfl⟩ := htable
-    exact HiddenRows.knownAgrees_completion _ t
   rw [hiddenRun_eq]
-  exact costRun_le_stopped (sampleModel keyOutput highs) table
+  exact costRun_le_stopped (sampleModel keyOutput highs remaining) table
     (outsideFn (splitMaterial keyOutput highs remaining fixed) (splitAnswers highs remaining fixed) outsideTable)
     (sampleProgram adversary q keyOutput fixed highs remaining) _
-    (knownAgrees_exposeT table _ _ hagree) event
+    (knownAgrees_exposeT table _ _ (HiddenRows.knownAgrees_of_mem_completion htable)) event
 
 /-- The preparation's search results read off an answer function. -/
 noncomputable def resultsOf (parameter : PublicParameter) (message : OtsKey → HashInput)

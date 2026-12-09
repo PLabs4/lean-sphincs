@@ -7,8 +7,9 @@ public import Proof.CoverPotential.Groups
 @[expose] public section
 
 /-! One signing call opens a given FORS leaf rarely: a fresh landed digest selects a given leaf of a given tree
-at a given index with probability `2^-r · 2^-a` (`r = subtreeHeight`), and the cached landed pairs of the signed
-message add the probability that the scan signs with one of them (`hitMass`). -/
+or its sibling (whose opening reveals the value of the leaf) at a given index with probability `2 · 2^-r · 2^-a`
+(`r = subtreeHeight`), and the cached landed pairs of the signed message add the probability that the scan signs
+with one of them (`hitMass`). -/
 
 open OracleComp OracleSpec ENNReal
 
@@ -26,24 +27,30 @@ set_option maxRecDepth 10000
 attribute [local instance] Classical.propDecidable
 
 /-- A kept view selects leaf `leaf` of tree `κ` at the index of `index`. -/
-noncomputable def opensAt (index : Index) (κ : FTree) (leaf : FLeaf) (v : View) : ℝ≥0∞ :=
+noncomputable def opensOne (index : Index) (κ : FTree) (leaf : FLeaf) (v : View) : ℝ≥0∞ :=
   if v.1 = localIdx index ∧ v.2 κ = leaf then 1 else 0
 
-/-- The reveal rate `2^-r · 2^-a`. -/
-noncomputable def revRate : ℝ≥0∞ := ((2 ^ subtreeHeight * 2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹
+/-- A kept view selects leaf `leaf` of tree `κ` or its sibling at the index of `index`: a signature with this
+view reveals a coordinate of `leaf` (its secret and its value, or its value alone). -/
+noncomputable def opensAt (index : Index) (κ : FTree) (leaf : FLeaf) (v : View) : ℝ≥0∞ :=
+  if v.1 = localIdx index ∧ (v.2 κ = leaf ∨ v.2 κ = sib leaf) then 1 else 0
+
+/-- The reveal rate `2 · 2^-r · 2^-a`: a signature reveals a coordinate of a leaf when its digest selects the
+leaf or its sibling. -/
+noncomputable def revRate : ℝ≥0∞ := 2 * ((2 ^ subtreeHeight * 2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹
 
 theorem opensAt_le_one (index : Index) (κ : FTree) (leaf : FLeaf) (v : View) : opensAt index κ leaf v ≤ 1 := by
   unfold opensAt
   split_ifs <;> simp [-SampleableType.prEvent_uniformSample]
 
-theorem freshAvg_opensAt (index : Index) (κ : FTree) (leaf : FLeaf) :
-    freshAvg Finset.univ (opensAt index κ leaf) ≤ revRate := by
-  have hsplit : ∀ v : View, opensAt index κ leaf v =
+theorem freshAvg_opensOne (index : Index) (κ : FTree) (leaf : FLeaf) :
+    freshAvg Finset.univ (opensOne index κ leaf) ≤ ((2 ^ subtreeHeight * 2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ := by
+  have hsplit : ∀ v : View, opensOne index κ leaf v =
       (if v.1 = localIdx index then 1 else 0) *
         ∏ κ', (fun κ' (t : FLeaf) => if κ' = κ then (if t = leaf then (1 : ℝ≥0∞) else 0) else 1) κ' (v.2 κ') := by
     intro v
     rw [Finset.prod_eq_single κ (fun κ' _ hκ' => by simp only [ite_eq_right hκ']) (fun h => absurd (Finset.mem_univ κ) h)]
-    simp only [ite_true, opensAt]
+    simp only [ite_true, opensOne]
     split_ifs <;> simp_all
   have hleaf : freshAvg (Finset.univ : Finset FLeaf) (fun t => if t = leaf then (1 : ℝ≥0∞) else 0) =
       ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ := by
@@ -73,11 +80,28 @@ theorem freshAvg_opensAt (index : Index) (κ : FTree) (leaf : FLeaf) :
     simp only [ite_true]
     exact hleaf
   simp only [hinner]
-  unfold freshAvg revRate
+  unfold freshAvg
   rw [Finset.card_univ, Fintype.card_fin]
   simp only [ite_mul, one_mul, zero_mul]
   rw [Finset.sum_ite_eq' Finset.univ (localIdx index), ite_eq_left (Finset.mem_univ _), Nat.cast_mul,
     ENNReal.mul_inv (Or.inr (by simp)) (Or.inr (by simp))]
+
+theorem freshAvg_opensAt (index : Index) (κ : FTree) (leaf : FLeaf) :
+    freshAvg Finset.univ (opensAt index κ leaf) ≤ revRate := by
+  have hle : ∀ v ∈ (Finset.univ : Finset View), opensAt index κ leaf v ≤
+      opensOne index κ leaf v + opensOne index κ (sib leaf) v := by
+    intro v _
+    unfold opensAt opensOne
+    split_ifs <;> simp_all [-SampleableType.prEvent_uniformSample]
+  calc freshAvg Finset.univ (opensAt index κ leaf)
+      ≤ freshAvg Finset.univ (fun v => opensOne index κ leaf v + opensOne index κ (sib leaf) v) :=
+        freshAvg_mono _ hle
+    _ = freshAvg Finset.univ (opensOne index κ leaf) + freshAvg Finset.univ (opensOne index κ (sib leaf)) :=
+        freshAvg_add _ _ _
+    _ ≤ revRate := by
+        unfold revRate
+        rw [two_mul]
+        exact add_le_add (freshAvg_opensOne index κ leaf) (freshAvg_opensOne index κ (sib leaf))
 
 section Reveal
 
@@ -99,7 +123,7 @@ theorem walk_hit_split (st : Randomness → St) (x : ℝ≥0∞) (attempts : ℕ
   exact add_le_add (walk_le landing_le_one st (fun _ => bot_le) le_rfl bot_le attempts ρ) le_rfl
 
 theorem cached_reads_reveals {α : Type} : ∀ {n : ℕ} (x : Fin n → HashInput) (w : Fin n → HashOutput)
-    (state : State), (∀ i, model.parse (x i) = none) → (∀ i, state.cache (x i) = some (w i)) →
+    (state : State), (∀ i, model.Plain (x i)) → (∀ i, state.cache (x i) = some (w i)) →
     ∀ (rest : (Fin n → HashOutput) → OracleComp CostSpec α) (budget : ℕ)
       (out : Run HashInput Coordinate α × State),
       out ∈ support (interp tg initial model (Concrete.sequenceFin (fun i =>
@@ -123,8 +147,7 @@ theorem cached_reads_reveals {α : Type} : ∀ {n : ℕ} (x : Fin n → HashInpu
         rfl
       rw [hstep, interp_ordinary] at hout
       split_ifs at hout with hbudget
-      · rw [ordinaryStep, hp 0] at hout
-        simp only at hout
+      · rw [ordinaryStep_plain _ _ _ _ (hp 0)] at hout
         rw [readOutside_cached _ state (w 0) (hc 0), pure_bind, support_map] at hout
         obtain ⟨o1, ho1, rfl⟩ := hout
         rcases cached_reads_reveals (Fin.tail x) (Fin.tail w) state (fun i => hp i.succ)
@@ -138,7 +161,7 @@ theorem cached_reads_reveals {α : Type} : ∀ {n : ℕ} (x : Fin n → HashInpu
         exact Or.inl rfl
 
 theorem finish_reveals_ok (ρ : Randomness) (b : ℕ) (s' : State) (u : DigestCall → HashOutput)
-    (hparse : ∀ call, model.parse (pblk parameter data (m, ρ) call) = none)
+    (hparse : ∀ call, model.Plain (pblk parameter data (m, ρ) call))
     (hc : ∀ call, s'.cache (pblk parameter data (m, ρ) call) = some (u call))
     (out : Run HashInput Coordinate (Option Signature) × State)
     (hout : out ∈ support (interp tg initial model (finishCostSource parameter data m ρ) b s')) :
@@ -153,14 +176,14 @@ theorem finish_reveals_ok (ρ : Randomness) (b : ℕ) (s' : State) (u : DigestCa
     rw [heq] at hcmem
     exact interp_reveals tg initial model _ (revealsIn_finishRest parameter data m ρ _) b' s' o ho c hcmem
 
-theorem reveal_scan_all (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem reveal_scan_all (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     {s : State} (hpi : PairInv parameter data m s) (attempts : ℕ) (hA : attempts ≤ 2 ^ digestBits) (budget : ℕ)
     (start : Randomness) (index : Index) (κ : FTree) (leaf : FLeaf) :
     ∑' o1, Pr{let x ← interp tg initial model (signCostSourceLoop parameter data m attempts start) budget s}[x = o1] *
         (if ∃ q, Coordinate.fors index κ leaf q ∈ o1.1.2.1 then 1 else 0) ≤
       walk nextRand landing (stOf parameter data m s) (fun _ => 1) revRate 0 attempts start := by
-  have hparse' : ∀ ρ call, model.parse (pblk parameter data (m, ρ) call) = none := fun ρ => hparse (m, ρ)
+  have hparse' : ∀ ρ call, model.Plain (pblk parameter data (m, ρ) call) := fun ρ => hparse (m, ρ)
   have hkind' : ∀ ρ call, tg.kind (pblk parameter data (m, ρ) call) = .none := fun ρ => hkind (m, ρ)
   set g : View → ℝ≥0∞ := opensAt index κ leaf with hgdef
   set gp : Randomness → View → ℝ≥0∞ := fun _ v => g v with hgp
@@ -188,7 +211,11 @@ theorem reveal_scan_all (hparse : ∀ p call, model.parse (pblk parameter data p
     have hhit : opensAt index κ leaf (viewOf u) = 1 := by
       unfold opensAt viewOf
       rw [ite_eq_left]
-      exact ⟨by rw [localDigestView_fst, hi], by rw [localDigestView_snd, hleaf]⟩
+      refine ⟨by rw [localDigestView_fst, hi], ?_⟩
+      rw [localDigestView_snd]
+      rcases hleaf with hleaf | ⟨-, hleaf⟩
+      · exact Or.inl hleaf.symm
+      · exact Or.inr (by rw [hleaf, sib_sib])
     unfold pairWeight
     split_ifs
     · rw [hgdef, hhit]
@@ -208,7 +235,7 @@ theorem reveal_scan_all (hparse : ∀ p call, model.parse (pblk parameter data p
   exact le_trans hbound (walk_mono _ hpool (freshAvg_opensAt index κ leaf) le_rfl attempts start)
 
 /-- A signing call, completed or not, reveals a given FORS leaf with probability at most `revRate + hitMass`. -/
-theorem reveal_le_all (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem reveal_le_all (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     {s : State} (hpi : PairInv parameter data m s) (budget : ℕ)
     (index : Index) (κ : FTree) (leaf : FLeaf) :

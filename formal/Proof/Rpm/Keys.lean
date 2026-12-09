@@ -5,18 +5,12 @@ public import Proof.Rom.Security
 
 @[expose] public section
 
-/-! The two keys in the proofs' form of the scheme (`Proof/Generic/Definitions.lean`) and their
-security over the permutation, which `Proof/Spec/Main.lean` carries to `Scheme/Spec.lean`. -/
+/-! The security of the two keys (`Proof/Scheme/Basic.lean`) over the permutation, in the proofs' form of the
+scheme (`Proof/Generic/Definitions.lean`); `Proof/Spec/Main.lean` carries it to `Scheme/Spec.lean`. -/
 
 namespace leanSphincs
 
 open OracleComp OracleSpec ENNReal Model
-
-/-- The standard users' key: `2^10` of the `2^18` leaves of the top layer, at most 340,000 signatures. -/
-abbrev standardUsersKey : Params := .hyper18 (H := 28) (lay := 3) (low := 5) (b := 10) (k := 16) (a := 10) (N := 340_000)
-
-/-- The automated users' key: every leaf of the top layer, at most 32,610,000 signatures. -/
-abbrev automatedUsersKey : Params := .hyper18 (H := 28) (lay := 3) (low := 5) (b := 18) (k := 16) (a := 10) (N := 32_610_000)
 
 /-- The proofs' scheme with the standard users' key has 143 bits of security. The slack 829 is the
 permutation calls of a verification; the proof needs 815. -/

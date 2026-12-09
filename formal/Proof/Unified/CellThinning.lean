@@ -1074,7 +1074,7 @@ theorem price_indexSymm : IndexSymm price := by
 theorem priceNear_indexSymm : IndexSymm priceNear := by
   intro σ d
   unfold priceNear
-  rw [priceNear_decomp, priceNear_decomp]
+  rw [priceNearU_decomp, priceNearU_decomp]
   simp_rw [marksAt_map_perm]
   exact Fintype.sum_equiv σ.symm _ _ fun _ => rfl
 
@@ -2732,95 +2732,95 @@ attribute [local instance] Classical.propDecidable
 
 variable [Params]
 
-/-- Combined per-index mark value `yZ Ms := yM Ms + yN Ms`. -/
-noncomputable def yZ (Ms : Multiset (FTree → FLeaf)) : ℝ≥0∞ := yM Ms + yN Ms
+/-- Combined per-index mark value `yZ Ms := yM Ms + yNU Ms`. -/
+noncomputable def yZ (Ms : Multiset (FTree → FLeaf)) : ℝ≥0∞ := yM Ms + yNU Ms
 
 theorem avgN_yM_mul_yN (n : ℕ) :
-    avgN (fun Ms => yM Ms * yN Ms) n 0 =
+    avgN (fun Ms => yM Ms * yNU Ms) n 0 =
       (forsTrees : ℝ≥0∞) * ENNReal.ofReal (Ψ1R n) * ENNReal.ofReal (Ψ2R n) ^ (forsTrees - 1) := by
-  have h1 : (fun Ms => yM Ms * yN Ms) =
-      fun Ms => ∑ κ : FTree, ∏ κ' : FTree, (φF (Ms.map fun m => m κ') * nearFactor κ κ' (Ms.map fun m => m κ')) := by
-    funext Ms; unfold yM yN; rw [Finset.mul_sum]
+  have h1 : (fun Ms => yM Ms * yNU Ms) =
+      fun Ms => ∑ κ : FTree, ∏ κ' : FTree, (φF (Ms.map fun m => m κ') * nearFactorU κ κ' (Ms.map fun m => m κ')) := by
+    funext Ms; unfold yM yNU; rw [Finset.mul_sum]
     exact Finset.sum_congr rfl fun κ _ => (Finset.prod_mul_distrib).symm
-  rw [h1, avgN_sum_fin]
-  have hterm : ∀ κ : FTree, avgN (fun (Ms : Multiset (FTree → FLeaf)) => ∏ κ' : FTree, (φF (Ms.map fun m => m κ') * nearFactor κ κ' (Ms.map fun m => m κ'))) n 0 =
+  rw [h1, avgN_sum_finU]
+  have hterm : ∀ κ : FTree, avgN (fun (Ms : Multiset (FTree → FLeaf)) => ∏ κ' : FTree, (φF (Ms.map fun m => m κ') * nearFactorU κ κ' (Ms.map fun m => m κ'))) n 0 =
       ENNReal.ofReal (Ψ1R n) * ENNReal.ofReal (Ψ2R n) ^ (forsTrees - 1) := by
     intro κ
-    rw [avgN_prod_coords (fun κ' Xs => φF Xs * nearFactor κ κ' Xs) n 0]
+    rw [avgN_prod_coords (fun κ' Xs => φF Xs * nearFactorU κ κ' Xs) n 0]
     simp only [Multiset.map_zero]
     rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ κ)]
-    have hself : avgN (fun Xs => φF Xs * nearFactor κ κ Xs) n 0 = ENNReal.ofReal (Ψ1R n) := by
-      have : (fun Xs => φF Xs * nearFactor κ κ Xs) = φF := funext fun Xs => by rw [nearFactor_self, mul_one]
+    have hself : avgN (fun Xs => φF Xs * nearFactorU κ κ Xs) n 0 = ENNReal.ofReal (Ψ1R n) := by
+      have : (fun Xs => φF Xs * nearFactorU κ κ Xs) = φF := funext fun Xs => by rw [nearFactorU_self, mul_one]
       rw [this, avgN_φF]
-    have hother : ∀ κ' ∈ Finset.univ.erase κ, avgN (fun Xs => φF Xs * nearFactor κ κ' Xs) n 0 = ENNReal.ofReal (Ψ2R n) := by
+    have hother : ∀ κ' ∈ Finset.univ.erase κ, avgN (fun Xs => φF Xs * nearFactorU κ κ' Xs) n 0 = ENNReal.ofReal (Ψ2R n) := by
       intro κ' hκ'
-      have : (fun Xs => φF Xs * nearFactor κ κ' Xs) = fun Xs => φF Xs ^ 2 :=
-        funext fun Xs => by rw [nearFactor_of_ne (Finset.ne_of_mem_erase hκ'), sq]
+      have : (fun Xs => φF Xs * nearFactorU κ κ' Xs) = fun Xs => φF Xs ^ 2 :=
+        funext fun Xs => by rw [nearFactorU_of_ne (Finset.ne_of_mem_erase hκ'), sq]
       rw [this, avgN_φF_sq]
     rw [hself, Finset.prod_congr rfl hother, Finset.prod_const, Finset.card_erase_of_mem (Finset.mem_univ _),
       Finset.card_univ, card_ftree]
   rw [Finset.sum_congr rfl fun κ _ => hterm κ, Finset.sum_const, Finset.card_univ, card_ftree, nsmul_eq_mul, mul_assoc]
 
 theorem avgN_yN_sq (n : ℕ) (_hk2 : 2 ≤ forsTrees) :
-    avgN (fun Ms => yN Ms ^ 2) n 0 =
+    avgN (fun Ms => yNU Ms ^ 2) n 0 =
       (forsTrees : ℝ≥0∞) * ENNReal.ofReal (Ψ2R n) ^ (forsTrees - 1) +
         ((forsTrees * (forsTrees - 1) : ℕ) : ℝ≥0∞) * ENNReal.ofReal (Ψ1R n) ^ 2 *
           ENNReal.ofReal (Ψ2R n) ^ (forsTrees - 2) := by
-  have hsq : (fun Ms => yN Ms ^ 2) =
+  have hsq : (fun Ms => yNU Ms ^ 2) =
       fun Ms => ∑ κ₁ : FTree, ∑ κ₂ : FTree,
-        ∏ κ' : FTree, (nearFactor κ₁ κ' (Ms.map fun m => m κ') * nearFactor κ₂ κ' (Ms.map fun m => m κ')) := by
-    funext Ms; unfold yN; rw [sq, Finset.sum_mul]
+        ∏ κ' : FTree, (nearFactorU κ₁ κ' (Ms.map fun m => m κ') * nearFactorU κ₂ κ' (Ms.map fun m => m κ')) := by
+    funext Ms; unfold yNU; rw [sq, Finset.sum_mul]
     refine Finset.sum_congr rfl fun κ₁ _ => ?_
     rw [Finset.mul_sum]
     exact Finset.sum_congr rfl fun κ₂ _ => (Finset.prod_mul_distrib).symm
-  rw [hsq, avgN_sum_fin]
+  rw [hsq, avgN_sum_finU]
   have hinner : ∀ κ₁ : FTree,
       avgN (fun (Ms : Multiset (FTree → FLeaf)) => ∑ κ₂ : FTree, ∏ κ' : FTree,
-          (nearFactor κ₁ κ' (Ms.map fun m => m κ') * nearFactor κ₂ κ' (Ms.map fun m => m κ'))) n 0 =
+          (nearFactorU κ₁ κ' (Ms.map fun m => m κ') * nearFactorU κ₂ κ' (Ms.map fun m => m κ'))) n 0 =
         ENNReal.ofReal (Ψ2R n) ^ (forsTrees - 1) +
           ((forsTrees - 1 : ℕ) : ℝ≥0∞) * ENNReal.ofReal (Ψ1R n) ^ 2 * ENNReal.ofReal (Ψ2R n) ^ (forsTrees - 2) := by
     intro κ₁
-    rw [avgN_sum_fin, ← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ κ₁)]
+    rw [avgN_sum_finU, ← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ κ₁)]
     congr 1
-    · rw [avgN_prod_coords (fun κ' Xs => nearFactor κ₁ κ' Xs * nearFactor κ₁ κ' Xs) n 0]
+    · rw [avgN_prod_coords (fun κ' Xs => nearFactorU κ₁ κ' Xs * nearFactorU κ₁ κ' Xs) n 0]
       simp only [Multiset.map_zero]
       rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ κ₁)]
-      have hself : avgN (fun Xs => nearFactor κ₁ κ₁ Xs * nearFactor κ₁ κ₁ Xs) n 0 = 1 := by
-        have : (fun Xs => nearFactor κ₁ κ₁ Xs * nearFactor κ₁ κ₁ Xs) = fun _ => 1 :=
-          funext fun Xs => by rw [nearFactor_self, mul_one]
+      have hself : avgN (fun Xs => nearFactorU κ₁ κ₁ Xs * nearFactorU κ₁ κ₁ Xs) n 0 = 1 := by
+        have : (fun Xs => nearFactorU κ₁ κ₁ Xs * nearFactorU κ₁ κ₁ Xs) = fun _ => 1 :=
+          funext fun Xs => by rw [nearFactorU_self, mul_one]
         rw [this, avgN_const]
       have hother : ∀ κ' ∈ Finset.univ.erase κ₁,
-          avgN (fun Xs => nearFactor κ₁ κ' Xs * nearFactor κ₁ κ' Xs) n 0 = ENNReal.ofReal (Ψ2R n) := by
+          avgN (fun Xs => nearFactorU κ₁ κ' Xs * nearFactorU κ₁ κ' Xs) n 0 = ENNReal.ofReal (Ψ2R n) := by
         intro κ' hκ'
-        have : (fun Xs => nearFactor κ₁ κ' Xs * nearFactor κ₁ κ' Xs) = fun Xs => φF Xs ^ 2 :=
-          funext fun Xs => by rw [nearFactor_of_ne (Finset.ne_of_mem_erase hκ'), sq]
+        have : (fun Xs => nearFactorU κ₁ κ' Xs * nearFactorU κ₁ κ' Xs) = fun Xs => φF Xs ^ 2 :=
+          funext fun Xs => by rw [nearFactorU_of_ne (Finset.ne_of_mem_erase hκ'), sq]
         rw [this, avgN_φF_sq]
       rw [hself, one_mul, Finset.prod_congr rfl hother, Finset.prod_const,
         Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, card_ftree]
     · have hne_term : ∀ κ₂ ∈ Finset.univ.erase κ₁,
-          avgN (fun (Ms : Multiset (FTree → FLeaf)) => ∏ κ' : FTree, (nearFactor κ₁ κ' (Ms.map fun m => m κ') * nearFactor κ₂ κ' (Ms.map fun m => m κ'))) n 0 =
+          avgN (fun (Ms : Multiset (FTree → FLeaf)) => ∏ κ' : FTree, (nearFactorU κ₁ κ' (Ms.map fun m => m κ') * nearFactorU κ₂ κ' (Ms.map fun m => m κ'))) n 0 =
             ENNReal.ofReal (Ψ1R n) ^ 2 * ENNReal.ofReal (Ψ2R n) ^ (forsTrees - 2) := by
         intro κ₂ hκ₂
         have hne12 : κ₂ ≠ κ₁ := Finset.ne_of_mem_erase hκ₂
-        rw [avgN_prod_coords (fun κ' Xs => nearFactor κ₁ κ' Xs * nearFactor κ₂ κ' Xs) n 0]
+        rw [avgN_prod_coords (fun κ' Xs => nearFactorU κ₁ κ' Xs * nearFactorU κ₂ κ' Xs) n 0]
         simp only [Multiset.map_zero]
         rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ κ₁),
           ← Finset.mul_prod_erase (Finset.univ.erase κ₁) _ hκ₂]
-        have h1 : avgN (fun Xs => nearFactor κ₁ κ₁ Xs * nearFactor κ₂ κ₁ Xs) n 0 = ENNReal.ofReal (Ψ1R n) := by
-          have : (fun Xs => nearFactor κ₁ κ₁ Xs * nearFactor κ₂ κ₁ Xs) = φF :=
-            funext fun Xs => by rw [nearFactor_self, one_mul, nearFactor_of_ne hne12.symm]
+        have h1 : avgN (fun Xs => nearFactorU κ₁ κ₁ Xs * nearFactorU κ₂ κ₁ Xs) n 0 = ENNReal.ofReal (Ψ1R n) := by
+          have : (fun Xs => nearFactorU κ₁ κ₁ Xs * nearFactorU κ₂ κ₁ Xs) = φF :=
+            funext fun Xs => by rw [nearFactorU_self, one_mul, nearFactorU_of_ne hne12.symm]
           rw [this, avgN_φF]
-        have h2 : avgN (fun Xs => nearFactor κ₁ κ₂ Xs * nearFactor κ₂ κ₂ Xs) n 0 = ENNReal.ofReal (Ψ1R n) := by
-          have : (fun Xs => nearFactor κ₁ κ₂ Xs * nearFactor κ₂ κ₂ Xs) = φF :=
-            funext fun Xs => by rw [nearFactor_self, mul_one, nearFactor_of_ne hne12]
+        have h2 : avgN (fun Xs => nearFactorU κ₁ κ₂ Xs * nearFactorU κ₂ κ₂ Xs) n 0 = ENNReal.ofReal (Ψ1R n) := by
+          have : (fun Xs => nearFactorU κ₁ κ₂ Xs * nearFactorU κ₂ κ₂ Xs) = φF :=
+            funext fun Xs => by rw [nearFactorU_self, mul_one, nearFactorU_of_ne hne12]
           rw [this, avgN_φF]
         have h3 : ∀ κ' ∈ (Finset.univ.erase κ₁).erase κ₂,
-            avgN (fun Xs => nearFactor κ₁ κ' Xs * nearFactor κ₂ κ' Xs) n 0 = ENNReal.ofReal (Ψ2R n) := by
+            avgN (fun Xs => nearFactorU κ₁ κ' Xs * nearFactorU κ₂ κ' Xs) n 0 = ENNReal.ofReal (Ψ2R n) := by
           intro κ' hκ'
           have hne2 : κ' ≠ κ₂ := Finset.ne_of_mem_erase hκ'
           have hne1 : κ' ≠ κ₁ := Finset.ne_of_mem_erase (Finset.mem_of_mem_erase hκ')
-          have : (fun Xs => nearFactor κ₁ κ' Xs * nearFactor κ₂ κ' Xs) = fun Xs => φF Xs ^ 2 :=
-            funext fun Xs => by rw [nearFactor_of_ne hne1, nearFactor_of_ne hne2, sq]
+          have : (fun Xs => nearFactorU κ₁ κ' Xs * nearFactorU κ₂ κ' Xs) = fun Xs => φF Xs ^ 2 :=
+            funext fun Xs => by rw [nearFactorU_of_ne hne1, nearFactorU_of_ne hne2, sq]
           rw [this, avgN_φF_sq]
         rw [h1, h2, Finset.prod_congr rfl h3, Finset.prod_const,
           Finset.card_erase_of_mem hκ₂, Finset.card_erase_of_mem (Finset.mem_univ _),
@@ -2835,7 +2835,7 @@ theorem avgN_yZ (n : ℕ) :
     avgN yZ n 0 = ENNReal.ofReal (Ψ1R n) ^ forsTrees +
       (forsTrees : ℝ≥0∞) * ENNReal.ofReal (Ψ1R n) ^ (forsTrees - 1) := by
   unfold yZ
-  rw [avgN_add, avgN_yM, avgN_yN, Finset.sum_const, Finset.card_univ, card_ftree, nsmul_eq_mul]
+  rw [avgN_add, avgN_yM, avgN_yNU, Finset.sum_const, Finset.card_univ, card_ftree, nsmul_eq_mul]
 
 theorem avgN_yZ_sq (n : ℕ) (hk2 : 2 ≤ forsTrees) :
     avgN (fun Ms => yZ Ms ^ 2) n 0 =
@@ -2844,21 +2844,21 @@ theorem avgN_yZ_sq (n : ℕ) (hk2 : 2 ≤ forsTrees) :
         (forsTrees : ℝ≥0∞) * ENNReal.ofReal (Ψ2R n) ^ (forsTrees - 1) +
         ((forsTrees * (forsTrees - 1) : ℕ) : ℝ≥0∞) * ENNReal.ofReal (Ψ1R n) ^ 2 *
           ENNReal.ofReal (Ψ2R n) ^ (forsTrees - 2) := by
-  have hexp : (fun Ms => yZ Ms ^ 2) = fun Ms => yM Ms ^ 2 + 2 * (yM Ms * yN Ms) + yN Ms ^ 2 := by
+  have hexp : (fun Ms => yZ Ms ^ 2) = fun Ms => yM Ms ^ 2 + 2 * (yM Ms * yNU Ms) + yNU Ms ^ 2 := by
     funext Ms; unfold yZ; ring
   rw [hexp, avgN_add, avgN_add, avgN_const_mul, avgN_yM_sq, avgN_yM_mul_yN, avgN_yN_sq n hk2]
   ring
 
 theorem yN_toReal_le_card (Ms : Multiset (FTree → FLeaf)) :
-    (yN Ms).toReal ≤ (forsTrees : ℝ) * ((Ms.card : ℝ) / leavesR) ^ (forsTrees - 1) := by
-  have h1 : yN Ms ≤ ∑ _κ : FTree, (ENNReal.ofReal ((Ms.card : ℝ) / leavesR)) ^ (forsTrees - 1) := by
-    unfold yN
+    (yNU Ms).toReal ≤ (forsTrees : ℝ) * ((Ms.card : ℝ) / leavesR) ^ (forsTrees - 1) := by
+  have h1 : yNU Ms ≤ ∑ _κ : FTree, (ENNReal.ofReal ((Ms.card : ℝ) / leavesR)) ^ (forsTrees - 1) := by
+    unfold yNU
     refine Finset.sum_le_sum fun κ _ => ?_
-    rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ κ), nearFactor_self, one_mul]
-    calc ∏ κ' ∈ Finset.univ.erase κ, nearFactor κ κ' (Ms.map fun m => m κ')
+    rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ κ), nearFactorU_self, one_mul]
+    calc ∏ κ' ∈ Finset.univ.erase κ, nearFactorU κ κ' (Ms.map fun m => m κ')
         ≤ ∏ _κ' ∈ Finset.univ.erase κ, ENNReal.ofReal ((Ms.card : ℝ) / leavesR) := by
           refine Finset.prod_le_prod fun κ' hκ' => ?_
-          rw [nearFactor_of_ne (Finset.ne_of_mem_erase hκ')]
+          rw [nearFactorU_of_ne (Finset.ne_of_mem_erase hκ')]
           have hnt : φF (Ms.map fun m => m κ') ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top (φF_le_one _)
           rw [← ENNReal.ofReal_toReal hnt, φF_toReal]
           refine ENNReal.ofReal_le_ofReal (div_le_div_of_nonneg_right ?_ leavesR_pos.le)
@@ -2879,7 +2879,7 @@ theorem yZ_toReal_le_card (Ms : Multiset (FTree → FLeaf)) :
       (forsTrees : ℝ) * ((Ms.card : ℝ) / leavesR) ^ (forsTrees - 1) := by
   unfold yZ
   have hM : yM Ms ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top (yM_le_one Ms)
-  have hN : yN Ms ≠ ⊤ := ne_top_of_le_ne_top (ENNReal.natCast_ne_top _) (yN_le Ms)
+  have hN : yNU Ms ≠ ⊤ := ne_top_of_le_ne_top (ENNReal.natCast_ne_top _) (yNU_le Ms)
   rw [ENNReal.toReal_add hM hN]
   exact add_le_add (yM_toReal_le_card Ms) (yN_toReal_le_card Ms)
 

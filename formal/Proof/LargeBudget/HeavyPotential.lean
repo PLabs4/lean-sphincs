@@ -195,7 +195,7 @@ theorem walk_avg_le_sgnM {X : Multiset View → ℝ≥0∞} (hX : Monotone' X) (
   refine le_trans (le_of_eq ?_) hgoal
   rw [← hbase]
 
-theorem upper_scanW (hparse : ∀ ρ call, model.parse (GraphView.pblk parameter data m ρ call) = none)
+theorem upper_scanW (hparse : ∀ ρ call, model.Plain (GraphView.pblk parameter data m ρ call))
     (hkind : ∀ ρ call, tg.kind (GraphView.pblk parameter data m ρ call) = .none)
     (X : Multiset View → ℝ≥0∞) (s : State) (hinv : PairInv parameter data m s) (d : Multiset View)
     (excl : Pair → Prop) (budget : ℕ) :
@@ -234,7 +234,7 @@ theorem upper_scanW (hparse : ∀ ρ call, model.parse (GraphView.pblk parameter
   rw [← tsum_add]
   exact tsum_congr fun out => by ring
 
-theorem sign_termSW (hparse : ∀ ρ call, model.parse (GraphView.pblk parameter data m ρ call) = none)
+theorem sign_termSW (hparse : ∀ ρ call, model.Plain (GraphView.pblk parameter data m ρ call))
     (hkind : ∀ ρ call, tg.kind (GraphView.pblk parameter data m ρ call) = .none)
     {X : Multiset View → ℝ≥0∞} (hX : Monotone' X) (s : State) (hinv : PairInv parameter data m s)
     (d : Multiset View) (excl : Pair → Prop) (budget : ℕ) :

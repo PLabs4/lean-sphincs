@@ -7,8 +7,8 @@ public import Proof.GraphView.Correctness
 @[expose] public section
 
 /-! Signature assembly from public structural labels and explicit coordinate disclosures. The FORS opening
-reveals, for every tree, the secret of the selected leaf and the leaf itself; the paths are public
-structural labels. -/
+reveals, for every tree, the secret of the selected leaf, the leaf itself and the value of its sibling leaf;
+the paths above the first level are public structural labels. -/
 
 open OracleComp OracleSpec
 
@@ -22,7 +22,9 @@ attribute [local irreducible] firstEncoding encodingAttemptLimit Seeded.forsKey 
 set_option backward.isDefEq.respectTransparency false
 set_option maxRecDepth 10000
 
-/-- The values the graph view fixes: the public key, the trees' roots and paths, the FORS keys and paths. -/
+/-- The values the graph view fixes: the public key, the trees' roots and paths, the FORS keys and paths.
+The FORS path is fixed above its first level only: the level 0 entry (the value of the sibling leaf) is
+revealed by the signer, and `forsPath` holds `0` there. -/
 structure PublicData where
   root : Digest
   forsKey : Index → ForsKey
@@ -47,7 +49,7 @@ def publicData (labels : CanonicalGraphLabels) : PublicData where
     (treePosition lay tree level.val (Nat.le_of_lt (level.isLt.trans_le (layerHeight_le lay)))
       ⟨Nat.xor (leaf.val / 2 ^ level.val) 1,
         Nat.xor_lt_two_pow ((Nat.div_le_self _ _).trans_lt leaf.isLt) one_lt_leaf_capacity⟩))
-  forsPath := fun index κ leaf level => truncateHash (labels
+  forsPath := fun index κ leaf level => if level.val = 0 then 0 else truncateHash (labels
     (forsPosition index κ level.val (Nat.le_of_lt level.isLt)
       ⟨Nat.xor (leaf.val / 2 ^ level.val) 1,
         Nat.xor_lt_two_pow ((Nat.div_le_self _ _).trans_lt leaf.isLt)
@@ -64,7 +66,8 @@ structure DataCorrect (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
   treePath : ∀ lay tree leaf, KeyActive lay tree leaf → data.treePath lay tree leaf =
     evalWithAnswerFn f (Seeded.treePath parameter lay tree seed leaf :
       OracleComp HashSpec (Fin (layerHeight lay) → Digest))
-  forsPath : ∀ index κ leaf, data.forsPath index κ leaf = Fors.canonicalPath f parameter index κ seed leaf
+  forsPath : ∀ index κ leaf (level : Fin forsHeight), 0 < level.val →
+    data.forsPath index κ leaf level = Fors.canonicalPath f parameter index κ seed leaf level
 
 theorem publicData_correct (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
     (seed : MasterSeed) (labels : CanonicalGraphLabels)
@@ -82,10 +85,9 @@ theorem publicData_correct (f : QueryImpl HashSpec Id) (parameter : PublicParame
     simpa only [publicData, canonicalTreePath, dite_eq_left level.isLt] using
       tree_path_sibling f parameter seed labels hconsistent hboundary lay tree
         leaf hactive level.val level.isLt
-  · intro index κ leaf
-    funext level
+  · intro index κ leaf level hpos
     have h := fors_path_sibling f parameter seed labels hconsistent index κ leaf level.val level.isLt
-    simpa only [publicData, Fors.extendPath, dite_eq_left level.isLt] using h
+    simpa only [publicData, Fors.extendPath, dite_eq_left level.isLt, ite_eq_right (Nat.ne_of_gt hpos)] using h
 
 theorem DataCorrect.keyMessage {f : QueryImpl HashSpec Id} {parameter : PublicParameter}
     {seed : MasterSeed} {data : PublicData} (hdata : DataCorrect f parameter seed data)
@@ -129,52 +131,42 @@ theorem coordinates_correct (f : QueryImpl HashSpec Id) (parameter : PublicParam
 
 abbrev HashViewSpec := HashSpec + (Coordinate →ₒ Digest)
 
-def reveal (coordinate : Coordinate) : OracleComp HashViewSpec Digest :=
-  liftM ((Coordinate →ₒ Digest).query coordinate)
-
 def fixedView (f : QueryImpl HashSpec Id) (table : HiddenGraph.Table) : QueryImpl HashViewSpec Id :=
   f + (show QueryImpl (Coordinate →ₒ Digest) Id from table)
 
-def revealTree (index : Index) (κ : FTree) (leaf : FLeaf) : OracleComp HashViewSpec (Fin 2 → Digest) :=
-  sequenceFin fun k : Fin 2 => reveal (.fors index κ leaf k)
+/-- The coordinates the opening of one tree reveals, in order: the secret of the leaf, its value, the value of
+its sibling. -/
+def treeCoordinate (index : Index) (κ : FTree) (leaf : FLeaf) : Fin 3 → Coordinate :=
+  ![.fors index κ leaf 0, .fors index κ leaf 1, .fors index κ (sib leaf) 1]
 
-/-- One tree's opening from the revealed secret and the public path. -/
-def treeSource (data : PublicData) (index : Index) (κ : FTree) (leaf : FLeaf) :
-    OracleComp HashViewSpec TreeOpening := do
-  let values ← revealTree index κ leaf
-  return ⟨values 0, data.forsPath index κ leaf⟩
+omit [ShakeTable] in
+theorem treeCoordinate_cases (index : Index) (κ : FTree) (leaf : FLeaf) (k : Fin 3) :
+    treeCoordinate index κ leaf k = .fors index κ leaf 0 ∨ treeCoordinate index κ leaf k = .fors index κ leaf 1 ∨
+      treeCoordinate index κ leaf k = .fors index κ (sib leaf) 1 := by
+  fin_cases k
+  · exact Or.inl rfl
+  · exact Or.inr (Or.inl rfl)
+  · exact Or.inr (Or.inr rfl)
+
+/-- One tree's path: the revealed value of the sibling leaf at level 0, the public labels above. -/
+def treePathOf (data : PublicData) (index : Index) (κ : FTree) (leaf : FLeaf) (sibling : Digest) :
+    Fin forsHeight → Digest :=
+  fun level => if level.val = 0 then sibling else data.forsPath index κ leaf level
 
 def layerSearch (parameter : PublicParameter) (data : PublicData) (index : Index) (lay : Layer) :
     OracleComp HashSpec (Option (Counter × Encoding)) :=
   ReferenceChoice.search parameter lay (treeIndexAt index lay) (leafIndexAt index lay)
     (data.keyMessage lay (treeIndexAt index lay) (leafIndexAt index lay)) encodingAttemptLimit 0
 
-/-- The counter searches of every layer, stopping at the first failure. -/
-def layersSearch (parameter : PublicParameter) (data : PublicData) (index : Index) :
-    OracleComp HashSpec (Option (Layer → Counter × Encoding)) :=
-  sequenceDep (α := fun _ => Counter × Encoding) fun lay => layerSearch parameter data index lay
-
 def layerSignatures (data : PublicData) (index : Index) (found : Layer → Counter × Encoding)
     (values : Layer → ChainIndex → Digest) : (lay : Layer) → LayerSignature lay := fun lay =>
   ⟨(found lay).1, values lay, data.treePath lay (treeIndexAt index lay) (leafIndexAt index lay)⟩
 
-/-- The signature from explicit reveals. No coordinate is revealed when a WOTS encoding fails; on
-success only the `v` chain values of every layer and the opened FORS secrets and leaves are read. -/
-def finishSource (parameter : PublicParameter) (data : PublicData)
-    (message : Message) (randomness : Randomness) : OracleComp HashViewSpec (Option Signature) := do
-  let digest ← liftM (messageDigest parameter data.root message randomness :
-    OracleComp HashSpec MessageDigest)
-  let index := digestIndex digest
-  let some found ← liftM (layersSearch parameter data index) | return none
-  let values ← sequenceFin fun lay : Layer => sequenceFin fun chain =>
-    reveal (.chain lay (treeIndexAt index lay) (leafIndexAt index lay) chain ((found lay).2 chain))
-  let opening ← sequenceFin fun κ => treeSource data index κ (digestLeaves digest κ)
-  return some ⟨randomness, opening, layerSignatures data index found values⟩
-
 /-- The FORS opening read from a coordinate table. -/
 def assembledFors (data : PublicData) (table : HiddenGraph.Table) (index : Index)
     (leaves : FTree → FLeaf) : FTree → TreeOpening :=
-  fun κ => ⟨table (.fors index κ (leaves κ) 0), data.forsPath index κ (leaves κ)⟩
+  fun κ => ⟨table (.fors index κ (leaves κ) 0),
+    treePathOf data index κ (leaves κ) (table (.fors index κ (sib (leaves κ)) 1))⟩
 
 noncomputable def assembledEncodings (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
     (data : PublicData) (index : Index) : Option (Layer → Counter × Encoding) :=
@@ -203,8 +195,17 @@ theorem eval_forsOpen_assembled (f : QueryImpl HashSpec Id) (parameter : PublicP
       OracleComp HashSpec (FTree → TreeOpening)) = assembledFors data table index leaves := by
   funext κ
   simp only [Seeded.forsOpen, eval_sequenceFin, eval_treeOpen, assembledFors, (htable.2 _ _ _).1,
-    hdata.forsPath]
-  rfl
+    (htable.2 _ _ _).2]
+  congr 1
+  funext level
+  unfold treePathOf
+  by_cases hlevel : level.val = 0
+  · rw [ite_eq_left hlevel, ← Completeness.forsNodeValue_zero, hlevel]
+    congr 1
+    rw [pow_zero, Nat.div_one]
+    rfl
+  · rw [ite_eq_right hlevel, hdata.forsPath index κ (leaves κ) level (Nat.pos_of_ne_zero hlevel)]
+    rfl
 
 theorem eval_signLayer_assembled (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
     (seed : MasterSeed) (data : PublicData) (table : HiddenGraph.Table)

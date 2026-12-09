@@ -120,12 +120,13 @@ theorem fixedCostSource_sequenceFin_pure (f : QueryImpl HashSpec Id) (table : Hi
       funext index
       cases index using Fin.cases <;> rfl
 
-/-- The opening of one tree at the cost level: its secret and leaf are revealed, the path is public. -/
+/-- The opening of one tree at the cost level: its secret, its leaf and the value of the sibling leaf are
+revealed, the path above is public. -/
 noncomputable def treeCostSource (data : PublicData) (index : Index) (κ : FTree) (leaf : FLeaf) :
     OracleComp CostSpec TreeOpening := do
-  let values ← sequenceFin fun k : Fin 2 =>
-    HiddenCost.reveal (D := HashInput) (R := HashOutput) (.fors index κ leaf k)
-  return ⟨values 0, data.forsPath index κ leaf⟩
+  let values ← sequenceFin fun k : Fin 3 =>
+    HiddenCost.reveal (D := HashInput) (R := HashOutput) (treeCoordinate index κ leaf k)
+  return ⟨values 0, treePathOf data index κ leaf (values 2)⟩
 
 omit [ShakeTable] in
 theorem fixed_forsCostSource (f : QueryImpl HashSpec Id) (table : HiddenGraph.Table) (data : PublicData)

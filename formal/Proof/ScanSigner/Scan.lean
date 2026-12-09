@@ -55,9 +55,6 @@ section Pairs
 
 variable (parameter : PublicParameter) (data : PublicData) (message : Message)
 
-theorem blk_eq_pblk (ρ : Randomness) :
-    blk parameter data message ρ = pblk parameter data message ρ firstCall := rfl
-
 theorem pblk_ne_of_ne {ρ ρ' : Randomness} (h : ρ ≠ ρ') (call call' : DigestCall) :
     pblk parameter data message ρ call ≠ pblk parameter data message ρ' call' := fun heq =>
   h (messageDigestInput_injective heq).2.2.2
@@ -69,15 +66,6 @@ def PairInv (state : DebtState HashInput HashOutput Coordinate) : Prop :=
       ∀ call, state.cache (pblk parameter data message ρ call) = none) ∧
     (∀ u0, state.cache (blk parameter data message ρ) = some u0 → Landed (blockIndex u0) →
       ∀ call, (state.cache (pblk parameter data message ρ call)).isSome)
-
-/-- The first half of the pair invariant; a signing call keeps it whether or not it completes. -/
-def PairFresh (state : DebtState HashInput HashOutput Coordinate) : Prop :=
-  ∀ ρ, state.cache (blk parameter data message ρ) = none →
-    ∀ call, state.cache (pblk parameter data message ρ call) = none
-
-theorem pairFresh_of_pairInv {state : DebtState HashInput HashOutput Coordinate}
-    (hinv : PairInv parameter data message state) : PairFresh parameter data message state :=
-  fun ρ => (hinv ρ).1
 
 theorem pairInv_store (state : DebtState HashInput HashOutput Coordinate)
     (hinv : PairInv parameter data message state) (ρ : Randomness) (u0 : HashOutput)
@@ -176,7 +164,7 @@ noncomputable def stOf (s : DebtState HashInput HashOutput Coordinate) (ρ : Ran
     if Landed (blockIndex u0) then .hit else .miss
 
 theorem trial_boundS
-    (hparse : ∀ ρ call, model.parse (pblk parameter data message ρ call) = none)
+    (hparse : ∀ ρ call, model.Plain (pblk parameter data message ρ call))
     (hkind : ∀ ρ call, tg.kind (pblk parameter data message ρ call) = .none)
     (reference : DebtState HashInput HashOutput Coordinate) (ρ : Randomness)
     (gf : Lifetime.KeptDigestView → ℝ≥0∞) (gp : Randomness → Lifetime.KeptDigestView → ℝ≥0∞)
@@ -223,8 +211,7 @@ theorem trial_boundS
     · rw [(prEvent_eq_zero_of_not_mem_support _) hout, zero_mul, zero_mul]
   rw [interp_ordinary]
   split_ifs with h1
-  · rw [ordinaryStep, hparse ρ firstCall]
-    simp only
+  · rw [ordinaryStep_plain _ _ _ _ (hparse ρ firstCall)]
     rw [OracleComp.tsum_prEvent_bind_mul]
     simp only [OracleComp.tsum_prEvent_map_mul]
     cases hc : state.cache (blk parameter data message ρ) with
@@ -292,7 +279,7 @@ theorem trial_boundS
 /-- The weight of the signed pair is at most the walk value over the reference cache; the state may
 differ from the reference by rejected blocks behind the start. -/
 theorem scan_boundW
-    (hparse : ∀ ρ call, model.parse (pblk parameter data message ρ call) = none)
+    (hparse : ∀ ρ call, model.Plain (pblk parameter data message ρ call))
     (hkind : ∀ ρ call, tg.kind (pblk parameter data message ρ call) = .none)
     (reference : DebtState HashInput HashOutput Coordinate)
     (gf : Lifetime.KeptDigestView → ℝ≥0∞) (gp : Randomness → Lifetime.KeptDigestView → ℝ≥0∞)
@@ -385,7 +372,7 @@ variable {A : Type} (tg : Targeting HashInput HashOutput Coordinate)
   (initial : HiddenOutside.Cache HashInput HashOutput) (model : HiddenRows.Model HashInput HashOutput A Coordinate)
   (parameter : PublicParameter) (data : PublicData) (message : Message)
 
-theorem scan_post (hparse : ∀ ρ call, model.parse (pblk parameter data message ρ call) = none)
+theorem scan_post (hparse : ∀ ρ call, model.Plain (pblk parameter data message ρ call))
     (Fail : Finset (Fin (2 ^ subtreeHeight)))
     (hfail : ∀ ρ digest budget (s1 : DebtState HashInput HashOutput Coordinate), Prepared initial s1 →
       ∀ out ∈ support (interp tg initial model (finishRest parameter data message ρ digest) budget s1),
@@ -406,8 +393,7 @@ theorem scan_post (hparse : ∀ ρ call, model.parse (pblk parameter data messag
       intro budget s ρ hprep out hout r hr
       rw [signCostSourceLoop_succ, interp_ordinary] at hout
       split_ifs at hout with h1
-      · rw [ordinaryStep, hparse ρ firstCall] at hout
-        simp only at hout
+      · rw [ordinaryStep_plain _ _ _ _ (hparse ρ firstCall)] at hout
         rw [support_bind] at hout
         obtain ⟨res, hres, hout⟩ := Set.mem_iUnion₂.1 hout
         rw [support_map] at hout
@@ -475,7 +461,7 @@ theorem scan_post (hparse : ∀ ρ call, model.parse (pblk parameter data messag
         rw [hout] at hr
         cases hr
 
-theorem source_post (hparse : ∀ ρ call, model.parse (pblk parameter data message ρ call) = none)
+theorem source_post (hparse : ∀ ρ call, model.Plain (pblk parameter data message ρ call))
     (Fail : Finset (Fin (2 ^ subtreeHeight)))
     (hfail : ∀ ρ digest budget (s1 : DebtState HashInput HashOutput Coordinate), Prepared initial s1 →
       ∀ out ∈ support (interp tg initial model (finishRest parameter data message ρ digest) budget s1),
@@ -491,7 +477,7 @@ theorem source_post (hparse : ∀ ρ call, model.parse (pblk parameter data mess
   obtain ⟨ρ, _, hout⟩ := Set.mem_iUnion₂.1 hout
   exact scan_post tg initial model parameter data message hparse Fail hfail _ budget s ρ hprep out hout r hr
 
-theorem finish_pcache (hparse : ∀ ρ call, model.parse (pblk parameter data message ρ call) = none)
+theorem finish_pcache (hparse : ∀ ρ call, model.Plain (pblk parameter data message ρ call))
     (ρ : Randomness) (budget : ℕ) (s' : DebtState HashInput HashOutput Coordinate)
     (out : Run HashInput Coordinate (Option Signature) × DebtState HashInput HashOutput Coordinate)
     (hout : out ∈ support (interp tg initial model (finishCostSource parameter data message ρ) budget s'))
@@ -504,68 +490,7 @@ theorem finish_pcache (hparse : ∀ ρ call, model.parse (pblk parameter data me
   rw [hst, (interp_extends tg initial model _ b s2 o ho).1 _ _ (hs2 call)]
   rfl
 
-theorem scan_pairFresh (hparse : ∀ ρ call, model.parse (pblk parameter data message ρ call) = none) :
-    ∀ attempts budget (s : DebtState HashInput HashOutput Coordinate) (ρ : Randomness),
-      PairFresh parameter data message s →
-      ∀ out ∈ support (interp tg initial model (signCostSourceLoop parameter data message attempts ρ) budget s),
-        PairFresh parameter data message out.2 := by
-  intro attempts
-  induction attempts with
-  | zero =>
-      intro budget s ρ hfresh out hout
-      change out ∈ support (interp tg initial model (pure none) budget s) at hout
-      rw [interp_pure, support_pure, Set.mem_singleton_iff] at hout
-      rw [hout]
-      exact hfresh
-  | succ attempts ih =>
-      intro budget s ρ hfresh out hout
-      rw [signCostSourceLoop_succ, interp_ordinary] at hout
-      split_ifs at hout with h1
-      · rw [ordinaryStep, hparse ρ firstCall] at hout
-        simp only at hout
-        rw [support_bind] at hout
-        obtain ⟨res, hres, hout⟩ := Set.mem_iUnion₂.1 hout
-        rw [support_map] at hout
-        obtain ⟨o, ho, rfl⟩ := hout
-        show PairFresh parameter data message o.2
-        have hstep : res.2.cache (blk parameter data message ρ) = some res.1 ∧
-            (∀ x, x ≠ blk parameter data message ρ → res.2.cache x = s.cache x) := by
-          cases hc0 : s.cache (blk parameter data message ρ) with
-          | some v =>
-              rw [readOutside_cached _ s v hc0, support_pure, Set.mem_singleton_iff] at hres
-              rw [hres]
-              exact ⟨hc0, fun _ _ => rfl⟩
-          | none =>
-              rw [readOutside_fresh _ s hc0, support_map] at hres
-              obtain ⟨v, _, rfl⟩ := hres
-              exact ⟨by simp [DebtState.store], fun x hx => store_cache_ne s _ x hx v⟩
-        obtain ⟨hb0, hrest⟩ := hstep
-        have hfresh1 : PairFresh parameter data message res.2 := by
-          intro ρ' hρ' call
-          by_cases hρ : ρ' = ρ
-          · exact absurd hρ' (by rw [hρ, hb0]; simp)
-          · exact (hrest _ (pblk_ne_of_ne parameter data message hρ call firstCall)).trans
-              (hfresh ρ' ((hrest _ (blk_ne_of_ne parameter data message hρ)).symm.trans hρ') call)
-        by_cases hl : Landed (blockIndex res.1)
-        · rw [ite_eq_left hl] at ho
-          have hkeep := finish_keeps_msg tg initial model parameter data message ρ (budget - 1) res.2 o ho
-          intro ρ' hρ' call
-          by_cases hρ : ρ' = ρ
-          · rw [hρ] at hρ'
-            exact absurd (((interp_extends tg initial model _ (budget - 1) res.2 o ho).1 _ _ hb0).symm.trans hρ')
-              (by simp)
-          · have hcall : ∀ c, o.2.cache (pblk parameter data message ρ' c) =
-                res.2.cache (pblk parameter data message ρ' c) := fun c =>
-              hkeep _ (msgInput_digestInput parameter data.root message ρ' c)
-                fun c' => pblk_ne_of_ne parameter data message hρ c c'
-            exact (hcall call).trans (hfresh1 ρ' ((hcall firstCall).symm.trans hρ') call)
-        · rw [ite_eq_right hl] at ho
-          exact ih _ res.2 _ hfresh1 o ho
-      · rw [support_pure, Set.mem_singleton_iff] at hout
-        rw [hout]
-        exact hfresh
-
-theorem scan_pairInv (hparse : ∀ ρ call, model.parse (pblk parameter data message ρ call) = none) :
+theorem scan_pairInv (hparse : ∀ ρ call, model.Plain (pblk parameter data message ρ call)) :
     ∀ attempts budget (s : DebtState HashInput HashOutput Coordinate) (ρ : Randomness),
       PairInv parameter data message s →
       ∀ out ∈ support (interp tg initial model (signCostSourceLoop parameter data message attempts ρ) budget s),
@@ -582,8 +507,7 @@ theorem scan_pairInv (hparse : ∀ ρ call, model.parse (pblk parameter data mes
       intro budget s ρ hinv out hout r hr
       rw [signCostSourceLoop_succ, interp_ordinary] at hout
       split_ifs at hout with h1
-      · rw [ordinaryStep, hparse ρ firstCall] at hout
-        simp only at hout
+      · rw [ordinaryStep_plain _ _ _ _ (hparse ρ firstCall)] at hout
         rw [support_bind] at hout
         obtain ⟨res, hres, hout⟩ := Set.mem_iUnion₂.1 hout
         rw [support_map] at hout
@@ -635,18 +559,7 @@ theorem scan_pairInv (hparse : ∀ ρ call, model.parse (pblk parameter data mes
         rw [hout] at hr
         cases hr
 
-theorem source_pairFresh (hparse : ∀ ρ call, model.parse (pblk parameter data message ρ call) = none)
-    (budget : ℕ) (s : DebtState HashInput HashOutput Coordinate)
-    (hfresh : PairFresh parameter data message s) :
-    ∀ out ∈ support (interp tg initial model (signCostSource parameter data message) budget s),
-      PairFresh parameter data message out.2 := by
-  intro out hout
-  unfold signCostSource at hout
-  rw [interp_liftProb_bind, support_bind] at hout
-  obtain ⟨ρ, _, hout⟩ := Set.mem_iUnion₂.1 hout
-  exact scan_pairFresh tg initial model parameter data message hparse _ budget s ρ hfresh out hout
-
-theorem source_pairInv (hparse : ∀ ρ call, model.parse (pblk parameter data message ρ call) = none)
+theorem source_pairInv (hparse : ∀ ρ call, model.Plain (pblk parameter data message ρ call))
     (budget : ℕ) (s : DebtState HashInput HashOutput Coordinate)
     (hinv : PairInv parameter data message s) :
     ∀ out ∈ support (interp tg initial model (signCostSource parameter data message) budget s),

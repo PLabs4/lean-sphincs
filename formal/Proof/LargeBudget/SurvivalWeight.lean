@@ -90,7 +90,10 @@ theorem meanWeight_costStep_leW (input : (SourceCostSpec D R ι).Domain) (state 
   · rw [costStep_ordinary]
     unfold ordinaryStep
     split
-    · exact meanWeight_le_of_supportW tg initial _ _ (readOutside_weight_leW tg initial bytes state)
+    · refine meanWeight_le_of_supportW tg initial _ _ fun r hr => ?_
+      rcases unparsedStep_support model bytes _ state r hr with hr | hr
+      · exact readOutside_weight_leW tg initial bytes state r hr
+      · rw [hr]
     · split
       · refine meanWeight_le_of_supportW tg initial _ _ fun r hr => ?_
         rcases readOutside_support bytes _ r hr with h | ⟨hc, h⟩
@@ -217,13 +220,13 @@ theorem step_goodW (total : ℕ) (htotal : (total : ℝ) + 1 < spaceReal) (payme
               rw [hpays]
               have hbudget : (probes + rest + 1 : ℝ) < spaceReal := by push_cast at hreal; linarith
               by_cases hdigest : tg.digest bytes
-              · have hp := hcompat.digestParse bytes hdigest
+              · have hp := hcompat.digestPlain bytes hdigest
                 have hk := hcompat.digestKind bytes hdigest
                 refine ⟨probes, by omega, ?_, ?_⟩
                 · intro result hresult
-                  rw [costStep_inl, lazyStep_unparsed model bytes state hp] at hresult
+                  rw [costStep_inl, lazyStep_plain model bytes state hp] at hresult
                   exact inv_readOutside_none tg initial bytes state probes hinv hk result hresult
-                · rw [costStep_inl, lazyStep_unparsed model bytes state hp,
+                · rw [costStep_inl, lazyStep_plain model bytes state hp,
                     meanWeight_readOutside_none tg initial bytes state hk hinv.prepared, ite_eq_left hdigest]
                   calc budget probes (rest + 1) * weight tg initial state + payment * weight tg initial state
                       ≤ budget probes (rest + 1) * weight tg initial state +
@@ -234,12 +237,23 @@ theorem step_goodW (total : ℕ) (htotal : (total : ℝ) + 1 < spaceReal) (payme
               · rw [ite_eq_right hdigest, mul_zero, add_zero]
                 cases hp : model.parse bytes with
                 | none =>
-                    refine ⟨probes + 1, by omega, ?_, ?_⟩
-                    · intro result hresult
-                      rw [costStep_inl, lazyStep_unparsed model bytes state hp] at hresult
-                      exact inv_readOutside tg initial bytes state probes hinv result hresult
-                    · rw [costStep_inl, lazyStep_unparsed model bytes state hp]
-                      exact readOutside_step tg initial htrunc bytes state probes rest hinv hbudget
+                    rcases unparsedStep_cases model bytes state.known state with hstep | ⟨answer, hstep⟩
+                    · refine ⟨probes + 1, by omega, ?_, ?_⟩
+                      · intro result hresult
+                        rw [costStep_inl, lazyStep_unparsed model bytes state hp, hstep] at hresult
+                        exact inv_readOutside tg initial bytes state probes hinv result hresult
+                      · rw [costStep_inl, lazyStep_unparsed model bytes state hp, hstep]
+                        exact readOutside_step tg initial htrunc bytes state probes rest hinv hbudget
+                    · refine ⟨probes, by omega, ?_, ?_⟩
+                      · intro result hresult
+                        rw [costStep_inl, lazyStep_unparsed model bytes state hp, hstep, support_pure,
+                          Set.mem_singleton_iff] at hresult
+                        rw [hresult]
+                        exact hinv
+                      · rw [costStep_inl, lazyStep_unparsed model bytes state hp, hstep, meanWeight,
+                          OracleComp.tsum_prEvent_pure_mul]
+                        gcongr
+                        exact budget_succ_le probes rest (by linarith)
                 | some query =>
                     cases hk : state.known (model.incoming query.1) with
                     | none =>

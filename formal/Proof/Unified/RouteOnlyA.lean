@@ -199,7 +199,12 @@ theorem ordinaryStep_probe (hcompat : Compatible tg model) (htrunc : UniformTrun
     cases hparse : model.parse x with
     | none =>
         rw [hparse] at hr; simp only at hr
-        exact inv_readOutside tg initial x s p hinv r hr
+        rcases unparsedStep_cases model x s.known s with hstep | ⟨answer, hstep⟩
+        · rw [hstep] at hr
+          exact inv_readOutside tg initial x s p hinv r hr
+        · rw [hstep, support_pure, Set.mem_singleton_iff] at hr
+          rw [hr]
+          exact hinv.mono tg initial (Nat.le_succ p)
     | some query =>
         rw [hparse] at hr; simp only at hr
         cases hk : s.known (model.incoming query.1) with
@@ -225,7 +230,13 @@ theorem ordinaryStep_probe (hcompat : Compatible tg model) (htrunc : UniformTrun
     cases hparse : model.parse x with
     | none =>
         simp only
-        exact (mul_le_mul_left hpf_le _).trans (weight_readOutside_mean tg initial htrunc x s hinv.prepared hinv.finite)
+        rcases unparsedStep_cases model x s.known s with hstep | ⟨answer, hstep⟩
+        · rw [hstep]
+          exact (mul_le_mul_left hpf_le _).trans (weight_readOutside_mean tg initial htrunc x s hinv.prepared hinv.finite)
+        · rw [hstep]
+          unfold meanWeight
+          rw [OracleComp.tsum_prEvent_pure_mul]
+          exact mul_le_of_le_one_left' hpf_le1
     | some query =>
         simp only
         cases hk : s.known (model.incoming query.1) with
@@ -384,7 +395,7 @@ theorem probe_pot_step {W_s W_mean T_next T_prev R_next R_prev : ℝ≥0∞}
     _ = _ := by ring
 
 theorem goodOnlyA_ordinary (hcompat : Compatible tg model) (htrunc : UniformTruncation (R := HashOutput) tg)
-    (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+    (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     {Cmax : ℕ} (hfair : FairS w Cmax Lmax) (hQ : Qtot + digestAttemptLimit ≤ Cmax) (L : QueryLog SigningSpec)
     (x : HashInput) (next : HashOutput → OracleComp CostSpec HiddenBridge.Outcome) (y : ℕ)
@@ -407,8 +418,7 @@ theorem goodOnlyA_ordinary (hcompat : Compatible tg model) (htrunc : UniformTrun
   · -- Case 1: Fresh digest block! Presample whole pair `q`, weight unchanged, `p` unchanged!
     obtain ⟨q, c, rfl, hp0⟩ := hnew
     have hfresh : ∀ call, s.cache (pblk parameter data q call) = none := hP.first q hp0
-    rw [ordinaryStep, hparse q c]
-    simp only
+    rw [ordinaryStep_plain _ _ _ _ (hparse q c)]
     rw [readOutside_fresh _ s (hfresh c), OracleComp.tsum_prEvent_map_mul]
     have hwall : ∀ u : DigestCall → HashOutput,
         weight tg initial (withPair parameter data s q u) = weight tg initial s := fun u =>
@@ -783,7 +793,7 @@ theorem goodOnlyA_ordinary (hcompat : Compatible tg model) (htrunc : UniformTrun
     exact probe_pot_step hWs1 hmean_hi hTn1 hTp1 hmean_lo hT_probe hR_le
 
 theorem goodOnlyA_liftHash (hcompat : Compatible tg model) (htrunc : UniformTruncation (R := HashOutput) tg)
-    (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+    (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     {Cmax : ℕ} (hfair : FairS w Cmax Lmax) (hQ : Qtot + digestAttemptLimit ≤ Cmax) (L : QueryLog SigningSpec)
     {α : Type} (computation : OracleComp HashSpec α)
@@ -804,7 +814,7 @@ theorem goodOnlyA_liftHash (hcompat : Compatible tg model) (htrunc : UniformTrun
       exact goodOnlyA_ordinary parameter data w Fail Qtot Lmax tg initial model hcompat htrunc hparse hkind
         hfair hQ L query _ y' fun v => ih v (n - 1) y' (hn.2 v) (by omega)
 
-theorem goodOnlyA_sign (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem goodOnlyA_sign (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     (hfail : ∀ m ρ digest budget (s1 : State), Prepared initial s1 →
       ∀ out ∈ support (interp tg initial model (finishRest parameter data m ρ digest) budget s1),
@@ -932,7 +942,7 @@ theorem goodOnlyA_sign (hparse : ∀ p call, model.parse (pblk parameter data p 
         have hn1 : signatureLimit - L.length = n + 1 := by omega
         have hprice_props : MonoFin price := ⟨price_mono, fun e => ne_top_of_le_ne_top ENNReal.one_ne_top
           ((price_le_landing e).trans ForsPrice.landing_le_one)⟩
-        have hparse' : ∀ ρ call, model.parse (GraphView.pblk parameter data m ρ call) = none :=
+        have hparse' : ∀ ρ call, model.Plain (GraphView.pblk parameter data m ρ call) :=
           fun ρ call => hparse (m, ρ) call
         have hkind' : ∀ ρ call, tg.kind (GraphView.pblk parameter data m ρ call) = .none :=
           fun ρ call => hkind (m, ρ) call
@@ -1078,7 +1088,7 @@ theorem goodOnlyA_sign (hparse : ∀ p call, model.parse (pblk parameter data p 
     _ = potOnlyA parameter data w Fail Lmax tg initial s P Ms L d p y := by unfold potOnlyA; ring
 
 theorem goodOnlyA_finish (hcompat : Compatible tg model) (htrunc : UniformTruncation (R := HashOutput) tg)
-    (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+    (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     {Cmax : ℕ} (hfair : FairS w Cmax Lmax) (hQ : Qtot + digestAttemptLimit ≤ Cmax) (L : QueryLog SigningSpec)
     (forgery : SignedMessage) (vh y : ℕ)
@@ -1091,7 +1101,7 @@ theorem goodOnlyA_finish (hcompat : Compatible tg model) (htrunc : UniformTrunca
     vh y hverify hy
 
 theorem goodOnlyA_advProg (hcompat : Compatible tg model) (htrunc : UniformTruncation (R := HashOutput) tg)
-    (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+    (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     (hfail : ∀ m ρ digest budget (s1 : State), Prepared initial s1 →
       ∀ out ∈ support (interp tg initial model (finishRest parameter data m ρ digest) budget s1),
@@ -1145,7 +1155,7 @@ theorem rest_boundOnlyA (parameter : PublicParameter) (data : PublicData) (wbar 
     (Fail : Finset (Fin (2 ^ subtreeHeight))) {A : Type} (tg : Targeting HashInput HashOutput Coordinate)
     (initial : HiddenOutside.Cache HashInput HashOutput) (model : HiddenRows.Model HashInput HashOutput A Coordinate)
     (hcompat : Compatible tg model) (htrunc : UniformTruncation (R := HashOutput) tg)
-    (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+    (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     (hclean : ∀ p call, initial (pblk parameter data p call) = none)
     (hfail : ∀ m ρ digest budget (s1 : State), Prepared initial s1 →
@@ -1172,7 +1182,7 @@ theorem rest_boundOnlyA (parameter : PublicParameter) (data : PublicData) (wbar 
     hfail hcalm hfair le_rfl verifierHashCalls hverify M [] a total hnr hown ha Q start [] [] 0 [] 0
     (inv_start tg initial known) (by simpa using htotal)
     (start_pinv parameter data initial hclean known) (start_minv parameter data initial hclean known)
-    (fun _ _ _ _ h => by cases h) (countInvOwn_start initial hclean known total)
+    (fun _ _ _ h => by cases h) (countInvOwn_start initial hclean known total)
   rw [OracleComp.prEvent_bind_eq_tsum, ← ENNReal.tsum_mul_left]
   calc _ ≤ ∑' out, Pr{let x ← interp tg initial model (advProg parameter data M []) Q start}[x = out] *
         (cHit * ((1 - weight tg initial out.2) + weight tg initial out.2 * finalValue parameter data tg initial [] out)) := by
@@ -1217,57 +1227,39 @@ theorem sample_boundOnlyA (hb : 0 < keptHeight topLayer) (adversary : Adversary)
     (remaining : RemainingOutputs)
     (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
     (hprepared : prepared ∈ support (preparation keyOutput fixed highs remaining))
+    (known : Knowledge Coordinate) (hk : known ∈ support (exposeR forsValueList (knownOf fixed)))
     (tg : Targeting HashInput HashOutput Coordinate)
     (hhit : ∀ table, tableExtending (knownOf fixed) table = table →
       ∀ s : State, Prepared prepared.2 s → Agrees s.known table →
         (CorrectGuess table s ∨ CacheMatch.Bad (TargetAssignment.targets (truncateHash keyOutput)
           (compTable keyOutput fixed highs remaining table prepared.1)) s.cache) →
         Hit tg prepared.2 table s)
-    (hcompat : Compatible tg (sampleModel keyOutput highs)) (htrunc : UniformTruncation (R := HashOutput) tg)
+    (hcompat : Compatible tg (sampleModel keyOutput highs remaining)) (htrunc : UniformTruncation (R := HashOutput) tg)
     (hmsg : ∀ x, IsMsgInput x → tg.kind x = .none ∧ tg.digest x)
     (hclean : ∀ x, IsMsgInput x → prepared.2 x = none)
     (Fail : Finset (Fin (2 ^ subtreeHeight)))
     (hfail : ∀ m ρ digest budget (s1 : State), Prepared prepared.2 s1 →
-      ∀ out ∈ support (interp tg prepared.2 (sampleModel keyOutput highs)
+      ∀ out ∈ support (interp tg prepared.2 (sampleModel keyOutput highs remaining)
         (finishRest (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining) m ρ digest) budget s1),
         out.1.1 = some none → (Lifetime.localDigestView digest).1 ∈ Fail)
     (wbar : ℝ≥0∞) (htotal : (x : ℝ) < spaceReal) (Lmax : ℕ)
     (hfair : FairS wbar (x + digestAttemptLimit) Lmax) :
-    cHit * Pr{let z ← (HiddenOutside.stoppedExperiment (sampleModel keyOutput highs)
+    cHit * Pr{let z ← (HiddenOutside.stoppedExperiment (sampleModel keyOutput highs remaining)
         (erase (trace (richProgram (internalize adversary) Q (truncateHash keyOutput)
           (sampleData keyOutput fixed highs remaining))))
-        (knownOf fixed) prepared.2)}[(HiddenReveal.StopOr RichWin) z] ≤
+        known prepared.2)}[(HiddenReveal.StopOr RichWin) z] ≤
       startVal wbar (onlyAFn x) x +
         (x : ℝ≥0∞) * (landing * wbar * startVal wbar price x) +
         ((x + signatureLimit : ℕ) : ℝ≥0∞) * failMass Fail +
         lam Lmax 0 x := by
   set param := truncateHash keyOutput with hparam
   set data := sampleData keyOutput fixed highs remaining with hdata
-  set known := knownOf fixed with hknown
-  set model := sampleModel keyOutput highs with hmodel
+  set model := sampleModel keyOutput highs remaining with hmodel
   set start : State := DebtState.start prepared.2 known with hstart
-  have hparse : ∀ p call, model.parse (pblk param data p call) = none := fun p call =>
-    hcompat.digestParse _ (hmsg _ (msgInput_digestInput param data.root p.1 p.2 call)).2
-  refine le_trans (mul_le_mul_right (stopped_le_interp hb adversary Q hQ keyOutput fixed highs remaining prepared hprepared tg) cHit) ?_
-  refine le_trans (mul_le_mul_right (prEvent_mono_of_support _ _ (fun r => Hit tg prepared.2 r.1 r.2.2 ∨ CoverOf param data r.2)
-    fun z hz hp => ?_) cHit) ?_
-  · rw [mem_support_bind_iff] at hz
-    obtain ⟨out, hout, hz⟩ := hz
-    rw [support_map] at hz
-    obtain ⟨table, htab, rfl⟩ := hz
-    have hext := interp_extends tg prepared.2 model _ Q start out hout
-    have hag : Agrees out.2.known table := by
-      unfold completion at htab
-      rw [support_map] at htab
-      obtain ⟨t, _, rfl⟩ := htab
-      exact fun c v hc => completion_known _ c v hc t
-    have hag0 : Agrees known table := fun c v hc => hag c v (hext.2.1 c v hc)
-    rcases hp with hg | hbad | ⟨outcome, hres, hfc⟩
-    · exact Or.inl (hhit table ((agrees_iff_extending known table).1 hag0) out.2
-        (fun i o hi => hext.1 i o hi) hag (Or.inl hg))
-    · exact Or.inl (hhit table ((agrees_iff_extending known table).1 hag0) out.2
-        (fun i o hi => hext.1 i o hi) hag (Or.inr hbad))
-    · exact Or.inr ⟨outcome, hres, hfc⟩
+  have hparse : ∀ p call, model.Plain (pblk param data p call) := fun p call =>
+    hcompat.digestPlain _ (hmsg _ (msgInput_digestInput param data.root p.1 p.2 call)).2
+  refine le_trans (mul_le_mul_right (stopped_le_interp_values hb adversary Q hQ keyOutput fixed highs remaining
+    prepared hprepared tg known hk hhit) cHit) ?_
   unfold costGameX
   by_cases hK : keygenCost ≤ Q
   · rw [interp_tick_bind tg prepared.2 model _ _ Q start hK, bind_map_left]
@@ -1299,7 +1291,7 @@ theorem large_seedFree_boundOnlyA (hb : 0 < keptHeight topLayer) (adversary : Ad
     (htarget : ∀ keyOutput fixed highs remaining prepared,
       prepared ∈ support (preparation keyOutput fixed highs remaining) →
       ∃ tg : Targeting HashInput HashOutput Coordinate,
-        Compatible tg (sampleModel keyOutput highs) ∧ UniformTruncation (R := HashOutput) tg ∧
+        Compatible tg (sampleModel keyOutput highs remaining) ∧ UniformTruncation (R := HashOutput) tg ∧
         (∀ x, IsMsgInput x → tg.kind x = .none ∧ tg.digest x) ∧
         ∀ table, tableExtending (knownOf fixed) table = table →
           ∀ s : State, Prepared prepared.2 s → Agrees s.known table →
@@ -1315,19 +1307,20 @@ theorem large_seedFree_boundOnlyA (hb : 0 < keptHeight topLayer) (adversary : Ad
         (x : ℝ≥0∞) * (landing * wbar * startVal wbar price x) +
         lam Lmax 0 x) +
       ((x + signatureLimit : ℕ) : ℝ≥0∞) * expectedFail := by
-  refine le_trans (mul_le_mul_right (HiddenBridge.seedFree_le_prep adversary Q) cHit) ?_
+  refine le_trans (mul_le_mul_right (HiddenBridge.seedFree_le_stopped adversary Q (fun _ => forsValueList)) cHit) ?_
   set A := startVal wbar (onlyAFn x) x + (x : ℝ≥0∞) * (landing * wbar * startVal wbar price x) + lam Lmax 0 x with hA
   set C : ℝ≥0∞ := ((x + signatureLimit : ℕ) : ℝ≥0∞) with hC
   have hsample : ∀ keyOutput fixed highs remaining prepared,
       prepared ∈ support (preparation keyOutput fixed highs remaining) →
-      cHit * Pr{let z ← (HiddenOutside.stoppedExperiment (sampleModel keyOutput highs)
+      ∀ known ∈ support (exposeR forsValueList (knownOf fixed)),
+      cHit * Pr{let z ← (HiddenOutside.stoppedExperiment (sampleModel keyOutput highs remaining)
           (erase (trace (richProgram (internalize adversary) Q (truncateHash keyOutput)
             (sampleData keyOutput fixed highs remaining))))
-          (knownOf fixed) prepared.2)}[(HiddenReveal.StopOr RichWin) z] ≤ A + C * failMass (failSet prepared.1) := by
-    intro keyOutput fixed highs remaining prepared hprepared
+          known prepared.2)}[(HiddenReveal.StopOr RichWin) z] ≤ A + C * failMass (failSet prepared.1) := by
+    intro keyOutput fixed highs remaining prepared hprepared known hk
     obtain ⟨tg, hcompat, htrunc, hmsg, hhit⟩ := htarget keyOutput fixed highs remaining prepared hprepared
     refine le_trans (sample_boundOnlyA hb adversary hnr Q hQ a x hown hx keyOutput fixed highs remaining prepared
-      hprepared tg hhit hcompat htrunc hmsg (hclean _ _ _ _ _ hprepared) (failSet prepared.1)
+      hprepared known hk tg hhit hcompat htrunc hmsg (hclean _ _ _ _ _ hprepared) (failSet prepared.1)
       (fun m ρ digest budget s1 hprep out hout hnone => finishRest_fail keyOutput fixed highs remaining prepared
         hprepared tg m ρ digest budget s1 hprep out hout hnone) wbar htotal Lmax hfair) (le_of_eq ?_)
     rw [hA, hC]; ring
@@ -1344,8 +1337,12 @@ theorem large_seedFree_boundOnlyA (hb : 0 < keptHeight topLayer) (adversary : Ad
   refine tsum_bound_le _ _ A C _ fun fixed _ => ?_
   refine tsum_bound_le _ _ A C _ fun highs _ => ?_
   refine tsum_bound_le _ _ A C _ fun remaining _ => ?_
-  exact tsum_bound_le _ _ A C _ fun prepared hprepared =>
-    hsample keyOutput fixed highs remaining prepared hprepared
+  refine tsum_bound_le _ _ A C _ fun prepared hprepared => ?_
+  refine le_trans (tsum_bound_le _ _ A C (fun _ => failMass (failSet prepared.1))
+    fun known hk => hsample keyOutput fixed highs remaining prepared hprepared known hk) ?_
+  refine add_le_add le_rfl (mul_le_mul_right ?_ _)
+  rw [ENNReal.tsum_mul_right]
+  exact mul_le_of_le_one_left' (OracleComp.tsum_prEvent_le_one _)
 
 end SampleOnlyA
 

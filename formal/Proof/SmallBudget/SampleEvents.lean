@@ -46,11 +46,11 @@ variable (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : Coordinat
 include hprepared hk in
 theorem small_pointwiseF (out : Run HashInput Coordinate HiddenBridge.Outcome × State)
     (hout : out ∈ support (interp (targetingA keyOutput fixed highs remaining prepared.1) prepared.2
-      (sampleModel keyOutput highs)
+      (sampleModel keyOutput highs remaining)
       (costGameX (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining)
         (internalize adversary)) q (DebtState.start prepared.2 known)))
     (T : Coordinate → Digest) (hTe : tableExtending out.2.known T = T)
-    (h : CorrectGuess T out.2 ∨ badAV keyOutput fixed highs remaining prepared.1 T
+    (h : CorrectGuess T out.2 ∨ badAValid keyOutput fixed highs remaining prepared.1 T
       (((out.1.1, out.1.2.1), out.1.2.2.1), out.2.cache)) :
     payoffA keyOutput fixed highs remaining prepared known ρ T out.2 = 1 ∨
       (∃ outcome, out.1.1 = some outcome ∧ SigningTranscript.Valid outcome.2.1 ∧
@@ -62,7 +62,7 @@ theorem small_pointwiseF (out : Run HashInput Coordinate HiddenBridge.Outcome ×
   have hinv := inv_final keyOutput fixed highs remaining prepared known ρ hk
     (targetingA keyOutput fixed highs remaining prepared.1) _ q out hout
   have hfix := knownOf_extending_final (keyOutput := keyOutput) (fixed := fixed) (highs := highs)
-    (prepared := prepared) (known := known) hk (tg := targetingA keyOutput fixed highs remaining prepared.1)
+    (remaining := remaining) (prepared := prepared) (known := known) hk (tg := targetingA keyOutput fixed highs remaining prepared.1)
     (comp := costGameX (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining)
       (internalize adversary)) (total := q) out hout T hTe
   have hpay : Hit K.tg prepared.2 T out.2 → payoffA keyOutput fixed highs remaining prepared known ρ T out.2 = 1 := by
@@ -112,9 +112,10 @@ theorem probEvent_le_endValueF (payoff : (Coordinate → Digest) → State → �
   · rw [h T hT, mul_one]
   · exact bot_le
 
-theorem revRate_eq : revRate = ENNReal.ofReal (((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) := by
+theorem revRate_eq : revRate = ENNReal.ofReal (2 * ((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) := by
   unfold revRate
-  rw [← ENNReal.ofReal_natCast, ENNReal.ofReal_inv_of_pos (by positivity)]
+  rw [ENNReal.ofReal_mul zero_le_two, ENNReal.ofReal_ofNat, ← ENNReal.ofReal_natCast,
+    ENNReal.ofReal_inv_of_pos (by positivity)]
   push_cast
   norm_num
 
@@ -124,10 +125,10 @@ theorem arm_splitF (κ : ℝ) : ν ≤ ν * ENNReal.ofReal (1 - κ) + ENNReal.of
     _ = _ := by ring
 
 theorem arm_paysF (ρ x κ : ℝ) (hκ1 : κ ≤ 1)
-    (hκ : 2 - ρ + x + (signatureLimit : ℝ) * (((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) ≤ κ) :
+    (hκ : 2 - ρ + x + 2 * (signatureLimit : ℝ) * (((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) ≤ κ) :
     ν * ((signatureLimit : ℝ≥0∞) * revRate) + ν * ENNReal.ofReal (1 - κ) ≤
       ENNReal.ofReal ((ρ - 1 - x) / 2 ^ digestBits) := by
-  have hm : (0 : ℝ) ≤ (signatureLimit : ℝ) * (((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) := by positivity
+  have hm : (0 : ℝ) ≤ (signatureLimit : ℝ) * (2 * ((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) := by positivity
   have hν : (0 : ℝ) ≤ ((2 : ℝ) ^ digestBits)⁻¹ := by positivity
   have h1 : (0 : ℝ) ≤ 1 - κ := by linarith
   rw [ν_eq_ofReal, revRate_eq, ← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (Nat.cast_nonneg _),

@@ -39,11 +39,6 @@ theorem ν_eq_ofReal : ν = ENNReal.ofReal ((2 : ℝ) ^ digestBits)⁻¹ := by
 theorem budget_ofReal (y : ℕ) : (y : ℝ≥0∞) * ν = ENNReal.ofReal ((y : ℝ) / 2 ^ digestBits) := by
   rw [ν_eq_ofReal, ← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (Nat.cast_nonneg _), div_eq_mul_inv]
 
-theorem budget_le_x {y total : ℕ} (hy : y ≤ total) :
-    (y : ℝ≥0∞) * ν ≤ ENNReal.ofReal ((total : ℝ) / 2 ^ digestBits) := by
-  rw [budget_ofReal]
-  exact ENNReal.ofReal_le_ofReal (div_le_div_of_nonneg_right (by exact_mod_cast hy) (by positivity))
-
 theorem payment_eq (ρ : ℝ) : ENNReal.ofReal (ρ / 2 ^ digestBits) = ν * ENNReal.ofReal ρ := by
   rw [ν_eq_ofReal, div_eq_mul_inv, mul_comm, ENNReal.ofReal_mul (by positivity)]
 
@@ -71,6 +66,7 @@ theorem arith_contact : 1 + Y * (ENNReal.ofReal (2 - ρ) + numChains) ≤ ENNRea
         (mul_nonneg hx (by linarith [hN.high]))).symm
     _ ≤ _ := ENNReal.ofReal_le_ofReal (by nlinarith [hN.contact, hN.low])
 
+omit hx in
 theorem arith_small : numChains * Y ≤ 1 := by
   calc (numChains : ℝ≥0∞) * Y ≤ ENNReal.ofReal (numChains : ℝ) * ENNReal.ofReal x := by
         rw [ENNReal.ofReal_natCast]
@@ -133,9 +129,6 @@ theorem NumericS.of_chainBound {v : ℕ} (hv : numChains ≤ v) {ρ σ x : ℝ} 
     have h3 : (numChains : ℝ) * x ≤ (v : ℝ) * x := mul_le_mul_of_nonneg_right hc hx
     linarith
 
-theorem Numeric.toS {ρ x : ℝ} (h : Numeric ρ x) : NumericS ρ ρ x :=
-  ⟨h.low, h.high, h.low, h.high, h.enc, h.contact, h.small⟩
-
 theorem NumericS.cur {ρ σ x : ℝ} (h : NumericS ρ σ x) (hx : 0 ≤ x) : 1 + x ≤ σ := by
   have hv0 : (0 : ℝ) ≤ (numChains : ℝ) := Nat.cast_nonneg _
   nlinarith [h.contact, mul_nonneg hv0 hx]
@@ -159,6 +152,7 @@ theorem arith_contactS : 1 + Y * (ENNReal.ofReal (2 - ρ) + numChains) ≤ ENNRe
         (mul_nonneg hx (by linarith [hN.fhigh]))).symm
     _ ≤ _ := ENNReal.ofReal_le_ofReal (by nlinarith [hN.contact, hN.flow])
 
+omit hx in
 theorem arith_smallS : numChains * Y ≤ 1 := by
   calc (numChains : ℝ≥0∞) * Y ≤ ENNReal.ofReal (numChains : ℝ) * ENNReal.ofReal x := by
         rw [ENNReal.ofReal_natCast]
@@ -256,15 +250,9 @@ theorem pot_succ (y : ℕ) (s : St) : K.pot (y + 1) s = K.pot y s + ν * K.rate 
   push_cast
   ring
 
-theorem pot_mono {y y' : ℕ} (h : y ≤ y') (s : St) : K.pot y s ≤ K.pot y' s := by
-  unfold pot
-  gcongr
-
 def withRho (σ : ℝ) : Ctx := { K with ρ := σ }
 
 @[simp] theorem withRho_rho (σ : ℝ) : (K.withRho σ).ρ = σ := rfl
-
-theorem withRho_self : K.withRho K.ρ = K := rfl
 
 theorem withRho_Bad (σ : ℝ) : (K.withRho σ).Bad = K.Bad := rfl
 theorem withRho_BadLeaf (σ : ℝ) : (K.withRho σ).BadLeaf = K.BadLeaf := rfl

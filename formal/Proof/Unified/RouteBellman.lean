@@ -178,7 +178,7 @@ theorem freshAvg_nearAll_le_witnessNear (d : Multiset View) :
   by_cases hn : NearAll v d
   · obtain ⟨κ, hκ⟩ := hn
     rw [ite_eq_left ⟨κ, hκ⟩]
-    unfold witnessNear
+    unfold witnessNearU
     refine le_trans ?_ (Finset.single_le_sum (fun _ _ => bot_le) (Finset.mem_univ κ))
     rw [ite_eq_left hκ]
   · rw [ite_eq_right hn]; exact bot_le
@@ -1017,7 +1017,7 @@ theorem calmB_reveal {F_arm : Set FIn} {m p x r : ℕ} (c : Coordinate) :
     exact coreWeightB_sample_mean K s F_arm r c
 
 theorem calmB_digestRead {F_arm : Set FIn} {m p x r : ℕ} (q : HashInput)
-    (hq_msg : IsMsgInput q) (hq_parse : model.parse q = none) (hq_kind : K.tg.kind q = .none) :
+    (hq_msg : IsMsgInput q) (hq_parse : model.Plain q) (hq_kind : K.tg.kind q = .none) :
     CalmB K model F_arm m p x r (liftM (CostSpec.query (.inl (.inr (.inl q)))) : OracleComp CostSpec HashOutput) := by
   intro budget s hprep
   change (∀ out ∈ support (interp K.tg K.initial model (liftM (CostSpec.query (.inl (.inr (.inl q)))) >>= pure) budget s), _) ∧
@@ -1025,7 +1025,7 @@ theorem calmB_digestRead {F_arm : Set FIn} {m p x r : ℕ} (q : HashInput)
       coreWeightB K out.2 F_arm r) = _
   rw [interp_ordinary]
   split_ifs with hb
-  · rw [ordinaryStep, hq_parse]
+  · rw [ordinaryStep_plain _ _ _ _ hq_parse]
     simp only [interp_pure, map_pure, bind_pure_comp]
     cases hcx : s.cache q with
     | some u =>
@@ -1099,7 +1099,7 @@ theorem calmB_finishRest {F_arm : Set FIn} {m p x r : ℕ}
           calmB_pure K model _
 
 theorem calmB_finishCostSource {F_arm : Set FIn} {m p x r : ℕ}
-    (hparse : ∀ q, IsMsgInput q → model.parse q = none)
+    (hparse : ∀ q, IsMsgInput q → model.Plain q)
     (hmsg : ∀ q, IsMsgInput q → K.tg.kind q = .none)
     (hsearch : ∀ index lay, Keeps K.tg K.initial model (layerCostSearch K.p data index lay))
     (msg : Message) (ρ : Randomness) :
@@ -1112,7 +1112,7 @@ theorem calmB_finishCostSource {F_arm : Set FIn} {m p x r : ℕ}
     calmB_finishRest K data model hsearch msg ρ _
 
 theorem calmB_signCostSourceLoop {F_arm : Set FIn} {m p x r : ℕ}
-    (hparse : ∀ q, IsMsgInput q → model.parse q = none)
+    (hparse : ∀ q, IsMsgInput q → model.Plain q)
     (hmsg : ∀ q, IsMsgInput q → K.tg.kind q = .none)
     (hsearch : ∀ index lay, Keeps K.tg K.initial model (layerCostSearch K.p data index lay))
     (msg : Message) : ∀ attempts ρ, CalmB K model F_arm m p x r (signCostSourceLoop K.p data msg attempts ρ)
@@ -1127,7 +1127,7 @@ theorem calmB_signCostSourceLoop {F_arm : Set FIn} {m p x r : ℕ}
       · exact calmB_signCostSourceLoop hparse hmsg hsearch msg attempts (nextRand ρ)
 
 theorem calmB_signCostSource {F_arm : Set FIn} {m p x r : ℕ}
-    (hparse : ∀ q, IsMsgInput q → model.parse q = none)
+    (hparse : ∀ q, IsMsgInput q → model.Plain q)
     (hmsg : ∀ q, IsMsgInput q → K.tg.kind q = .none)
     (hsearch : ∀ index lay, Keeps K.tg K.initial model (layerCostSearch K.p data index lay))
     (msg : Message) : CalmB K model F_arm m p x r (signCostSource K.p data msg) :=
@@ -1233,7 +1233,7 @@ theorem finalBellman_le_split (R : List Coordinate) (F_arm : Set FIn) (y : ℕ)
       · exact Or.inl (Or.inr (Or.inl hw))
       · exact Or.inl (Or.inr (Or.inr ⟨f, Or.inr hnr, hf⟩))
       · rcases ha4 with ⟨index, κ, leaf, hmem, v, hfct, hrec⟩ |
-          ⟨hval', digest, hdig, hland, huns, κ, ⟨v, hfct, hrec⟩, hcov⟩ |
+          ⟨hval', digest, hdig, hland, huns, κ, ⟨v, hfct, hrec⟩, _hsib, hcov⟩ |
           ⟨f, g, hrel, hf, hrf, hg, hrg⟩
         · set f : FIn := ⟨index, κ, leaf, v⟩
           by_cases hfa : f ∈ F_arm
@@ -1717,7 +1717,7 @@ theorem baseCoefU_le_termP (hw : wbar ≤ 1) {s : State} {P : List Pair} {Ms : L
       ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * ((x : ℝ≥0∞) + (signatureLimit : ℝ≥0∞)) * failMass Fail := by
     unfold nearFutRisk potG coreG hValueG
     simp only [false_or, hL, ite_false, List.map_nil, List.sum_nil, zero_add]
-    have hpn_eq : excessW witnessNear 0 = priceNear := funext fun e => by unfold excessW priceNear; simp
+    have hpn_eq : excessW witnessNearU 0 = priceNear := funext fun e => by unfold excessW priceNear; simp
     rw [hpn_eq, ← termP_of_indep s Ms L priceNear Ppv d n y]
     have hy_le : (y : ℝ≥0∞) ≤ (x : ℝ≥0∞) := by exact_mod_cast hyx
     have hn_le : (n : ℝ≥0∞) ≤ (signatureLimit : ℝ≥0∞) := by exact_mod_cast Nat.sub_le signatureLimit L.length
@@ -1795,18 +1795,23 @@ theorem bellmanInv_ordinary
             (Address.fleaf f.index f.κ f.leaf, f.v)).2 ⟨rfl, trivial⟩
           rw [hs] at hparse; cases hparse
         rw [hF_of_noFresh hnoF]
-        cases hcx : s.cache qx with
-        | some u =>
-            rw [readOutside_cached qx s u hcx, support_pure, Set.mem_singleton_iff] at hr
-            subst hr
-            exact ⟨coreLB_mono_m K (by omega) hbp.hx1 hB.coreLB, hjb_mono hB.jdb⟩
-        | none =>
-            rw [readOutside_fresh qx s hcx, support_map] at hr
-            obtain ⟨u, _, rfl⟩ := hr
-            have hi := initial_none_of_fresh K.initial s hB.debtInv.prepared qx hcx
-            exact ⟨coreLB_mono_m K (by omega) hbp.hx1 (coreLB_store_general K u hcx hi
-                hB.jdb hp_le_x hbp.hx1 hsec hB.coreLB),
-              jointDebtBound_store_any K u hcx hi hsec hB.jdb⟩
+        rcases unparsedStep_cases model qx s.known s with hstep | ⟨answer, hstep⟩
+        · rw [hstep] at hr
+          cases hcx : s.cache qx with
+          | some u =>
+              rw [readOutside_cached qx s u hcx, support_pure, Set.mem_singleton_iff] at hr
+              subst hr
+              exact ⟨coreLB_mono_m K (by omega) hbp.hx1 hB.coreLB, hjb_mono hB.jdb⟩
+          | none =>
+              rw [readOutside_fresh qx s hcx, support_map] at hr
+              obtain ⟨u, _, rfl⟩ := hr
+              have hi := initial_none_of_fresh K.initial s hB.debtInv.prepared qx hcx
+              exact ⟨coreLB_mono_m K (by omega) hbp.hx1 (coreLB_store_general K u hcx hi
+                  hB.jdb hp_le_x hbp.hx1 hsec hB.coreLB),
+                jointDebtBound_store_any K u hcx hi hsec hB.jdb⟩
+        · rw [hstep, support_pure, Set.mem_singleton_iff] at hr
+          subst hr
+          exact ⟨coreLB_mono_m K (by omega) hbp.hx1 hB.coreLB, hjb_mono hB.jdb⟩
     | some q =>
         rw [hparse] at hr; simp only at hr
         obtain ⟨addr, v⟩ := q
@@ -2685,9 +2690,27 @@ theorem ordinary_survival_step
         have hs := (parse_some_iff K.p (candidateActive) (f.input K.p)
           (Address.fleaf f.index f.κ f.leaf, f.v)).2 ⟨rfl, trivial⟩
         rw [hs] at hparse; cases hparse
-      have hstep_eq : ordinaryStep model qx s.known s = readOutside qx s := by rw [ordinaryStep, hparse]
-      obtain ⟨h1, h2⟩ := ordinary_read_noRec_survival K data x s_cap B_min model hMp hMi hsec hbp hB hnw qx (hFeq_of_not_fresh hnoF) hstep_eq
-      exact ⟨h1, fun hna => ⟨fun hc => absurd hc.2.2 hnoF, fun _ P' e => (h2 hna P' e).trans le_self_add⟩⟩
+      rcases unparsedStep_cases model qx s.known s with hstep | ⟨answer, hstep⟩
+      · have hstep_eq : ordinaryStep model qx s.known s = readOutside qx s := by
+          rw [ordinaryStep, hparse]; exact hstep
+        obtain ⟨h1, h2⟩ := ordinary_read_noRec_survival K data x s_cap B_min model hMp hMi hsec hbp hB hnw qx (hFeq_of_not_fresh hnoF) hstep_eq
+        exact ⟨h1, fun hna => ⟨fun hc => absurd hc.2.2 hnoF, fun _ P' e => (h2 hna P' e).trans le_self_add⟩⟩
+      · have hstep_eq : ordinaryStep model qx s.known s = pure (answer, s) := by
+          rw [ordinaryStep, hparse]; exact hstep
+        have hFeq : F_arm' = F_arm := hFeq_of_not_fresh hnoF
+        have hWm_ge : Ws ≤ Wm := by
+          dsimp only [Ws, Wm, step]
+          rw [hstep_eq, OracleComp.tsum_prEvent_pure_mul, hFeq]
+          exact mul_le_mul_right (ccFactor_anti_r K s y) _
+        have hWu_ge : ¬K.Armed s → Ws ≤ Wu := fun hna => by
+          dsimp only [Ws, Wu, step]
+          rw [hstep_eq, OracleComp.tsum_prEvent_pure_mul, ite_eq_right hna, hFeq]
+          exact mul_le_mul_right (ccFactor_anti_r K s y) _
+        refine ⟨fun _ => (mul_le_of_le_one_left' hpf_fresh_le1).trans hWm_ge, fun hna =>
+          ⟨fun hc => absurd hc.2.2 hnoF, fun _ P' e => (survival_step_unarmed_cap hbp hB.hpy (Or.inl rfl)
+            (by rw [one_mul]; exact hWm_ge) (by rw [one_mul]; exact hWu_ge hna) le_rfl le_rfl
+            hA_p0_1 (by rw [nu_eq_one_div_space, one_mul, tsub_add_cancel_of_le (by rw [← nu_eq_one_div_space]; exact nu_le_one)])
+            (by rw [tsub_self, zero_mul, add_zero, one_mul]; exact mul_le_mul_left hbp.sCap_le_Bmin _) P' e).trans le_self_add⟩⟩
   | some q =>
       obtain ⟨addr, v⟩ := q
       have hparse0 : model.parse qx = some (addr, v) := hparse
@@ -2962,7 +2985,7 @@ theorem goodBellman_ordinary
     (hMp : model.parse = HiddenGraph.parse K.p (candidateActive))
     (hMi : model.incoming = Address.inputCoordinate)
     (hsec : ∀ y, SecondOrderInput K.p K.R y → K.tg.kind y = .none)
-    (hparseD : ∀ q call, model.parse (ForsPotential.pblk K.p data q call) = none)
+    (hparseD : ∀ q call, model.Plain (ForsPotential.pblk K.p data q call))
     (hkindD : ∀ q call, K.tg.kind (ForsPotential.pblk K.p data q call) = .none)
     {Cmax : ℕ} (hfair : FairS wbar Cmax Lmax) (hQ : x + digestAttemptLimit ≤ Cmax)
     (hbp : BellmanParams x s_cap B_min) (hcov : covCap ≤ 1)
@@ -3048,8 +3071,7 @@ theorem goodBellman_ordinary
     have hrate : MsgLive L q.1 → Rate K.p data wbar s q.1 := fun hlive =>
       rate_of_fair hfair s q.1 (by have := countInvOwn_live hB.cinv q.1 hlive; omega)
         (le_trans (landedCount_le hB.pinv L hlive) hlen)
-    rw [ordinaryStep, hparseD q c]
-    simp only
+    rw [ordinaryStep_plain _ _ _ _ (hparseD q c)]
     rw [readOutside_fresh _ s (hfresh c), OracleComp.tsum_prEvent_map_mul]
     have hpairE : ∀ F : (DigestCall → HashOutput) → ℝ≥0∞,
         pairE F = ((Fintype.card HashOutput : ℝ≥0∞) ^ digestCalls)⁻¹ * ∑ u, F u := fun F => by
@@ -3073,7 +3095,7 @@ theorem goodBellman_ordinary
         BellmanInv K data x model (withPair K.p data s q u) F_arm (addPair P q u) (addMsg Ms q.1) L d R m p y := by
       intro u
       have hgen : ∀ {k : ℕ} (xs : Fin k → HashInput) (us : Fin k → HashOutput) (st : State),
-          (∀ i, IsMsgInput (xs i)) → (∀ i, K.tg.kind (xs i) = .none) → (∀ i, st.cache (xs i) = none) →
+          (∀ i, IsMsgInput (xs i)) → (∀ i, model.Plain (xs i)) → (∀ i, K.tg.kind (xs i) = .none) → (∀ i, st.cache (xs i) = none) →
           Function.Injective xs →
           HiddenDebt.Inv K.tg K.initial st p → K.Inv st → GuessCached model st →
           CoreLB K st F_arm m x → JointDebtBound K st F_arm p →
@@ -3087,10 +3109,10 @@ theorem goodBellman_ordinary
         intro k
         induction k with
         | zero =>
-            intro xs us st _ _ _ _ hd hk hgc hlb hjb
+            intro xs us st _ _ _ _ _ hd hk hgc hlb hjb
             exact ⟨Iff.rfl, rfl, rfl, hd, hk, hgc, hlb, hjb⟩
         | succ k ih =>
-            intro xs us st hm hk0 hfr hinj hd hki hgc hlb hjb
+            intro xs us st hm hpl hk0 hfr hinj hd hki hgc hlb hjb
             rw [storeAll_succ]
             have hi0 := initial_none_of_fresh K.initial st hd.prepared (xs 0) (hfr 0)
             have hw0 := wots_store_digest K (us 0) (hfr 0) hi0 (hm 0)
@@ -3099,11 +3121,7 @@ theorem goodBellman_ordinary
                 (fun y v hy => (extends_store st (xs 0) (us 0) (hfr 0)).1 y v (hd.prepared y v hy))
             have hki1 : K.Inv (st.store (xs 0) (us 0)) := by
               refine K.inv_step model hMp hMi (.inl (.inr (.inl (xs 0)))) st hki (us 0, st.store (xs 0) (us 0)) ?_
-              rw [costStep_ordinary, ordinaryStep]
-              have hpn : model.parse (xs 0) = none := by
-                rw [hMp]; obtain ⟨p', root', msg', rand', hxs⟩ := hm 0
-                rw [hxs]; exact parse_digest_none _ _ _ _ _ _
-              rw [hpn]; simp only; rw [readOutside_fresh _ st (hfr 0), support_map]
+              rw [costStep_ordinary, ordinaryStep_plain _ _ _ _ (hpl 0), readOutside_fresh _ st (hfr 0), support_map]
               exact ⟨us 0, by simp, rfl⟩
             have hgc1 : GuessCached model (st.store (xs 0) (us 0)) := by
               intro g hg
@@ -3120,14 +3138,14 @@ theorem goodBellman_ordinary
               exact hfr i.succ
             obtain ⟨hA', hC', hW', hd', hki', hgc', hlb', hjb'⟩ :=
               ih (Fin.tail xs) (Fin.tail us) (st.store (xs 0) (us 0))
-                (fun i => hm i.succ) (fun i => hk0 i.succ) hfr1
+                (fun i => hm i.succ) (fun i => hpl i.succ) (fun i => hk0 i.succ) hfr1
                 (fun i j hij => Fin.succ_inj.1 (hinj hij)) hd1 hki1 hgc1 hlb1 hjb1
             exact ⟨hA'.trans hw0.2.1, hC'.trans hw0.2.2,
               hW'.trans (coreWeight_store_digest K (us 0) F_arm (hfr 0) hi0 (hm 0) (hk0 0)),
               hd', hki', hgc', hlb', hjb'⟩
       obtain ⟨hA', hC', hW', hd', hki', hgc', hlb', hjb'⟩ :=
         hgen (ForsPotential.pblk K.p data q) u s
-          (fun i => msgInput_digestInput K.p data.root q.1 q.2 i) (hkindD q) hfresh
+          (fun i => msgInput_digestInput K.p data.root q.1 q.2 i) (hparseD q) (hkindD q) hfresh
           (pblk_call_injective K.p data q) hB.debtInv hB.ctxInv hB.gc hB.coreLB hB.jdb
       refine ⟨hA', hC', hW', hd', hki', hgc',
         fun c hc => by
@@ -3903,7 +3921,7 @@ theorem goodBellman_liftHash
     (hMp : model.parse = HiddenGraph.parse K.p (candidateActive))
     (hMi : model.incoming = Address.inputCoordinate)
     (hsec : ∀ y, SecondOrderInput K.p K.R y → K.tg.kind y = .none)
-    (hparseD : ∀ q call, model.parse (ForsPotential.pblk K.p data q call) = none)
+    (hparseD : ∀ q call, model.Plain (ForsPotential.pblk K.p data q call))
     (hkindD : ∀ q call, K.tg.kind (ForsPotential.pblk K.p data q call) = .none)
     {Cmax : ℕ} (hfair : FairS wbar Cmax Lmax) (hQ : x + digestAttemptLimit ≤ Cmax)
     (hbp : BellmanParams x s_cap B_min) (hcov : covCap ≤ 1)
@@ -3930,7 +3948,7 @@ theorem goodBellman_sign
     (hMp : model.parse = HiddenGraph.parse K.p (candidateActive))
     (hMi : model.incoming = Address.inputCoordinate)
     (hMo : model.outgoing = Address.outputCoordinate)
-    (hparse : ∀ q, IsMsgInput q → model.parse q = none)
+    (hparse : ∀ q, IsMsgInput q → model.Plain q)
     (hmsg : ∀ q, IsMsgInput q → K.tg.kind q = .none)
     (hfail : ∀ m ρ digest budget (s1 : State), Prepared K.initial s1 →
       ∀ out ∈ support (interp K.tg K.initial model (finishRest K.p data m ρ digest) budget s1),
@@ -3948,7 +3966,7 @@ theorem goodBellman_sign
   have hpy_lt : (p + y : ℝ) < spaceReal := by
     have : ((p + y : ℕ) : ℝ) ≤ x := by exact_mod_cast hB.hpy
     push_cast at this; linarith [hbp.hx1]
-  have hparseD : ∀ q call, model.parse (ForsPotential.pblk K.p data q call) = none := fun q call =>
+  have hparseD : ∀ q call, model.Plain (ForsPotential.pblk K.p data q call) := fun q call =>
     hparse _ (msgInput_digestInput K.p data.root q.1 q.2 call)
   have hkindD : ∀ q call, K.tg.kind (ForsPotential.pblk K.p data q call) = .none := fun q call =>
     hmsg _ (msgInput_digestInput K.p data.root q.1 q.2 call)
@@ -4425,7 +4443,7 @@ theorem goodBellman_finish
     (hMp : model.parse = HiddenGraph.parse K.p (candidateActive))
     (hMi : model.incoming = Address.inputCoordinate)
     (hsec : ∀ y, SecondOrderInput K.p K.R y → K.tg.kind y = .none)
-    (hparseD : ∀ q call, model.parse (ForsPotential.pblk K.p data q call) = none)
+    (hparseD : ∀ q call, model.Plain (ForsPotential.pblk K.p data q call))
     (hkindD : ∀ q call, K.tg.kind (ForsPotential.pblk K.p data q call) = .none)
     {Cmax : ℕ} (hfair : FairS wbar Cmax Lmax) (hQ : x + digestAttemptLimit ≤ Cmax)
     (hbp : BellmanParams x s_cap B_min) (hcov : covCap ≤ 1)
@@ -4446,7 +4464,7 @@ theorem goodBellman_advProg
     (hMi : model.incoming = Address.inputCoordinate)
     (hMo : model.outgoing = Address.outputCoordinate)
     (hsec : ∀ y, SecondOrderInput K.p K.R y → K.tg.kind y = .none)
-    (hparse : ∀ q, IsMsgInput q → model.parse q = none)
+    (hparse : ∀ q, IsMsgInput q → model.Plain q)
     (hmsg : ∀ q, IsMsgInput q → K.tg.kind q = .none)
     (hfail : ∀ m ρ digest budget (s1 : State), Prepared K.initial s1 →
       ∀ out ∈ support (interp K.tg K.initial model (finishRest K.p data m ρ digest) budget s1),
@@ -4459,7 +4477,7 @@ theorem goodBellman_advProg
     ∀ (M : OracleComp (OracleWorld + SigningSpec) SignedMessage) (L : QueryLog SigningSpec) (a y : ℕ),
       NoRepeat M (L.map Sigma.fst) → OwnBound M a → a + vh ≤ y →
         GoodBellman K data wbar Fail x Lmax s_cap B_min covCap model L (advProg K.p data M L) y := by
-  have hparseD : ∀ q call, model.parse (ForsPotential.pblk K.p data q call) = none := fun q call =>
+  have hparseD : ∀ q call, model.Plain (ForsPotential.pblk K.p data q call) := fun q call =>
     hparse _ (msgInput_digestInput K.p data.root q.1 q.2 call)
   have hkindD : ∀ q call, K.tg.kind (ForsPotential.pblk K.p data q call) = .none := fun q call =>
     hmsg _ (msgInput_digestInput K.p data.root q.1 q.2 call)
@@ -4515,7 +4533,7 @@ theorem rest_boundBellman (K : Ctx) (data : PublicData) (wbar : ℝ≥0∞)
     (hMi : model.incoming = Address.inputCoordinate)
     (hMo : model.outgoing = Address.outputCoordinate)
     (hsec : ∀ y, SecondOrderInput K.p K.R y → K.tg.kind y = .none)
-    (hparse : ∀ q, IsMsgInput q → model.parse q = none)
+    (hparse : ∀ q, IsMsgInput q → model.Plain q)
     (hmsg : ∀ q, IsMsgInput q → K.tg.kind q = .none)
     (hclean : ∀ q, IsMsgInput q → K.initial q = none)
     (hfail : ∀ m ρ digest budget (s1 : State), Prepared K.initial s1 →
@@ -4554,7 +4572,7 @@ theorem rest_boundBellman (K : Ctx) (data : PublicData) (wbar : ℝ≥0∞)
       jdb := jointDebtBound_start K known
       pinv := start_pinv K.p data K.initial hcleanD known
       minv := start_minv K.p data K.initial hcleanD known
-      dinv := fun _ _ _ _ h => by cases h
+      dinv := fun _ _ _ h => by cases h
       cinv := countInvOwn_start K.initial hcleanD known x
       lcinv := by unfold LiveCachedInv live; simp
       farmCached := fun _ h => by cases h
@@ -4613,7 +4631,7 @@ theorem sample_boundBellman (hb : 0 < keptHeight topLayer) (adversary : Adversar
     (wbar : ℝ≥0∞) (Lmax : ℕ) (s_cap B_min covCap : ℝ≥0∞)
     (hfair : FairS wbar (x + digestAttemptLimit) Lmax)
     (hbp : BellmanParams x s_cap B_min) (hcov : covCap ≤ 1) :
-    cHit * Pr{let r ← (HiddenOutside.stoppedExperiment (sampleModel keyOutput highs)
+    cHit * Pr{let r ← (HiddenOutside.stoppedExperiment (sampleModel keyOutput highs remaining)
         (erase (trace (richProgram (internalize adversary) Q (truncateHash keyOutput)
           (sampleData keyOutput fixed highs remaining)))) known prepared.2)}[(HiddenReveal.StopOr RichWin) r] ≤
       (startVal wbar (bellmanUFn s_cap B_min x) x +
@@ -4622,28 +4640,30 @@ theorem sample_boundBellman (hb : 0 < keptHeight topLayer) (adversary : Adversar
        (x : ℝ≥0∞) * (landing * wbar * startVal wbar (gNew B_min) x) +
        (x : ℝ≥0∞) * ((x : ℝ≥0∞) * ν * landing * wbar * startVal wbar price x) +
        (x : ℝ≥0∞) * (cNearDrop * (s_cap + 3 * deltaCap B_min) * ν) +
-       lam Lmax 0 x) +
+       lam Lmax 0 x + (x : ℝ≥0∞) * ν * ν) +
       (((x + signatureLimit : ℕ) : ℝ≥0∞) + (x : ℝ≥0∞) * (ν * failCoefU x) +
         ((x : ℝ≥0∞) * ν) * (signatureLimit : ℝ≥0∞)) * failMass (failSet prepared.1) := by
   set param := truncateHash keyOutput with hparam
   set data := sampleData keyOutput fixed highs remaining with hdata
-  set model := sampleModel keyOutput highs with hmodel
+  set model := sampleModel keyOutput highs remaining with hmodel
   set tgA := targetingA keyOutput fixed highs remaining prepared.1 with htgA
   set start : State := DebtState.start prepared.2 known with hstart
   set run := interp tgA prepared.2 model (costGameX param data (internalize adversary)) Q start with hrun
   set K := ctxA keyOutput fixed highs remaining prepared known 0 with hK
   set Fset := failSet prepared.1 with hFset
   set M := (internalize adversary).main ⟨data.root, param⟩ with hM
-  have hMp : model.parse = HiddenGraph.parse K.p (candidateActive) := sampleModel_parse keyOutput highs
-  have hMi : model.incoming = Address.inputCoordinate := sampleModel_incoming keyOutput highs
-  have hMo : model.outgoing = Address.outputCoordinate := sampleModel_outgoing keyOutput highs
+  have hMp : model.parse = HiddenGraph.parse K.p (candidateActive) :=
+    sampleModel_parse keyOutput highs (remaining := remaining)
+  have hMi : model.incoming = Address.inputCoordinate :=
+    sampleModel_incoming keyOutput highs (remaining := remaining)
+  have hMo : model.outgoing = Address.outputCoordinate :=
+    sampleModel_outgoing keyOutput highs (remaining := remaining)
   have hsec : ∀ y, SecondOrderInput K.p K.R y → K.tg.kind y = .none :=
     ctxA_sec keyOutput fixed highs remaining prepared known 0
   have hmsg : ∀ y, IsMsgInput y → K.tg.kind y = .none := fun y h =>
     targetingA_msgF keyOutput fixed highs remaining prepared.1 y h
-  have hparse : ∀ q, IsMsgInput q → model.parse q = none := fun q hq => by
-    rw [hMp]; obtain ⟨p', root', msg', rand', call', rfl⟩ := hq
-    exact parse_digest_none _ _ _ _ _ _
+  have hparse : ∀ q, IsMsgInput q → model.Plain q := fun q hq =>
+    plain_msg keyOutput highs q hq
   have hcompat : Compatible K.tg model :=
     { row := fun bytes query hq => by
         show (if SecondOrderInput (truncateHash keyOutput) prepared.1 bytes then .none
@@ -4652,7 +4672,7 @@ theorem sample_boundBellman (hb : 0 < keptHeight topLayer) (adversary : Adversar
         · intro h; cases h
         · exact (sampleTargeting_compatible keyOutput fixed highs remaining prepared.1).row bytes query hq
       digestKind := hmsg
-      digestParse := hparse }
+      digestPlain := hparse }
   have htrunc : UniformTruncation (R := HashOutput) K.tg := uniformTruncation_of_trunc K.tg rfl
   have hclean : ∀ q, IsMsgInput q → K.initial q = none := fun q hq =>
     prepared_clean keyOutput fixed highs remaining prepared hprepared q hq
@@ -4663,20 +4683,37 @@ theorem sample_boundBellman (hb : 0 < keptHeight topLayer) (adversary : Adversar
       prepared hprepared tgA m ρ' digest budget s1 hprep out hout hnone
   have hsearch : ∀ index lay, Keeps K.tg K.initial model (layerCostSearch K.p data index lay) := fun index lay =>
     layerCostSearch_keeps keyOutput fixed highs remaining prepared hprepared tgA index lay
-  -- Pointwise domination via `small_pointwiseF`!
-  refine le_trans (mul_le_mul_right (stopped_le_interp_exposeV hb adversary Q hQ keyOutput fixed highs
+  -- Pointwise domination via `small_pointwiseF` + pair guess bound!
+  refine le_trans (mul_le_mul_right (stopped_le_interp_above hb adversary Q hQ keyOutput fixed highs
     remaining prepared hprepared tgA known hk) cHit) ?_
   change cHit * Pr{let r ← run >>= fun result => (fun table => (table, result)) <$> completion result.2.known}[_] ≤ _
   rw [OracleComp.prEvent_bind_eq_tsum, ← ENNReal.tsum_mul_left]
   have hpt : ∀ out, cHit * (Pr{let r ← run}[r = out] *
         Pr{let r ← (fun table => (table, out)) <$> completion out.2.known}[CorrectGuess r.1 r.2.2 ∨
-          badAV keyOutput fixed highs remaining prepared.1 r.1
+          PairHit model r.1 r.2.2 ∨
+          badAValid keyOutput fixed highs remaining prepared.1 r.1
             (((r.2.1.1, r.2.1.2.1), r.2.1.2.2.1), r.2.2.cache)]) ≤
-      Pr{let r ← run}[r = out] * (cHit * finalBellman K data [] out) := fun out => by
+      Pr{let r ← run}[r = out] * (cHit * finalBellman K data [] out) +
+      Pr{let r ← run}[r = out] * Pr{let T ← completion out.2.known}[PairHit model T out.2] := fun out => by
     by_cases hout : out ∈ support run
-    · rw [← mul_assoc, mul_comm cHit, mul_assoc]
-      refine mul_le_mul_right (mul_le_mul_right ?_ cHit) _
+    · rw [← mul_assoc, mul_comm cHit, mul_assoc, ← mul_add]
+      refine mul_le_mul_right ?_ _
       rw [prEvent_map]
+      have hthree : Pr{let T ← completion out.2.known}[CorrectGuess T out.2 ∨ PairHit model T out.2 ∨
+            badAValid keyOutput fixed highs remaining prepared.1 T
+              (((out.1.1, out.1.2.1), out.1.2.2.1), out.2.cache)] ≤
+          Pr{let T ← completion out.2.known}[CorrectGuess T out.2 ∨
+            badAValid keyOutput fixed highs remaining prepared.1 T
+              (((out.1.1, out.1.2.1), out.1.2.2.1), out.2.cache)] +
+          Pr{let T ← completion out.2.known}[PairHit model T out.2] :=
+        (prEvent_mono_of_support _ _ _ fun T _ h => by
+          rcases h with h | h | h
+          · exact Or.inl (Or.inl h)
+          · exact Or.inr h
+          · exact Or.inl (Or.inr h)).trans (prEvent_or_le _ _ _)
+      refine (mul_le_mul_right hthree cHit).trans ?_
+      rw [mul_add]
+      refine add_le_add (mul_le_mul_right ?_ cHit) (mul_le_of_le_one_left' cHit_le_one)
       unfold finalBellman
       refine prEvent_mono_of_support _ _ _ fun T hT h => ?_
       have hTe : tableExtending out.2.known T = T := by
@@ -4702,49 +4739,72 @@ theorem sample_boundBellman (hb : 0 < keptHeight topLayer) (adversary : Adversar
                 show ForsCover (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining).root
                   outcome ([] ++ out.1.2.1) out.2.cache from hfc.1⟩)))
             · exact absurd h3 zero_ne_one
-    · rw [prEvent_eq_zero_of_not_mem_support _ hout, zero_mul, mul_zero, zero_mul]
+    · rw [prEvent_eq_zero_of_not_mem_support _ hout, zero_mul, mul_zero, zero_mul, zero_mul, add_zero]
   refine (tsum_le_tsum hpt).trans ?_
-  by_cases hKQ : keygenCost ≤ Q
-  · have hrunK : run = (fun out => ((out.1.1, out.1.2.1, Sum.inr keygenCost :: out.1.2.2.1,
-        out.1.2.2.2), out.2)) <$> interp K.tg K.initial model (advProg K.p data M []) (Q - keygenCost) start := by
-      rw [hrun]; unfold costGameX
-      rw [interp_tick_bind tgA prepared.2 model _ _ Q start hKQ, costRestX_eq]; rfl
-    rw [hrunK, OracleComp.tsum_prEvent_map_mul]
-    have heq_f : ∀ out : Run HashInput Coordinate HiddenBridge.Outcome × State,
-        finalBellman K data [] ((out.1.1, out.1.2.1, Sum.inr keygenCost :: out.1.2.2.1, out.1.2.2.2), out.2) =
-        finalBellman K data [] out := fun _ => rfl
-    simp_rw [heq_f]
-    refine (rest_boundBellman K data wbar Fset model hcompat htrunc hMp hMi hMo hsec hparse hmsg hclean hfail
-      hsearch x Lmax s_cap B_min covCap hfair hbp hcov M (noRepeat_internalize_adversary adversary hnr _) a
-      (internalize_ownBound adversary a hown _) hx (Q - keygenCost) known
-      (inv_start keyOutput fixed highs remaining prepared known 0 hk)).trans (le_of_eq ?_)
-    ring
-  · have hrunA : run = pure ((none, [], [], []), start) := by
-      rw [hrun]; unfold costGameX
-      exact interp_tick_bind_abort tgA prepared.2 model _ _ Q start hKQ
-    rw [hrunA, OracleComp.tsum_prEvent_pure_mul]
-    have hfb0 : finalBellman K data [] ((none, [], [], []), start) = 0 := by
-      have hsp := finalBellman_le_split K data [] ∅ x ((none, [], [], []), start)
-      have hfv : finalValue K.p data K.tg K.initial [] ((none, [], [], []), start) = 0 := rfl
-      have ha4 : finalA4Unarmed K data.root ∅ none ([] ++ []) start = 0 := rfl
-      dsimp only at hsp
-      rw [hfv, mul_zero, mul_zero, add_zero, ha4, add_zero] at hsp
-      change cHit * finalBellman K data [] ((none, [], [], []), start) ≤
-        1 - coreWeightB K (DebtState.start K.initial known) ∅ x at hsp
-      rw [coreWeightB_start K known x, tsub_self] at hsp
-      have h0 : cHit * finalBellman K data [] ((none, [], [], []), start) = 0 := le_antisymm hsp bot_le
-      have hc0 : cHit ≠ 0 := by
-        unfold cHit
-        have hlt : (digestAttemptLimit : ℝ≥0∞) / (Fintype.card Randomness : ℝ≥0∞) < 1 := by
-          rw [ENNReal.div_lt_iff (Or.inl (by exact_mod_cast Fintype.card_pos.ne'))
-            (Or.inl (ENNReal.natCast_ne_top _)), one_mul]
-          have hcard : Fintype.card Randomness = 2 ^ digestBits := by
-            simp [Randomness, Digest, digestBits]
-          rw [hcard]
-          exact_mod_cast digestAttemptLimit_lt
-        exact (tsub_pos_iff_lt.2 hlt).ne'
-      exact (mul_eq_zero.1 h0).resolve_left hc0
-    rw [hfb0, mul_zero]; exact bot_le
+  rw [tsum_add]
+  have hpairHit : ∑' out, Pr{let r ← run}[r = out] *
+      Pr{let T ← completion out.2.known}[PairHit model T out.2] ≤ (x : ℝ≥0∞) * ν * ν :=
+    pairGuess_costGame tgA prepared.2 model param data param candidateActive (pairLabel remaining)
+      (sampleModel_parse keyOutput highs (remaining := remaining)) hMi hMo
+      (sampleModel_pair keyOutput highs remaining) (fun y hy => (plain_msg keyOutput highs y hy).2)
+      (fun index lay budget s hs out hout =>
+        layerSearch_state keyOutput fixed highs remaining prepared hprepared tgA index lay budget s hs out hout)
+      verifierHashCalls (fun forgery => verify_hashBound _ _ _) (internalize adversary) a x
+      (internalize_ownBound adversary a hown _) hx known
+      (forsPaired_start_above prepared.2 fixed prepared.1 known hk)
+      (prepared_not_pair keyOutput fixed highs remaining prepared hprepared) Q
+  have hmainB : ∑' out, Pr{let r ← run}[r = out] * (cHit * finalBellman K data [] out) ≤
+      (startVal wbar (bellmanUFn s_cap B_min x) x +
+       (x : ℝ≥0∞) * (ν * startVal wbar (hExtraRate x Lmax s_cap B_min covCap) x) +
+       (x : ℝ≥0∞) * (ν * covCap * startVal wbar (covFn x) x) +
+       (x : ℝ≥0∞) * (landing * wbar * startVal wbar (gNew B_min) x) +
+       (x : ℝ≥0∞) * ((x : ℝ≥0∞) * ν * landing * wbar * startVal wbar price x) +
+       (x : ℝ≥0∞) * (cNearDrop * (s_cap + 3 * deltaCap B_min) * ν) +
+       lam Lmax 0 x) +
+      (((x + signatureLimit : ℕ) : ℝ≥0∞) + (x : ℝ≥0∞) * (ν * failCoefU x) +
+        ((x : ℝ≥0∞) * ν) * (signatureLimit : ℝ≥0∞)) * failMass (failSet prepared.1) := by
+    by_cases hKQ : keygenCost ≤ Q
+    · have hrunK : run = (fun out => ((out.1.1, out.1.2.1, Sum.inr keygenCost :: out.1.2.2.1,
+          out.1.2.2.2), out.2)) <$> interp K.tg K.initial model (advProg K.p data M []) (Q - keygenCost) start := by
+        rw [hrun]; unfold costGameX
+        rw [interp_tick_bind tgA prepared.2 model _ _ Q start hKQ, costRestX_eq]; rfl
+      rw [hrunK, OracleComp.tsum_prEvent_map_mul]
+      have heq_f : ∀ out : Run HashInput Coordinate HiddenBridge.Outcome × State,
+          finalBellman K data [] ((out.1.1, out.1.2.1, Sum.inr keygenCost :: out.1.2.2.1, out.1.2.2.2), out.2) =
+          finalBellman K data [] out := fun _ => rfl
+      simp_rw [heq_f]
+      refine (rest_boundBellman K data wbar Fset model hcompat htrunc hMp hMi hMo hsec hparse hmsg hclean hfail
+        hsearch x Lmax s_cap B_min covCap hfair hbp hcov M (noRepeat_internalize_adversary adversary hnr _) a
+        (internalize_ownBound adversary a hown _) hx (Q - keygenCost) known
+        (inv_start keyOutput fixed highs remaining prepared known 0 hk)).trans (le_of_eq ?_)
+      ring
+    · have hrunA : run = pure ((none, [], [], []), start) := by
+        rw [hrun]; unfold costGameX
+        exact interp_tick_bind_abort tgA prepared.2 model _ _ Q start hKQ
+      rw [hrunA, OracleComp.tsum_prEvent_pure_mul]
+      have hfb0 : finalBellman K data [] ((none, [], [], []), start) = 0 := by
+        have hsp := finalBellman_le_split K data [] ∅ x ((none, [], [], []), start)
+        have hfv : finalValue K.p data K.tg K.initial [] ((none, [], [], []), start) = 0 := rfl
+        have ha4 : finalA4Unarmed K data.root ∅ none ([] ++ []) start = 0 := rfl
+        dsimp only at hsp
+        rw [hfv, mul_zero, mul_zero, add_zero, ha4, add_zero] at hsp
+        change cHit * finalBellman K data [] ((none, [], [], []), start) ≤
+          1 - coreWeightB K (DebtState.start K.initial known) ∅ x at hsp
+        rw [coreWeightB_start K known x, tsub_self] at hsp
+        have h0 : cHit * finalBellman K data [] ((none, [], [], []), start) = 0 := le_antisymm hsp bot_le
+        have hc0 : cHit ≠ 0 := by
+          unfold cHit
+          have hlt : (digestAttemptLimit : ℝ≥0∞) / (Fintype.card Randomness : ℝ≥0∞) < 1 := by
+            rw [ENNReal.div_lt_iff (Or.inl (by exact_mod_cast Fintype.card_pos.ne'))
+              (Or.inl (ENNReal.natCast_ne_top _)), one_mul]
+            have hcard : Fintype.card Randomness = 2 ^ digestBits := by
+              simp [Randomness, Digest, digestBits]
+            rw [hcard]
+            exact_mod_cast digestAttemptLimit_lt
+          exact (tsub_pos_iff_lt.2 hlt).ne'
+        exact (mul_eq_zero.1 h0).resolve_left hc0
+      rw [hfb0, mul_zero]; exact bot_le
+  exact (add_le_add hmainB hpairHit).trans (le_of_eq (by ring))
 
 set_option maxRecDepth 100000 in
 /-- Full seed-free unified Bellman bound at the adversary's own query count `x`! -/
@@ -4761,17 +4821,17 @@ theorem small_seedFree_boundBellman (hb : 0 < keptHeight topLayer) (adversary : 
        (x : ℝ≥0∞) * (landing * wbar * startVal wbar (gNew B_min) x) +
        (x : ℝ≥0∞) * ((x : ℝ≥0∞) * ν * landing * wbar * startVal wbar price x) +
        (x : ℝ≥0∞) * (cNearDrop * (s_cap + 3 * deltaCap B_min) * ν) +
-       lam Lmax 0 x) +
+       lam Lmax 0 x + (x : ℝ≥0∞) * ν * ν) +
       (((x + signatureLimit : ℕ) : ℝ≥0∞) + (x : ℝ≥0∞) * (ν * failCoefU x) +
         ((x : ℝ≥0∞) * ν) * (signatureLimit : ℝ≥0∞)) * expectedFail := by
-  refine le_trans (mul_le_mul_right (seedFree_le_exposeP adversary Q) cHit) ?_
+  refine le_trans (mul_le_mul_right (seedFree_le_stopped adversary Q aboveList) cHit) ?_
   set A := startVal wbar (bellmanUFn s_cap B_min x) x +
     (x : ℝ≥0∞) * (ν * startVal wbar (hExtraRate x Lmax s_cap B_min covCap) x) +
     (x : ℝ≥0∞) * (ν * covCap * startVal wbar (covFn x) x) +
     (x : ℝ≥0∞) * (landing * wbar * startVal wbar (gNew B_min) x) +
     (x : ℝ≥0∞) * ((x : ℝ≥0∞) * ν * landing * wbar * startVal wbar price x) +
     (x : ℝ≥0∞) * (cNearDrop * (s_cap + 3 * deltaCap B_min) * ν) +
-    lam Lmax 0 x with hA
+    lam Lmax 0 x + (x : ℝ≥0∞) * ν * ν with hA
   set C := ((x + signatureLimit : ℕ) : ℝ≥0∞) + (x : ℝ≥0∞) * (ν * failCoefU x) +
     ((x : ℝ≥0∞) * ν) * (signatureLimit : ℝ≥0∞) with hC
   simp only [OracleComp.prEvent_bind_eq_tsum]

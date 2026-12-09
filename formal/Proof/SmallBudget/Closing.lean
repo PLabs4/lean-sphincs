@@ -7,8 +7,9 @@ public import Proof.CoverBound.NearOption
 @[expose] public section
 
 /-! The closed form of the small route in real numbers, at a digest of `D` bits: at a level `x ≤ qh ≤ 2^(D - 1)`,
-the bound `ρ x / 2^D + x B + x c / 2^D` with its negligible terms is at most `W q / 2^D` for `q ≥ x + 1`, once
-`ρ + 2^D B + c + 2^-60 ≤ W` (`small_realW`); `W = 2` gives `q / 2^(D - 1)` (`small_realFF`). -/
+the bound `ρ x / 2^D + x B + x c / 2^D` with its negligible terms (the failing share, the guess of a pair
+`x / 2^(2D)`, the guesses of the seed) is at most `W q / 2^D` for `q ≥ x + 1`, once
+`ρ + 2^D B + c + 2^-60 ≤ W` (`small_realW`). -/
 
 open OracleComp OracleSpec ENNReal
 
@@ -44,8 +45,6 @@ theorem sum_range_mul_le_of_monotone (f : ℕ → ℝ) (hf : Monotone f) {y Y : 
             (Y : ℝ) * ∑ j ∈ Finset.range y, f j + ∑ j ∈ Finset.range y, f j := by ring
         _ ≤ (y : ℝ) * ∑ j ∈ Finset.range Y, f j + (y : ℝ) * f Y := add_le_add ih hS
         _ = (y : ℝ) * (∑ j ∈ Finset.range Y, f j + f Y) := by ring
-
-theorem lam_start_leF (q : ℕ) : lam (H0.LmaxOf q) 0 q ≤ (2 : ℝ≥0∞)⁻¹ ^ 201 := H0.lam_start_le_pow q 201 (by norm_num)
 
 omit [Params] in
 theorem small_real_core (x qh q N ρ B c W P g S : ℝ) (hx0 : 0 ≤ x) (hxq : x ≤ qh) (hP : 0 < P)
@@ -89,35 +88,38 @@ theorem small_realW (x qh q N ρ B c W : ℝ) (hx0 : 0 ≤ x) (hxq : x ≤ qh) (
     (hcheck : ρ + 2 ^ digestBits * B + c + 1 / 2 ^ 60 ≤ W) :
     ρ * x / 2 ^ digestBits + x * B + x * (2 ^ digestBits)⁻¹ * c +
         ((x + N) + x * (2 ^ digestBits)⁻¹ * (x + N)) * (1 / 2) ^ (H0.slackOf digestBits + 1) +
-        2 * (1 / 2) ^ (H0.slackOf digestBits + 1) + 2 * (q / 2 ^ 256) ≤
+        2 * (1 / 2) ^ (H0.slackOf digestBits + 1) + x * (2 ^ digestBits)⁻¹ * (2 ^ digestBits)⁻¹ +
+        2 * (q / 2 ^ 256) ≤
       q * W / 2 ^ digestBits := by
   have hqh' : qh ≤ (2 : ℝ) ^ digestBits :=
     hqh.trans (pow_le_pow_right₀ (by norm_num) (Nat.sub_le _ _))
-  have hxs : 2 * (1 / 2 : ℝ) ^ (H0.slackOf digestBits + 1) + 2 / 2 ^ 256 ≤
+  have hu0 : (0 : ℝ) ≤ ((2 : ℝ) ^ digestBits)⁻¹ := by positivity
+  -- the negligible term of a level: the failing share and the guess of a pair
+  have hxs : 2 * ((1 / 2 : ℝ) ^ (H0.slackOf digestBits + 1) +
+      ((2 : ℝ) ^ digestBits)⁻¹ * ((2 : ℝ) ^ digestBits)⁻¹) + 2 / 2 ^ 256 ≤
       ((2 : ℝ) ^ digestBits)⁻¹ * (1 / 2 ^ 60) := by
     obtain ⟨hD, hG⟩ := slackOf_eq
     rw [hG, hD]
     norm_num
-  have hNs : (N + 1) * (2 * (1 / 2 : ℝ) ^ (H0.slackOf digestBits + 1)) + 2 / 2 ^ 256 ≤
+  have hNs : (N + 1) * (2 * ((1 / 2 : ℝ) ^ (H0.slackOf digestBits + 1) +
+      ((2 : ℝ) ^ digestBits)⁻¹ * ((2 : ℝ) ^ digestBits)⁻¹)) + 2 / 2 ^ 256 ≤
       2 * ((2 : ℝ) ^ digestBits)⁻¹ := by
     obtain ⟨hD, hG⟩ := slackOf_eq
     rw [hG, hD] at hN ⊢
     norm_num at hN ⊢
     linarith
-  exact small_real_core x qh q N ρ B c W (2 ^ digestBits) ((1 / 2) ^ (H0.slackOf digestBits + 1)) (2 ^ 256)
+  have hcore := small_real_core x qh q N ρ B c W (2 ^ digestBits)
+    ((1 / 2) ^ (H0.slackOf digestBits + 1) + ((2 : ℝ) ^ digestBits)⁻¹ * ((2 : ℝ) ^ digestBits)⁻¹) (2 ^ 256)
     hx0 hxq (by positivity) hqh' hq hN0 hW (by positivity) hxs hNs hcheck
-
-theorem small_realFF (x qh q N ρ B c : ℝ) (hx0 : 0 ≤ x) (hxq : x ≤ qh) (hqh : qh ≤ 2 ^ (digestBits - 1))
-    (hq : x + 1 ≤ q) (hN0 : 0 ≤ N) (hN : N ≤ 2 ^ (H0.slackOf digestBits - digestBits - 2))
-    (hcheck : ρ + 2 ^ digestBits * B + c + 1 / 2 ^ 60 ≤ 2) :
-    ρ * x / 2 ^ digestBits + x * B + x * (2 ^ digestBits)⁻¹ * c +
-        ((x + N) + x * (2 ^ digestBits)⁻¹ * (x + N)) * (1 / 2) ^ (H0.slackOf digestBits + 1) +
-        2 * (1 / 2) ^ (H0.slackOf digestBits + 1) + 2 * (q / 2 ^ 256) ≤
-      q / 2 ^ (digestBits - 1) := by
-  refine le_trans (small_realW x qh q N ρ B c 2 hx0 hxq hqh hq hN0 hN le_rfl hcheck) (le_of_eq ?_)
-  have h2 : (2 : ℝ) ^ digestBits = 2 * 2 ^ (digestBits - 1) := by exact_mod_cast two_pow_digestBits
-  rw [h2]
-  field_simp
+  have hK : x ≤ (x + N) + x * ((2 : ℝ) ^ digestBits)⁻¹ * (x + N) := by
+    have : 0 ≤ x * ((2 : ℝ) ^ digestBits)⁻¹ * (x + N) := mul_nonneg (mul_nonneg hx0 hu0) (add_nonneg hx0 hN0)
+    linarith
+  have hpair : x * (((2 : ℝ) ^ digestBits)⁻¹ * ((2 : ℝ) ^ digestBits)⁻¹) ≤
+      ((x + N) + x * ((2 : ℝ) ^ digestBits)⁻¹ * (x + N)) *
+        (((2 : ℝ) ^ digestBits)⁻¹ * ((2 : ℝ) ^ digestBits)⁻¹) :=
+    mul_le_mul_of_nonneg_right hK (mul_nonneg hu0 hu0)
+  have hrest : (0 : ℝ) ≤ 2 * (((2 : ℝ) ^ digestBits)⁻¹ * ((2 : ℝ) ^ digestBits)⁻¹) := by positivity
+  linarith
 
 theorem budget_div_ofReal (q bits : ℕ) :
     (q : ℝ≥0∞) / ((2 ^ bits : ℕ) : ℝ≥0∞) = ENNReal.ofReal ((q : ℝ) / 2 ^ bits) := by

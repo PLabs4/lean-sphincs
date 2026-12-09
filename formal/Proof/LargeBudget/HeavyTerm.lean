@@ -875,7 +875,7 @@ variable {A : Type} (tg : Targeting HashInput HashOutput Coordinate) (initial : 
   (m : Message)
 
 theorem post_term_leH (hw : w ≤ 1) {f : Multiset View → ℝ≥0∞} (hf : MonoFin f)
-    (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+    (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hfail : ∀ ρ digest budget (s1 : State), Prepared initial s1 →
       ∀ out ∈ support (interp tg initial model (finishRest parameter data m ρ digest) budget s1),
         out.1.1 = some none → (Lifetime.localDigestView digest).1 ∈ Fail)

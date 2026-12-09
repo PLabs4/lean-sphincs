@@ -37,6 +37,57 @@ def DebtState.record (state : DebtState D R ι) (guess : ι × Digest) : DebtSta
 noncomputable def readOutside (bytes : D) (state : DebtState D R ι) : ProbComp (R × DebtState D R ι) :=
   (fun result => (result.1, { state with cache := result.2 })) <$> outsideRead bytes state.cache
 
+/-- The answer of a pair input holding the exposed values of its two coordinates. -/
+noncomputable def knownAnswer (model : HiddenRows.Model D R A ι) (known : Knowledge ι) (bytes : D) : Option R :=
+  (model.pair bytes).bind fun p => if HiddenRows.PairKnown known p then some p.answer else none
+
+/-- The step at an input of no row: an exposed canonical pair input is answered by its pair row and changes
+nothing, any other input is read outside. No guess is recorded. -/
+noncomputable def unparsedStep (model : HiddenRows.Model D R A ι) (bytes : D) (known : Knowledge ι)
+    (state : DebtState D R ι) : ProbComp (R × DebtState D R ι) :=
+  match knownAnswer model known bytes with
+  | some answer => pure (answer, state)
+  | none => readOutside bytes state
+
+omit [Fintype ι] in
+theorem unparsedStep_of_none (model : HiddenRows.Model D R A ι) (bytes : D) (known : Knowledge ι)
+    (state : DebtState D R ι) (h : knownAnswer model known bytes = none) :
+    unparsedStep model bytes known state = readOutside bytes state := by
+  simp only [unparsedStep, h]
+
+omit [Fintype ι] in
+theorem unparsedStep_of_some (model : HiddenRows.Model D R A ι) (bytes : D) (known : Knowledge ι)
+    (state : DebtState D R ι) (answer : R) (h : knownAnswer model known bytes = some answer) :
+    unparsedStep model bytes known state = pure (answer, state) := by
+  simp only [unparsedStep, h]
+
+omit [Fintype ι] in
+/-- The step at an input of no row is an outside read or changes nothing. -/
+theorem unparsedStep_cases (model : HiddenRows.Model D R A ι) (bytes : D) (known : Knowledge ι)
+    (state : DebtState D R ι) :
+    unparsedStep model bytes known state = readOutside bytes state ∨
+      ∃ answer, unparsedStep model bytes known state = pure (answer, state) := by
+  cases h : knownAnswer model known bytes with
+  | none => exact Or.inl (unparsedStep_of_none model bytes known state h)
+  | some answer => exact Or.inr ⟨answer, unparsedStep_of_some model bytes known state answer h⟩
+
+omit [Fintype ι] in
+/-- A result of the step at an input of no row is one of an outside read or keeps the state. -/
+theorem unparsedStep_support (model : HiddenRows.Model D R A ι) (bytes : D) (known : Knowledge ι)
+    (state : DebtState D R ι) (r : R × DebtState D R ι) (hr : r ∈ support (unparsedStep model bytes known state)) :
+    r ∈ support (readOutside bytes state) ∨ r.2 = state := by
+  rcases unparsedStep_cases model bytes known state with h | ⟨answer, h⟩
+  · rw [h] at hr
+    exact Or.inl hr
+  · rw [h, support_pure, Set.mem_singleton_iff] at hr
+    exact Or.inr (by rw [hr])
+
+omit [Fintype ι] in
+theorem unparsedStep_plain (model : HiddenRows.Model D R A ι) (bytes : D) (known : Knowledge ι)
+    (state : DebtState D R ι) (h : model.pair bytes = none) :
+    unparsedStep model bytes known state = readOutside bytes state :=
+  unparsedStep_of_none model bytes known state (by simp only [knownAnswer, h, Option.bind_none])
+
 /-- The comparison step with a fixed hidden table: a row query at an unexposed coordinate records its guess. -/
 noncomputable def fixedStep (model : HiddenRows.Model D R A ι) (table : ι → Digest) :
     QueryImpl (HiddenRows.SourceSpec D R ι) (StateT (DebtState D R ι) ProbComp)
@@ -45,7 +96,7 @@ noncomputable def fixedStep (model : HiddenRows.Model D R A ι) (table : ι → 
       pure (table coordinate, state.expose coordinate (table coordinate))
   | .inr (.inl bytes) => fun state =>
       match model.parse bytes with
-      | none => readOutside bytes state
+      | none => unparsedStep model bytes state.known state
       | some query => match state.known (model.incoming query.1) with
         | none => readOutside bytes (state.record (model.incoming query.1, query.2))
         | some canonical =>
@@ -75,7 +126,7 @@ theorem fixedRun_query_bind {α : Type} (model : HiddenRows.Model D R A ι) (tab
 omit [Fintype ι] in
 theorem fixedStep_unparsed (model : HiddenRows.Model D R A ι) (table : ι → Digest) (bytes : D)
     (state : DebtState D R ι) (hp : model.parse bytes = none) :
-    (fixedStep model table (.inr (.inl bytes))).run state = readOutside bytes state := by
+    (fixedStep model table (.inr (.inl bytes))).run state = unparsedStep model bytes state.known state := by
   simp only [fixedStep, StateT.run, hp]
 
 omit [Fintype ι] in
@@ -145,12 +196,107 @@ theorem stopped_query_bind {α : Type} (model : HiddenRows.Model D R A ι) (tabl
   rw [OracleComp.construct_query_bind]
 
 omit [Fintype ι] in
+theorem stoppedStep_pairStop {α : Type} (model : HiddenRows.Model D R A ι) (table : ι → Digest) (bytes : D)
+    (next : R → Knowledge ι → Cache D R → ProbComp (Option (α × Cache D R)))
+    (known : Knowledge ι) (cache : Cache D R) (hp : model.parse bytes = none)
+    (hstop : HiddenRows.PairStop model table known bytes) :
+    stoppedStep model table (.inr (.inl bytes)) next known cache = pure none := by
+  simp only [stoppedStep, hp]
+  rw [ite_eq_left hstop]
+
+omit [Fintype ι] in
 theorem stoppedStep_unparsed {α : Type} (model : HiddenRows.Model D R A ι) (table : ι → Digest) (bytes : D)
     (next : R → Knowledge ι → Cache D R → ProbComp (Option (α × Cache D R)))
-    (known : Knowledge ι) (cache : Cache D R) (hp : model.parse bytes = none) :
+    (known : Knowledge ι) (cache : Cache D R) (hp : model.parse bytes = none)
+    (hstop : ¬HiddenRows.PairStop model table known bytes)
+    (hanswer : HiddenRows.pairAnswer model table bytes = none) :
     stoppedStep model table (.inr (.inl bytes)) next known cache =
       outsideRead bytes cache >>= fun result => next result.1 known result.2 := by
   simp only [stoppedStep, hp]
+  rw [ite_eq_right hstop, hanswer]
+  rfl
+
+omit [Fintype ι] in
+theorem stoppedStep_pair {α : Type} (model : HiddenRows.Model D R A ι) (table : ι → Digest) (bytes : D)
+    (next : R → Knowledge ι → Cache D R → ProbComp (Option (α × Cache D R)))
+    (known : Knowledge ι) (cache : Cache D R) (hp : model.parse bytes = none)
+    (hstop : ¬HiddenRows.PairStop model table known bytes) (answer : R)
+    (hanswer : HiddenRows.pairAnswer model table bytes = some answer) :
+    stoppedStep model table (.inr (.inl bytes)) next known cache = next answer known cache := by
+  simp only [stoppedStep, hp]
+  rw [ite_eq_right hstop, hanswer]
+  rfl
+
+omit [Fintype ι] [SampleableType R] in
+/-- With knowledge that agrees with the table and no stop, the exposed answer of a pair input is its canonical one. -/
+theorem knownAnswer_eq_pairAnswer (model : HiddenRows.Model D R A ι) (table : ι → Digest) (known : Knowledge ι)
+    (bytes : D) (hagree : Agrees known table) (hstop : ¬HiddenRows.PairStop model table known bytes) :
+    knownAnswer model known bytes = HiddenRows.pairAnswer model table bytes := by
+  unfold knownAnswer HiddenRows.pairAnswer
+  cases hpair : model.pair bytes with
+  | none => rfl
+  | some p =>
+      simp only [Option.bind_some]
+      by_cases hc : HiddenRows.PairCanon table p
+      · have hk : known p.left ≠ none ∧ known p.right ≠ none := by
+          by_contra h
+          exact hstop ⟨p, hpair, hc, h⟩
+        obtain ⟨vl, hvl⟩ := Option.ne_none_iff_exists'.1 hk.1
+        obtain ⟨vr, hvr⟩ := Option.ne_none_iff_exists'.1 hk.2
+        have hkn : HiddenRows.PairKnown known p :=
+          ⟨by rw [hvl, ← hagree _ _ hvl, hc.1], by rw [hvr, ← hagree _ _ hvr, hc.2]⟩
+        rw [ite_eq_left hc, ite_eq_left hkn]
+      · have hkn : ¬HiddenRows.PairKnown known p := fun h => hc ⟨hagree _ _ h.1, hagree _ _ h.2⟩
+        rw [ite_eq_right hc, ite_eq_right hkn]
+
+omit [Fintype ι] [SampleableType R] in
+theorem knownAnswer_of_stop (model : HiddenRows.Model D R A ι) (table : ι → Digest) (known : Knowledge ι)
+    (bytes : D) (hstop : HiddenRows.PairStop model table known bytes) : knownAnswer model known bytes = none := by
+  obtain ⟨p, hpair, -, hnot⟩ := hstop
+  unfold knownAnswer
+  simp only [hpair, Option.bind_some]
+  refine ite_eq_right fun h => hnot ⟨?_, ?_⟩
+  · rw [h.1]; exact Option.some_ne_none _
+  · rw [h.2]; exact Option.some_ne_none _
+
+/-- Some cached input is the canonical input of a pair row. -/
+def PairHit (model : HiddenRows.Model D R A ι) (table : ι → Digest) (state : DebtState D R ι) : Prop :=
+  ∃ bytes p, model.pair bytes = some p ∧ state.cache bytes ≠ none ∧ HiddenRows.PairCanon table p
+
+/-- Every pair row has both coordinates exposed. -/
+def PairsExposed (model : HiddenRows.Model D R A ι) (known : Knowledge ι) : Prop :=
+  ∀ bytes p, model.pair bytes = some p → known p.left ≠ none ∧ known p.right ≠ none
+
+omit [Fintype ι] [SampleableType R] in
+theorem PairsExposed.cacheQuery {model : HiddenRows.Model D R A ι} {known : Knowledge ι}
+    (h : PairsExposed model known) (coordinate : ι) (value : Digest) :
+    PairsExposed model (known.cacheQuery coordinate value) := by
+  have key : ∀ other : ι, known other ≠ none → known.cacheQuery coordinate value other ≠ none := by
+    intro other hother
+    by_cases heq : other = coordinate
+    · rw [heq, QueryCache.cacheQuery_self]
+      exact Option.some_ne_none value
+    · rwa [QueryCache.cacheQuery_of_ne _ _ heq]
+  exact fun bytes p hp => (h bytes p hp).imp (key _) (key _)
+
+omit [Fintype ι] in
+/-- An outside read keeps every cached input and caches its own. -/
+theorem readOutside_cache_mono (bytes : D) (state : DebtState D R ι) (result : R × DebtState D R ι)
+    (hresult : result ∈ support (readOutside bytes state)) :
+    result.2.cache bytes ≠ none ∧ ∀ x, state.cache x ≠ none → result.2.cache x ≠ none := by
+  simp only [readOutside, support_map, Set.mem_image] at hresult
+  obtain ⟨read, hread, rfl⟩ := hresult
+  cases hc : state.cache bytes with
+  | some value =>
+      rw [outsideRead, QueryImpl.withCaching_run_some _ hc, support_pure, Set.mem_singleton_iff] at hread
+      subst read
+      exact ⟨by simp [hc], fun x hx => hx⟩
+  | none =>
+      rw [outsideRead, QueryImpl.withCaching_run_none _ hc, support_map] at hread
+      obtain ⟨value, _, rfl⟩ := hread
+      refine ⟨by simp [QueryCache.cacheQuery_self], fun x hx => ?_⟩
+      have hne : x ≠ bytes := fun h => hx (h ▸ hc)
+      simpa [QueryCache.cacheQuery_of_ne _ _ hne] using hx
 
 omit [Fintype ι] in
 theorem stoppedStep_stop {α : Type} (model : HiddenRows.Model D R A ι) (table : ι → Digest) (bytes : D)
@@ -210,8 +356,10 @@ theorem fixedRun_guesses_mono {α : Type} (model : HiddenRows.Model D R A ι) (t
         cases hp : model.parse bytes with
         | none =>
             rw [fixedStep_unparsed model table bytes state hp] at hfirst
-            rw [hread _ hfirst]
-            exact hguess
+            rcases unparsedStep_support model bytes _ state first hfirst with h | h
+            · rw [hread _ h]
+              exact hguess
+            · rwa [h]
         | some query =>
             cases hk : state.known (model.incoming query.1) with
             | none =>
@@ -232,18 +380,72 @@ theorem fixedRun_guesses_mono {α : Type} (model : HiddenRows.Model D R A ι) (t
         exact hguess
 
 omit [Fintype ι] in
-/-- A stopped run stops or is bad only if the comparison records a correct guess or is bad. -/
+theorem fixedRun_cache_mono {α : Type} (model : HiddenRows.Model D R A ι) (table : ι → Digest)
+    (computation : OracleComp (HiddenRows.SourceSpec D R ι) α) (state : DebtState D R ι)
+    (result : α × DebtState D R ι) (hresult : result ∈ support (fixedRun model table computation state)) :
+    ∀ x, state.cache x ≠ none → result.2.cache x ≠ none := by
+  induction computation using OracleComp.inductionOn generalizing state with
+  | pure value =>
+      rw [fixedRun_pure, support_pure, Set.mem_singleton_iff] at hresult
+      subst result
+      exact fun _ h => h
+  | query_bind input next ih =>
+      rw [fixedRun_query_bind, mem_support_bind_iff] at hresult
+      obtain ⟨first, hfirst, hrest⟩ := hresult
+      intro x hx
+      refine ih first.1 first.2 hrest x ?_
+      rcases input with draw | (bytes | coordinate)
+      · rw [fixedStep_draw, support_map, Set.mem_image] at hfirst
+        obtain ⟨_, _, rfl⟩ := hfirst
+        exact hx
+      · cases hp : model.parse bytes with
+        | none =>
+            rw [fixedStep_unparsed model table bytes state hp] at hfirst
+            exact (unparsedStep_support model bytes _ state first hfirst).elim
+              (fun h => (readOutside_cache_mono bytes state first h).2 x hx) (fun h => h ▸ hx)
+        | some query =>
+            cases hk : state.known (model.incoming query.1) with
+            | none =>
+                rw [fixedStep_guess model table bytes state query hp hk] at hfirst
+                exact (readOutside_cache_mono bytes _ first hfirst).2 x hx
+            | some canonical =>
+                by_cases heq : query.2 = canonical
+                · rw [fixedStep_canonical model table bytes state query hp canonical hk heq, support_pure,
+                    Set.mem_singleton_iff] at hfirst
+                  subst first
+                  exact hx
+                · rw [fixedStep_other model table bytes state query hp canonical hk heq] at hfirst
+                  exact (readOutside_cache_mono bytes state first hfirst).2 x hx
+      · rw [fixedStep_reveal, support_pure, Set.mem_singleton_iff] at hfirst
+        subst first
+        exact hx
+
+omit [Fintype ι] in
+/-- A stopped run stops or is bad only if the comparison records a correct guess, caches the canonical input
+of a pair row while some pair row is not exposed at the start, or is bad. -/
 theorem stopped_le_fixedRun {α : Type} (model : HiddenRows.Model D R A ι) (table : ι → Digest)
     (computation : OracleComp (HiddenRows.SourceSpec D R ι) α) (bad : α × Cache D R → Prop)
     (state : DebtState D R ι) (hagree : Agrees state.known table) :
     Pr{let x ← stopped model table computation state.known state.cache}[(StopOr bad) x] ≤
-      Pr{let result ← fixedRun model table computation state}[CorrectGuess table result.2 ∨ bad (result.1, result.2.cache)] := by
+      Pr{let result ← fixedRun model table computation state}[CorrectGuess table result.2 ∨
+        (PairHit model table result.2 ∧ ¬PairsExposed model state.known) ∨
+        bad (result.1, result.2.cache)] := by
   induction computation using OracleComp.inductionOn generalizing state with
   | pure value =>
       simp only [stopped, OracleComp.construct_pure, fixedRun_pure, prEvent_pure, StopOr]
       split_ifs <;> simp_all
   | query_bind input next ih =>
       rw [stopped_query_bind, fixedRun_query_bind]
+      -- an exposure only makes the pair rows more exposed
+      have hmono : ∀ (c : ι) (v : Digest) (run : ProbComp (α × DebtState D R ι)),
+          Pr{let result ← run}[CorrectGuess table result.2 ∨
+            (PairHit model table result.2 ∧ ¬PairsExposed model (state.expose c v).known) ∨
+            bad (result.1, result.2.cache)] ≤
+          Pr{let result ← run}[CorrectGuess table result.2 ∨
+            (PairHit model table result.2 ∧ ¬PairsExposed model state.known) ∨
+            bad (result.1, result.2.cache)] := fun c v run =>
+        prEvent_mono_of_support _ _ _ fun _ _ h =>
+          h.imp_right (Or.imp_left (And.imp_right fun hnot hexp => hnot (hexp.cacheQuery c v)))
       rcases input with draw | (bytes | coordinate)
       · rw [fixedStep_draw]
         simp only [stoppedStep, bind_map_left, OracleComp.prEvent_bind_eq_tsum]
@@ -252,7 +454,9 @@ theorem stopped_le_fixedRun {α : Type} (model : HiddenRows.Model D R A ι) (tab
       · have hreadStep : ∀ base : DebtState D R ι, base.known = state.known → base.cache = state.cache →
             Pr{let x ← (outsideRead bytes state.cache >>= fun result =>
               stopped model table (next result.1) state.known result.2)}[(StopOr bad) x] ≤
-            Pr{let result ← readOutside bytes base >>= fun result => fixedRun model table (next result.1) result.2}[CorrectGuess table result.2 ∨ bad (result.1, result.2.cache)] := by
+            Pr{let result ← readOutside bytes base >>= fun result => fixedRun model table (next result.1) result.2}[CorrectGuess table result.2 ∨
+              (PairHit model table result.2 ∧ ¬PairsExposed model state.known) ∨
+              bad (result.1, result.2.cache)] := by
           intro base hknown hcache
           simp only [readOutside, bind_map_left, OracleComp.prEvent_bind_eq_tsum, hcache]
           refine tsum_le_tsum fun result => mul_le_mul' le_rfl ?_
@@ -260,8 +464,29 @@ theorem stopped_le_fixedRun {α : Type} (model : HiddenRows.Model D R A ι) (tab
           simpa [hknown] using h
         cases hp : model.parse bytes with
         | none =>
-            rw [fixedStep_unparsed model table bytes state hp, stoppedStep_unparsed model table bytes _ _ _ hp]
-            exact hreadStep state rfl rfl
+            rw [fixedStep_unparsed model table bytes state hp]
+            by_cases hstop : HiddenRows.PairStop model table state.known bytes
+            · rw [stoppedStep_pairStop model table bytes _ _ _ hp hstop, prEvent_pure,
+                unparsedStep_of_none model bytes _ state (knownAnswer_of_stop model table _ bytes hstop)]
+              simp only [StopOr, ite_true]
+              refine le_of_eq (Eq.symm ?_)
+              refine OracleComp.prEvent_eq_one_of_forall_mem_support _ _ fun result hresult => Or.inr (Or.inl ?_)
+              rw [mem_support_bind_iff] at hresult
+              obtain ⟨first, hfirst, hrest⟩ := hresult
+              obtain ⟨p, hpair, hcanon, hnot⟩ := hstop
+              exact ⟨⟨bytes, p, hpair, fixedRun_cache_mono model table _ first.2 result hrest bytes
+                (readOutside_cache_mono bytes state first hfirst).1, hcanon⟩,
+                fun hexp => hnot (hexp bytes p hpair)⟩
+            · have heq := knownAnswer_eq_pairAnswer model table state.known bytes hagree hstop
+              cases hka : knownAnswer model state.known bytes with
+              | none =>
+                  rw [unparsedStep_of_none model bytes _ state hka,
+                    stoppedStep_unparsed model table bytes _ _ _ hp hstop (heq ▸ hka)]
+                  exact hreadStep state rfl rfl
+              | some answer =>
+                  rw [unparsedStep_of_some model bytes _ state answer hka, pure_bind,
+                    stoppedStep_pair model table bytes _ _ _ hp hstop answer (heq ▸ hka)]
+                  exact ih answer state hagree
         | some query =>
             cases hk : state.known (model.incoming query.1) with
             | none =>
@@ -287,14 +512,15 @@ theorem stopped_le_fixedRun {α : Type} (model : HiddenRows.Model D R A ι) (tab
                 by_cases heq : query.2 = canonical
                 · rw [fixedStep_canonical model table bytes state query hp canonical hk heq, pure_bind,
                     stoppedStep_canonical model table bytes _ _ _ query hp (by simp [hk]) (heq.trans hcanon.symm)]
-                  exact ih _ (state.expose (model.outgoing query.1) (table (model.outgoing query.1)))
-                    (hagree.cacheQuery _)
+                  exact le_trans (ih _ (state.expose (model.outgoing query.1) (table (model.outgoing query.1)))
+                    (hagree.cacheQuery _)) (hmono _ _ _)
                 · rw [fixedStep_other model table bytes state query hp canonical hk heq,
                     stoppedStep_miss model table bytes _ _ _ query hp (fun h => heq (h.trans hcanon))]
                   exact hreadStep state rfl rfl
       · rw [fixedStep_reveal, pure_bind]
         simp only [stoppedStep]
-        exact ih _ (state.expose coordinate (table coordinate)) (hagree.cacheQuery coordinate)
+        exact le_trans (ih _ (state.expose coordinate (table coordinate)) (hagree.cacheQuery coordinate))
+          (hmono _ _ _)
 
 noncomputable def sampleCoordinate (coordinate : ι) (state : DebtState D R ι) :
     ProbComp (Digest × DebtState D R ι) :=
@@ -308,7 +534,7 @@ noncomputable def lazyStep (model : HiddenRows.Model D R A ι) :
   | .inr (.inr coordinate) => fun state => sampleCoordinate coordinate state
   | .inr (.inl bytes) => fun state =>
       match model.parse bytes with
-      | none => readOutside bytes state
+      | none => unparsedStep model bytes state.known state
       | some query => match state.known (model.incoming query.1) with
         | none => readOutside bytes (state.record (model.incoming query.1, query.2))
         | some canonical =>
@@ -347,8 +573,14 @@ theorem lazyStep_reveal (model : HiddenRows.Model D R A ι) (coordinate : ι) (s
 omit [Fintype ι] in
 theorem lazyStep_unparsed (model : HiddenRows.Model D R A ι) (bytes : D) (state : DebtState D R ι)
     (hp : model.parse bytes = none) :
-    (lazyStep model (.inr (.inl bytes))).run state = readOutside bytes state := by
+    (lazyStep model (.inr (.inl bytes))).run state = unparsedStep model bytes state.known state := by
   simp only [lazyStep, StateT.run, hp]
+
+omit [Fintype ι] in
+theorem lazyStep_plain (model : HiddenRows.Model D R A ι) (bytes : D) (state : DebtState D R ι)
+    (h : model.Plain bytes) :
+    (lazyStep model (.inr (.inl bytes))).run state = readOutside bytes state := by
+  rw [lazyStep_unparsed model bytes state h.1, unparsedStep_plain model bytes _ state h.2]
 
 omit [Fintype ι] in
 theorem lazyStep_guess (model : HiddenRows.Model D R A ι) (bytes : D) (state : DebtState D R ι)
@@ -451,6 +683,12 @@ theorem readOutside_known (bytes : D) (state : DebtState D R ι) :
   obtain ⟨_, _, rfl⟩ := hresult
   rfl
 
+omit [Fintype ι] in
+theorem unparsedStep_known (model : HiddenRows.Model D R A ι) (bytes : D) (state : DebtState D R ι) :
+    ∀ result ∈ support (unparsedStep model bytes state.known state), result.2.known = state.known :=
+  fun result hresult => (unparsedStep_support model bytes _ state result hresult).elim
+    (readOutside_known bytes state result) (congrArg _)
+
 /-- Completing the table first and running the fixed comparison has the same joint law as the
 lazy comparison followed by completion of the unexposed coordinates. -/
 theorem withTable_fixedRun {α : Type} (model : HiddenRows.Model D R A ι)
@@ -496,7 +734,7 @@ theorem withTable_fixedRun {α : Type} (model : HiddenRows.Model D R A ι)
         | none =>
             simp only [fixedStep_unparsed (model := model) (bytes := bytes) (state := state) (hp := hp),
               lazyStep_unparsed model bytes state hp, bind_assoc]
-            exact hstep _ (readOutside_known bytes state)
+            exact hstep _ (unparsedStep_known model bytes state)
         | some query =>
             cases hk : state.known (model.incoming query.1) with
             | none =>

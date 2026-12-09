@@ -82,7 +82,7 @@ theorem costStep_value_le (input : (SourceCostSpec D R ι).Domain) (s : DebtStat
     cases hp : model.parse bytes with
     | none =>
         rw [lazyStep_unparsed model bytes s hp]
-        exact le_of_eq_of_le (hzero _ fun r hr => congrFun (congrArg QueryCache.toFn (readOutside_known bytes s r hr)) c) bot_le
+        exact le_of_eq_of_le (hzero _ fun r hr => congrFun (congrArg QueryCache.toFn (unparsedStep_known model bytes s r hr)) c) bot_le
     | some q =>
         cases hk : s.known (model.incoming q.1) with
         | none =>

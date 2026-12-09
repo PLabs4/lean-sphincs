@@ -36,7 +36,7 @@ variable (parameter : PublicParameter) (data : PublicData) (wbar : ℝ≥0∞) (
 /-- The rest of the game after key generation, with one heavy message: the level `total` is at least the `a`
 hash queries of `M` plus the `nv` of the verification, the interpreter budget `Q` is arbitrary. -/
 theorem rest_boundH (hcompat : Compatible tg model) (htrunc : UniformTruncation (R := HashOutput) tg)
-    (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+    (hparse : ∀ p call, model.Plain (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     (hdigest : ∀ p call, tg.digest (pblk parameter data p call))
     (hclean : ∀ p call, initial (pblk parameter data p call) = none)
@@ -74,7 +74,7 @@ theorem rest_boundH (hcompat : Compatible tg model) (htrunc : UniformTruncation 
     le_rfl (weightRate tg initial) (rateInv_weightRate tg initial) hge nv hverify M [] a total hnr hown ha
     Q start [] [] 0 [] (start_prepared initial known)
     (start_pinv parameter data initial hclean known) (start_minv parameter data initial hclean known)
-    (fun _ _ _ _ h => by cases h) ((start_total parameter data initial hclean known total).own [])
+    (fun _ _ _ h => by cases h) ((start_total parameter data initial hclean known total).own [])
   have hw1 : weight tg initial start = 1 := weight_start tg initial known
   rw [hw1, one_mul] at hgood
   set W := payAdv tg initial model (weightRate tg initial) parameter data
@@ -134,66 +134,49 @@ attribute [local instance] sampleCellFintypeInst sampleCellDecEq hiddenTableSamp
   remainingSampleable
 
 set_option maxRecDepth 100000 in
-/-- One prepared sample, with one heavy message: the adversary, hence the internalized one, makes at most `a` hash
-queries (`internalize_ownBound`), a verification at most `verifierHashCalls`, the level `x` is at least their
-sum; the interpreter budget `Q` only bounds the run. -/
+/-- One prepared sample, with one heavy message, from knowledge that exposes the value of every FORS leaf:
+the adversary, hence the internalized one, makes at most `a` hash queries (`internalize_ownBound`), a
+verification at most `verifierHashCalls`, the level `x` is at least their sum; the interpreter budget `Q`
+only bounds the run. -/
 theorem sample_boundH (hb : 0 < keptHeight topLayer) (adversary : Adversary) (hnr : adversary.NoRepeat) (Q : ℕ)
     (hQ : Q < 2 ^ 256) (a x : ℕ) (hown : adversary.OwnBound a) (hx : a + verifierHashCalls ≤ x)
     (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
     (remaining : RemainingOutputs)
     (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
     (hprepared : prepared ∈ support (preparation keyOutput fixed highs remaining))
+    (known : Knowledge Coordinate) (hk : known ∈ support (exposeR forsValueList (knownOf fixed)))
     (tg : Targeting HashInput HashOutput Coordinate)
     (hhit : ∀ table, tableExtending (knownOf fixed) table = table →
       ∀ s : State, Prepared prepared.2 s → Agrees s.known table →
         (CorrectGuess table s ∨ CacheMatch.Bad (TargetAssignment.targets (truncateHash keyOutput)
           (compTable keyOutput fixed highs remaining table prepared.1)) s.cache) →
         Hit tg prepared.2 table s)
-    (hcompat : Compatible tg (sampleModel keyOutput highs)) (htrunc : UniformTruncation (R := HashOutput) tg)
+    (hcompat : Compatible tg (sampleModel keyOutput highs remaining)) (htrunc : UniformTruncation (R := HashOutput) tg)
     (hmsg : ∀ input, IsMsgInput input → tg.kind input = .none ∧ tg.digest input)
     (hclean : ∀ input, IsMsgInput input → prepared.2 input = none)
     (Fail : Finset (Fin (2 ^ subtreeHeight)))
     (hfail : ∀ m ρ digest budget (s1 : State), Prepared prepared.2 s1 →
-      ∀ out ∈ support (interp tg prepared.2 (sampleModel keyOutput highs)
+      ∀ out ∈ support (interp tg prepared.2 (sampleModel keyOutput highs remaining)
         (finishRest (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining) m ρ digest) budget s1),
         out.1.1 = some none → (Lifetime.localDigestView digest).1 ∈ Fail)
     (wbar : ℝ≥0∞) (htotal : 2 * ((x : ℕ) : ℝ) + 2 ≤ spaceReal) (Lmax : ℕ)
     (hfair : FairS wbar (x / 2) Lmax) :
-    Pr{let r ← HiddenOutside.stoppedExperiment (sampleModel keyOutput highs)
+    Pr{let r ← HiddenOutside.stoppedExperiment (sampleModel keyOutput highs remaining)
         (erase (trace (richProgram (internalize adversary) Q (truncateHash keyOutput)
           (sampleData keyOutput fixed highs remaining))))
-        (knownOf fixed) prepared.2}[(HiddenReveal.StopOr RichWin) r] ≤
+        known prepared.2}[(HiddenReveal.StopOr RichWin) r] ≤
       (1 - budget 0 x) + ((x : ℕ) * (hValueH (truncateHash keyOutput)
         (sampleData keyOutput fixed highs remaining) x wbar (baselineW x)
-        (DebtState.start prepared.2 (knownOf fixed)) [] [] 0 signatureLimit
+        (DebtState.start prepared.2 known) [] [] 0 signatureLimit
         x + failMass Fail) + signatureLimit * failMass Fail) + lam Lmax 0 x := by
   set param := truncateHash keyOutput with hparam
   set data := sampleData keyOutput fixed highs remaining with hdata
-  set known := knownOf fixed with hknown
-  set model := sampleModel keyOutput highs with hmodel
+  set model := sampleModel keyOutput highs remaining with hmodel
   set start : State := DebtState.start prepared.2 known with hstart
-  have hparse : ∀ p call, model.parse (pblk param data p call) = none := fun p call =>
-    hcompat.digestParse _ (hmsg _ (msgInput_digestInput param data.root p.1 p.2 call)).2
-  refine le_trans (stopped_le_interp hb adversary Q hQ keyOutput fixed highs remaining prepared hprepared tg) ?_
-  refine le_trans (prEvent_mono_of_support _ _ (fun r => Hit tg prepared.2 r.1 r.2.2 ∨ CoverOf param data r.2)
-    fun r hr hp => ?_) ?_
-  · rw [mem_support_bind_iff] at hr
-    obtain ⟨out, hout, hr⟩ := hr
-    rw [support_map] at hr
-    obtain ⟨table, htab, rfl⟩ := hr
-    have hext := interp_extends tg prepared.2 model _ Q start out hout
-    have hag : Agrees out.2.known table := by
-      unfold completion at htab
-      rw [support_map] at htab
-      obtain ⟨t, _, rfl⟩ := htab
-      exact fun c v hc => completion_known _ c v hc t
-    have hag0 : Agrees known table := fun c v hc => hag c v (hext.2.1 c v hc)
-    rcases hp with hg | hbad | ⟨outcome, hres, hfc⟩
-    · exact Or.inl (hhit table ((agrees_iff_extending known table).1 hag0) out.2
-        (fun i o hi => hext.1 i o hi) hag (Or.inl hg))
-    · exact Or.inl (hhit table ((agrees_iff_extending known table).1 hag0) out.2
-        (fun i o hi => hext.1 i o hi) hag (Or.inr hbad))
-    · exact Or.inr ⟨outcome, hres, hfc⟩
+  have hparse : ∀ p call, model.Plain (pblk param data p call) := fun p call =>
+    hcompat.digestPlain _ (hmsg _ (msgInput_digestInput param data.root p.1 p.2 call)).2
+  refine le_trans (stopped_le_interp_values hb adversary Q hQ keyOutput fixed highs remaining prepared hprepared tg
+    known hk hhit) ?_
   unfold costGameX
   by_cases hK : keygenCost ≤ Q
   · rw [interp_tick_bind tg prepared.2 model _ _ Q start hK, bind_map_left]
@@ -225,7 +208,7 @@ theorem large_seedFree_boundH (hb : 0 < keptHeight topLayer) (adversary : Advers
     (htarget : ∀ keyOutput fixed highs remaining prepared,
       prepared ∈ support (preparation keyOutput fixed highs remaining) →
       ∃ tg : Targeting HashInput HashOutput Coordinate,
-        Compatible tg (sampleModel keyOutput highs) ∧ UniformTruncation (R := HashOutput) tg ∧
+        Compatible tg (sampleModel keyOutput highs remaining) ∧ UniformTruncation (R := HashOutput) tg ∧
         (∀ input, IsMsgInput input → tg.kind input = .none ∧ tg.digest input) ∧
         ∀ table, tableExtending (knownOf fixed) table = table →
           ∀ s : State, Prepared prepared.2 s → Agrees s.known table →
@@ -239,19 +222,20 @@ theorem large_seedFree_boundH (hb : 0 < keptHeight topLayer) (adversary : Advers
     Pr{let r ← seedFreeExperiment (internalize adversary) Q}[Win r] ≤
       ((1 - budget 0 x) + (x : ℕ) * startExcessH wbar (baselineW x) x + lam Lmax 0 x) +
       ((x : ℕ) + signatureLimit) * expectedFail := by
-  refine le_trans (HiddenBridge.seedFree_le_prep adversary Q) ?_
+  refine le_trans (HiddenBridge.seedFree_le_stopped adversary Q fun _ => forsValueList) ?_
   set A := (1 - budget 0 x) + (x : ℕ) * startExcessH wbar (baselineW x) x + lam Lmax 0 x with hA
   set C : ℝ≥0∞ := ((x : ℕ) + signatureLimit) with hC
   have hsample : ∀ keyOutput fixed highs remaining prepared,
       prepared ∈ support (preparation keyOutput fixed highs remaining) →
-      Pr{let r ← HiddenOutside.stoppedExperiment (sampleModel keyOutput highs)
+      ∀ known ∈ support (exposeR forsValueList (knownOf fixed)),
+      Pr{let r ← HiddenOutside.stoppedExperiment (sampleModel keyOutput highs remaining)
           (erase (trace (richProgram (internalize adversary) Q (truncateHash keyOutput)
             (sampleData keyOutput fixed highs remaining))))
-          (knownOf fixed) prepared.2}[(HiddenReveal.StopOr RichWin) r] ≤ A + C * failMass (failSet prepared.1) := by
-    intro keyOutput fixed highs remaining prepared hprepared
+          known prepared.2}[(HiddenReveal.StopOr RichWin) r] ≤ A + C * failMass (failSet prepared.1) := by
+    intro keyOutput fixed highs remaining prepared hprepared known hk
     obtain ⟨tg, hcompat, htrunc, hmsg, hhit⟩ := htarget keyOutput fixed highs remaining prepared hprepared
     refine le_trans (sample_boundH hb adversary hnr Q hQ a x hown hx keyOutput fixed highs remaining
-      prepared hprepared tg hhit
+      prepared hprepared known hk tg hhit
       hcompat htrunc hmsg (hclean _ _ _ _ _ hprepared) (failSet prepared.1)
       (fun m ρ digest budget s1 hprep out hout hnone => finishRest_fail keyOutput fixed highs remaining prepared
         hprepared tg m ρ digest budget s1 hprep out hout hnone) wbar htotal Lmax hfair) (le_of_eq ?_)
@@ -266,8 +250,12 @@ theorem large_seedFree_boundH (hb : 0 < keptHeight topLayer) (adversary : Advers
   refine tsum_bound_le _ _ A C _ fun fixed _ => ?_
   refine tsum_bound_le _ _ A C _ fun highs _ => ?_
   refine tsum_bound_le _ _ A C _ fun remaining _ => ?_
-  exact tsum_bound_le _ _ A C _ fun prepared hprepared =>
-    hsample keyOutput fixed highs remaining prepared hprepared
+  refine tsum_bound_le _ _ A C _ fun prepared hprepared => ?_
+  refine le_trans (tsum_bound_le _ _ A C (fun _ => failMass (failSet prepared.1))
+    fun known hk => hsample keyOutput fixed highs remaining prepared hprepared known hk) ?_
+  refine add_le_add le_rfl (mul_le_mul_right ?_ _)
+  rw [ENNReal.tsum_mul_right]
+  exact mul_le_of_le_one_left' (OracleComp.tsum_prEvent_le_one _)
 
 end ChainH
 

@@ -51,7 +51,7 @@ theorem randomOracle_run_grows [DecidableEq D] {α : Type} (c : OracleComp (D �
 
 omit [Fintype ι] in
 theorem interp_liftHash_replay [DecidableEq D] {α : Type} (c : OracleComp (D →ₒ R) α)
-    (hrow : c.IsQueryBoundP (fun x => model.parse x ≠ none) 0) :
+    (hrow : c.IsQueryBoundP (fun x => ¬model.Plain x) 0) :
     ∀ (cache0 : QueryCache (D →ₒ R)), ∀ r ∈ support ((simulateQ (randomOracle (spec := D →ₒ R)) c).run cache0),
       ∀ budget (s : DebtState D R ι), (∀ x v, r.2 x = some v → s.cache x = some v) →
         ∀ out ∈ support (interp tg initial model (liftM c : OracleComp (SourceCostSpec D R ι) α) budget s),
@@ -67,16 +67,15 @@ theorem interp_liftHash_replay [DecidableEq D] {α : Type} (c : OracleComp (D �
   | query_bind t next ih =>
       intro cache0 r hr budget s hcache out hout v hv
       rw [isQueryBoundP_query_bind_iff] at hrow
-      have hparse : model.parse t = none := by
+      have hparse : model.Plain t := by
         rcases hrow.1 with h | h
         · exact Classical.not_not.mp h
         · exact absurd h (lt_irrefl 0)
-      have hnext : ∀ u, (next u).IsQueryBoundP (fun x => model.parse x ≠ none) 0 := by
+      have hnext : ∀ u, (next u).IsQueryBoundP (fun x => ¬model.Plain x) 0 := by
         intro u
         have := hrow.2 u
-        split_ifs at this with hq
-        · exact absurd hparse hq
-        · exact this
+        split_ifs at this
+        exact this
       rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, support_bind] at hr
       obtain ⟨a, ha, hr⟩ := Set.mem_iUnion₂.1 hr
       change a ∈ support ((randomOracle (spec := D →ₒ R) t).run cache0) at ha
@@ -96,8 +95,7 @@ theorem interp_liftHash_replay [DecidableEq D] {α : Type} (c : OracleComp (D �
           (liftM (next u) : OracleComp (SourceCostSpec D R ι) α)) budget s) at hout
       rw [interp_ordinary] at hout
       split_ifs at hout with h1
-      · rw [ordinaryStep, hparse] at hout
-        simp only at hout
+      · rw [ordinaryStep_plain _ _ _ _ (hparse)] at hout
         rw [readOutside_cached t s a.1 hst, pure_bind, support_map] at hout
         obtain ⟨o, ho, rfl⟩ := hout
         exact ih a.1 (hnext a.1) a.2 r hr (budget - 1) s hcache o ho v hv

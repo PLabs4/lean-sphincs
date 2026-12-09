@@ -159,7 +159,7 @@ theorem sampleFn_answer (table : HiddenGraph.Table)
     (outside : Eager.Table) (input : HashInput) :
     sampleFn (materialT keyOutput fixed highs remaining table)
         (answersT fixed highs remaining table) outside input =
-      HiddenRows.answer (sampleModel keyOutput highs) table
+      HiddenRows.answer (sampleModel keyOutput highs remaining) table
         (outsideFn (splitMaterial keyOutput highs remaining fixed)
           (splitAnswers highs remaining fixed) outside) input := by
   rw [Reduce.sampleFn_agree, graphFn_eq_answer,
@@ -170,8 +170,9 @@ theorem sampleFn_answer (table : HiddenGraph.Table)
       truncateHash keyOutput := rfl
   rw [hparameter]
   unfold materialT answersT
-  rw [answer_congr_high _ _ _ _ (fun address => highs address.outputCoordinate) _
+  rw [answer_congr_high _ _ _ _ (fun address => highs address.outputCoordinate) _ _
     (fun address hactive => highHalves_split keyOutput highs remaining _ address hactive)]
+  simp only [labelsOf_pair]
   unfold outsideFn
   rw [structCache_agree keyOutput highs remaining _ fixed (mix_agree_fixed fixed table)]
 
@@ -185,8 +186,9 @@ theorem answer_extend_final {A : Type} (model : HiddenRows.Model HashInput HashO
     HiddenRows.answer model table (extend base (fun short => finalFn model table cacheF short.val)) input =
       finalFn model table cacheF input := by
   have houtside : extend base (fun short => finalFn model table cacheF short.val) input =
-      (cacheF input).getD 0 ∨ ∃ query, model.parse input = some query ∧
-        query.2 = table (model.incoming query.1) := by
+      (cacheF input).getD 0 ∨ (∃ query, model.parse input = some query ∧
+        query.2 = table (model.incoming query.1)) ∨
+      (model.parse input = none ∧ HiddenRows.pairAnswer model table input ≠ none) := by
     unfold extend
     cases hb : base input with
     | some answer => left; rw [hbase _ _ hb]; rfl
@@ -194,26 +196,37 @@ theorem answer_extend_final {A : Type} (model : HiddenRows.Model HashInput HashO
         simp only [Option.getD_none, hshort, ↓reduceDIte]
         unfold finalFn HiddenRows.answer
         cases hp : model.parse input with
-        | none => left; rfl
+        | none =>
+            cases hpa : HiddenRows.pairAnswer model table input with
+            | none => left; rfl
+            | some pairValue => right; right; exact ⟨rfl, Option.some_ne_none _⟩
         | some query =>
             by_cases hmatch : query.2 = table (model.incoming query.1)
-            · right; exact ⟨query, rfl, hmatch⟩
+            · right; left; exact ⟨query, rfl, hmatch⟩
             · left; simp [hmatch]
   unfold finalFn HiddenRows.answer
   cases hp : model.parse input with
   | none =>
-      rcases houtside with h | ⟨query, hq, _⟩
-      · exact h
-      · rw [hp] at hq; cases hq
+      simp only [Option.elim_none]
+      cases hpa : HiddenRows.pairAnswer model table input with
+      | some pairValue => rfl
+      | none =>
+          simp only [Option.getD_none]
+          rcases houtside with h | ⟨query, hq, _⟩ | ⟨_, hne⟩
+          · exact h
+          · rw [hp] at hq; cases hq
+          · exact absurd hpa hne
   | some query =>
       simp only [Option.elim_some]
       split_ifs with hmatch
       · rfl
-      · rcases houtside with h | ⟨query', hq, hmatch'⟩
+      · rcases houtside with h | ⟨query', hq, hmatch'⟩ | ⟨hq, _⟩
         · exact h
         · rw [hp] at hq
           cases hq
           exact absurd hmatch' hmatch
+        · rw [hp] at hq
+          cases hq
 
 omit [ShakeTable] in
 theorem preparation_support (parameter : PublicParameter) (message : OtsKey → HashInput)
@@ -354,25 +367,28 @@ theorem costRun_support_congr {α : Type} (f g : HashInput → HashOutput) (tabl
 omit [ShakeTable] in
 theorem knownOf_known (fixed : HiddenGraph.Table) (coordinate : Coordinate)
     (value : Digest) (h : knownOf fixed coordinate = some value) :
-    KnownCoordinate coordinate := by
-  unfold knownOf at h
-  rw [QueryCache.toFn_ofFn] at h
-  split at h
-  · assumption
-  · cases h
+    KnownCoordinate coordinate :=
+  (knownOf_ne_none_iff fixed coordinate).mp (h ▸ Option.some_ne_none value)
+
+/-- A knowledge that holds only fixed coordinates and values of FORS leaves. -/
+def FixedOrValue (known : HiddenReveal.Knowledge Coordinate) : Prop :=
+  ∀ c v, known c = some v → KnownCoordinate c ∨ ∃ index κ leaf, c = .fors index κ leaf 1
 
 omit [ShakeTable] in
-theorem reach_fors (keyOutput : HashOutput) (highs : CoordinateHighs) (fixed : HiddenGraph.Table)
+/-- A reachable FORS secret was revealed. -/
+theorem reach_fors (keyOutput : HashOutput) (highs : CoordinateHighs) {remaining : RemainingOutputs}
+    (known : HiddenReveal.Knowledge Coordinate)
+    (hknown : FixedOrValue known)
     (reveals : List Coordinate) (coordinate : Coordinate)
-    (h : Reach (sampleModel keyOutput highs) (knownOf fixed)
-      reveals coordinate) :
+    (h : Reach (sampleModel keyOutput highs remaining) known reveals coordinate) :
     ∀ index κ leaf, coordinate = .fors index κ leaf 0 → Coordinate.fors index κ leaf 0 ∈ reveals := by
   induction h with
   | known coordinate value hvalue =>
       intro index κ leaf heq
       subst heq
-      have := knownOf_known fixed _ value hvalue
-      simp [KnownCoordinate] at this
+      rcases hknown _ value hvalue with hfixed | ⟨index', κ', leaf', hvalueC⟩
+      · simp [KnownCoordinate] at hfixed
+      · simp at hvalueC
   | reveal coordinate hmem =>
       intro index κ leaf heq
       subst heq
@@ -382,24 +398,27 @@ theorem reach_fors (keyOutput : HashOutput) (highs : CoordinateHighs) (fixed : H
       cases address <;> simp [sampleModel, rowModel, Address.outputCoordinate] at heq
 
 omit [ShakeTable] in
-theorem reach_chain (keyOutput : HashOutput) (highs : CoordinateHighs) (fixed : HiddenGraph.Table)
+/-- A reachable chain value of a retained key is at or above the word bounding the reveals. -/
+theorem reach_chain (keyOutput : HashOutput) (highs : CoordinateHighs) {remaining : RemainingOutputs}
+    (known : HiddenReveal.Knowledge Coordinate)
+    (hknown : FixedOrValue known)
     (reveals : List Coordinate) (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex)
     (hactive : PrunedGraph.KeyActive lay tree leaf) (word : Encoding)
     (hreveals : ∀ (chain : ChainIndex) (position : Digit),
       Coordinate.chain lay tree leaf chain position ∈ reveals → (word chain).val ≤ position.val)
     (coordinate : Coordinate)
-    (h : Reach (sampleModel keyOutput highs) (knownOf fixed)
-      reveals coordinate) :
+    (h : Reach (sampleModel keyOutput highs remaining) known reveals coordinate) :
     ∀ (chain : ChainIndex) (position : Digit),
       coordinate = .chain lay tree leaf chain position → (word chain).val ≤ position.val := by
   induction h with
   | known coordinate value hvalue =>
       intro chain position heq
       subst heq
-      rcases knownOf_known fixed _ value hvalue with htop | hout
+      rcases hknown _ value hvalue with (htop | hout) | ⟨index', κ', leaf', hvalueC⟩
       · have := (word chain).isLt
         omega
       · exact (hout hactive).elim
+      · cases hvalueC
   | reveal coordinate hmem =>
       intro chain position heq
       subst heq
@@ -466,19 +485,19 @@ theorem OnlyC.costGameX (parameter : PublicParameter) (data : GraphView.PublicDa
   · exact OnlyC.bind (OnlyC.liftHash (Short.Only.verify _ _ _)) (fun _ => OnlyC.pure' _)
 
 omit [ShakeTable] in
-theorem sampleModel_parse (keyOutput : HashOutput) (highs : CoordinateHighs) :
-    (sampleModel keyOutput highs).parse =
+theorem sampleModel_parse (keyOutput : HashOutput) (highs : CoordinateHighs) {remaining : RemainingOutputs} :
+    (sampleModel keyOutput highs remaining).parse =
       HiddenGraph.parse (truncateHash keyOutput) (candidateActive) := by
   simp only [sampleModel, rowModel]
 
 omit [ShakeTable] in
-theorem sampleModel_incoming (keyOutput : HashOutput) (highs : CoordinateHighs) :
-    (sampleModel keyOutput highs).incoming = Address.inputCoordinate := by
+theorem sampleModel_incoming (keyOutput : HashOutput) (highs : CoordinateHighs) {remaining : RemainingOutputs} :
+    (sampleModel keyOutput highs remaining).incoming = Address.inputCoordinate := by
   simp only [sampleModel, rowModel]
 
 omit [ShakeTable] in
-theorem sampleModel_outgoing (keyOutput : HashOutput) (highs : CoordinateHighs) :
-    (sampleModel keyOutput highs).outgoing = Address.outputCoordinate := by
+theorem sampleModel_outgoing (keyOutput : HashOutput) (highs : CoordinateHighs) {remaining : RemainingOutputs} :
+    (sampleModel keyOutput highs remaining).outgoing = Address.outputCoordinate := by
   simp only [sampleModel, rowModel]
 
 section Sample
@@ -506,13 +525,30 @@ theorem canonicalRow_input (address : Address) :
   rw [hcoord] at h
   exact h
 
+omit [ShakeTable] in
+/-- The canonical input of an active position has no target. -/
+theorem targets_canonical (results : OtsKey → Option (Counter × Encoding)) (position : Position)
+    (hactive : PrunedGraph.active position) :
+    targets (truncateHash keyOutput) (compTable keyOutput fixed highs remaining table results)
+      (canonicalGraphInput (truncateHash keyOutput)
+        (materialOts (materialT keyOutput fixed highs remaining table))
+        (materialFts (materialT keyOutput fixed highs remaining table)) position
+        (labelsOf (materialT keyOutput fixed highs remaining table)
+          (answersT fixed highs remaining table))) = ∅ := by
+  refine canonical_input_excluded _ _ _ (hashDomainFields position.domain)
+    ⟨some _, truncateHash (labelsOf (materialT keyOutput fixed highs remaining table)
+      (answersT fixed highs remaining table) position)⟩
+    ⟨_, Graph.canonicalPayload_ne _ _ _ _, rfl⟩ ?_ rfl
+  simp only [compTable, (positionAt_some_iff _ position).2 rfl]
+  exact referenceTable_active _ _ _ _ _ _ position hactive
+
 include htable in
 omit [ShakeTable] in
 theorem not_canonicalRow_of_target (results : OtsKey → Option (Counter × Encoding)) (input : HashInput)
     (hhit : (targets (truncateHash keyOutput)
       (compTable keyOutput fixed highs remaining table results) input).Nonempty) :
-    ∀ query, (sampleModel keyOutput highs).parse input = some query →
-      ¬query.2 = table ((sampleModel keyOutput highs).incoming query.1) := by
+    ∀ query, (sampleModel keyOutput highs remaining).parse input = some query →
+      ¬query.2 = table ((sampleModel keyOutput highs remaining).incoming query.1) := by
   intro query hparse hmatch
   rw [sampleModel_parse] at hparse
   rw [sampleModel_incoming] at hmatch
@@ -520,33 +556,39 @@ theorem not_canonicalRow_of_target (results : OtsKey → Option (Counter × Enco
   obtain ⟨address, value⟩ := query
   simp only at hmatch
   subst hmatch
-  have hcanonical := canonicalRow_input keyOutput fixed highs remaining table htable address
-  apply Finset.not_nonempty_empty
-  convert hhit
-  symm
-  refine canonical_input_excluded _ _ _ (hashDomainFields address.position.domain)
-    ⟨some (canonicalGraphInput (truncateHash keyOutput)
-        (materialOts (materialT keyOutput fixed highs remaining table))
-        (materialFts (materialT keyOutput fixed highs remaining table)) address.position
-        (labelsOf (materialT keyOutput fixed highs remaining table)
-          (answersT fixed highs remaining table))),
-      truncateHash (labelsOf (materialT keyOutput fixed highs remaining table)
-        (answersT fixed highs remaining table) address.position)⟩
-      ⟨_, by rw [bytesLE_length]; omega, rfl⟩ ?_ ?_
-  · simp only [compTable, (positionAt_some_iff _ address.position).2 rfl]
-    exact referenceTable_active _ _ _ _ _ _ address.position hactive
-  · exact congrArg some hcanonical.symm
+  rw [canonicalRow_input keyOutput fixed highs remaining table htable address,
+    targets_canonical keyOutput fixed highs remaining table results _ hactive] at hhit
+  exact Finset.not_nonempty_empty hhit
+
+include htable in
+omit [ShakeTable] in
+/-- An input with a target is not the canonical input of a pair row. -/
+theorem not_canonicalPair_of_target (results : OtsKey → Option (Counter × Encoding)) (input : HashInput)
+    (hhit : (targets (truncateHash keyOutput)
+      (compTable keyOutput fixed highs remaining table results) input).Nonempty) :
+    HiddenRows.pairAnswer (sampleModel keyOutput highs remaining) table input = none := by
+  cases hpa : HiddenRows.pairAnswer (sampleModel keyOutput highs remaining) table input with
+  | none => rfl
+  | some value =>
+      unfold sampleModel at hpa
+      obtain ⟨index, κ, nd, rfl, -⟩ := pairAnswer_some hpa
+      have hcoord := graphCoordinates_T keyOutput fixed highs remaining table htable
+      unfold graphCoordinates at hcoord
+      have h := targets_canonical keyOutput fixed highs remaining table results (pairPosition index κ nd) trivial
+      rw [HiddenGraph.canonicalGraphInput_pair, hcoord] at h
+      rw [h] at hhit
+      exact (Finset.not_nonempty_empty hhit).elim
 
 end Sample
 
 /-! ### Unparsed and noncanonical inputs read the final cache -/
 
 omit [ShakeTable] in
-theorem parse_tweakable_none (parameter : PublicParameter) (active : Address → Prop) (domain : HashDomain)
+theorem parse_tweakable_none (parameter parameter' : PublicParameter) (active : Address → Prop) (domain : HashDomain)
     (payload : HashInput) (hdomain : ∀ address : Address, address.position.domain ≠ domain)
     (hrange : domain.InRange) :
-    HiddenGraph.parse parameter active (tweakableHashInput parameter domain payload) = none := by
-  cases hparse : HiddenGraph.parse parameter active (tweakableHashInput parameter domain payload) with
+    HiddenGraph.parse parameter active (tweakableHashInput parameter' domain payload) = none := by
+  cases hparse : HiddenGraph.parse parameter active (tweakableHashInput parameter' domain payload) with
   | none => rfl
   | some query =>
       obtain ⟨heq, -⟩ := (parse_some_iff parameter active _ query).mp hparse
@@ -554,38 +596,85 @@ theorem parse_tweakable_none (parameter : PublicParameter) (active : Address →
       exact (hdomain query.1 (hashFields_injective hrange (Position.domain_inRange _) h.1).symm).elim
 
 omit [ShakeTable] in
-theorem finalFn_unparsed (keyOutput : HashOutput) (highs : CoordinateHighs) (table : HiddenGraph.Table)
+/-- An input that is no pair input is the input of no pair row. -/
+theorem sampleModel_pair_none (keyOutput : HashOutput) (highs : CoordinateHighs) {remaining : RemainingOutputs}
+    (input : HashInput) (hnot : ∀ index κ nd a b, input ≠ pairInput (truncateHash keyOutput) index κ nd a b) :
+    (sampleModel keyOutput highs remaining).pair input = none := by
+  rw [sampleModel_pair, pairRow]
+  exact dite_eq_right fun ⟨_, hx⟩ => hnot _ _ _ _ _ hx.symm
+
+omit [ShakeTable] in
+/-- An encoding input is no row input and no pair input. -/
+theorem plain_encoding (keyOutput : HashOutput) (highs : CoordinateHighs) {remaining : RemainingOutputs}
+    (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex) (payload : HashInput) :
+    (sampleModel keyOutput highs remaining).Plain (tweakableHashInput parameter (.encoding lay tree leaf) payload) := by
+  refine ⟨?_, sampleModel_pair_none keyOutput highs _ fun index κ nd a b heq => ?_⟩
+  · rw [sampleModel_parse]
+    exact parse_tweakable_none _ _ _ _ _
+      (fun address => by cases address <;> simp [Address.position, Position.domain]) (by trivial)
+  · have htag := congrArg TweakFields.type (tweakableInput_injective heq).1
+    simp [pairPosition, Position.domain, hashDomainFields, instanceFields, treeFields] at htag
+
+omit [ShakeTable] in
+theorem finalFn_unparsed (keyOutput : HashOutput) (highs : CoordinateHighs) {remaining : RemainingOutputs} (table : HiddenGraph.Table)
     (cacheF : QueryCache HashSpec) (input : HashInput)
-    (hnot : ∀ query, (sampleModel keyOutput highs).parse input = some query →
-      ¬query.2 = table ((sampleModel keyOutput highs).incoming query.1)) :
-    finalFn (sampleModel keyOutput highs) table cacheF input = (cacheF input).getD 0 := by
+    (hnot : ∀ query, (sampleModel keyOutput highs remaining).parse input = some query →
+      ¬query.2 = table ((sampleModel keyOutput highs remaining).incoming query.1))
+    (hpair : HiddenRows.pairAnswer (sampleModel keyOutput highs remaining) table input = none) :
+    finalFn (sampleModel keyOutput highs remaining) table cacheF input = (cacheF input).getD 0 := by
   unfold finalFn HiddenRows.answer
-  cases hparse : (sampleModel keyOutput highs).parse input with
-  | none => rfl
+  cases hparse : (sampleModel keyOutput highs remaining).parse input with
+  | none => simp only [Option.elim_none, hpair, Option.getD_none]
   | some query =>
       simp only [Option.elim_some]
       rw [ite_eq_right (hnot query hparse)]
 
 omit [ShakeTable] in
-theorem encoding_not_row (keyOutput : HashOutput) (highs : CoordinateHighs) (table : HiddenGraph.Table)
+theorem encoding_not_row (keyOutput : HashOutput) (highs : CoordinateHighs) {remaining : RemainingOutputs} (table : HiddenGraph.Table)
     (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex) (message : HashInput) (counter : Counter) :
-    ∀ query, (sampleModel keyOutput highs).parse
+    ∀ query, (sampleModel keyOutput highs remaining).parse
       (Wots.encodingInput (truncateHash keyOutput) lay tree leaf message counter) = some query →
-      ¬query.2 = table ((sampleModel keyOutput highs).incoming query.1) := by
+      ¬query.2 = table ((sampleModel keyOutput highs remaining).incoming query.1) := by
   intro query hparse
-  rw [sampleModel_parse, Wots.encodingInput, parse_tweakable_none _ _ _ _
-    (fun address => by cases address <;> simp [Address.position, Position.domain]) (by trivial)] at hparse
+  rw [Wots.encodingInput, (plain_encoding keyOutput highs _ lay tree leaf _).1] at hparse
   cases hparse
 
 omit [ShakeTable] in
-theorem message_not_row (keyOutput : HashOutput) (highs : CoordinateHighs) (table : HiddenGraph.Table)
+/-- An input at a domain of no FORS node of height 1 has no canonical pair answer. -/
+theorem tweakable_not_pair (keyOutput : HashOutput) (highs : CoordinateHighs) {remaining : RemainingOutputs}
+    (table : HiddenGraph.Table) (domain : HashDomain) (payload : HashInput) (hrange : domain.InRange)
+    (hdomain : ∀ index κ nd, (pairPosition index κ nd).domain ≠ domain) :
+    HiddenRows.pairAnswer (sampleModel keyOutput highs remaining) table
+      (tweakableHashInput (truncateHash keyOutput) domain payload) = none :=
+  HiddenRows.pairAnswer_of_pair_none _ _ _ <| sampleModel_pair_none keyOutput highs _ fun index κ nd _ _ heq =>
+    hdomain index κ nd
+      (hashFields_injective hrange (Position.domain_inRange _) (tweakableInput_injective heq).1).symm
+
+omit [ShakeTable] in
+theorem encoding_not_pair (keyOutput : HashOutput) (highs : CoordinateHighs) {remaining : RemainingOutputs}
+    (table : HiddenGraph.Table) (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex) (message : HashInput)
+    (counter : Counter) :
+    HiddenRows.pairAnswer (sampleModel keyOutput highs remaining) table
+      (Wots.encodingInput (truncateHash keyOutput) lay tree leaf message counter) = none :=
+  HiddenRows.pairAnswer_of_pair_none _ _ _ (plain_encoding keyOutput highs _ lay tree leaf _).2
+
+omit [ShakeTable] in
+theorem message_not_row (keyOutput : HashOutput) (highs : CoordinateHighs) {remaining : RemainingOutputs} (table : HiddenGraph.Table)
     (root : Digest) (message : Message) (randomness : Randomness) :
-    ∀ query, (sampleModel keyOutput highs).parse
+    ∀ query, (sampleModel keyOutput highs remaining).parse
       (messageDigestInput (truncateHash keyOutput) root message randomness) = some query →
-      ¬query.2 = table ((sampleModel keyOutput highs).incoming query.1) := by
+      ¬query.2 = table ((sampleModel keyOutput highs remaining).incoming query.1) := by
   intro query hparse
   rw [sampleModel_parse, parse_digest_none] at hparse
   cases hparse
+
+omit [ShakeTable] in
+theorem message_not_pair (keyOutput : HashOutput) (highs : CoordinateHighs) {remaining : RemainingOutputs}
+    (parameter : PublicParameter) (root : Digest) (message : Message) (randomness : Randomness) :
+    (sampleModel keyOutput highs remaining).pair (messageDigestInput parameter root message randomness) = none :=
+  sampleModel_pair_none keyOutput highs _ fun index κ nd a b heq =>
+    messageDigestInput_ne_tweakable _ _ _ _ _ _ _
+      (by rw [List.length_append, bytesLE_length, bytesLE_length]; omega) heq
 
 omit [ShakeTable] in
 theorem tweakable_not_seedHit (parameter : PublicParameter) (domain : HashDomain) (payload : HashInput)
@@ -652,8 +741,8 @@ theorem cached_hit (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs :
     (results : OtsKey → Option (Counter × Encoding)) (cacheF : QueryCache HashSpec)
     (f : QueryImpl HashSpec Id) (entries : List (HiddenCost.Entry HashInput))
     (hagree : ∀ input, Sum.inl input ∈ entries →
-      f input = finalFn (sampleModel keyOutput highs) table cacheF input)
-    (hcached : CachedQueries (sampleModel keyOutput highs) table cacheF entries)
+      f input = finalFn (sampleModel keyOutput highs remaining) table cacheF input)
+    (hcached : CachedQueries (sampleModel keyOutput highs remaining) table cacheF entries)
     (input : HashInput) (hentry : Sum.inl input ∈ entries)
     (hmem : truncateHash (f input) ∈ targets (truncateHash keyOutput)
       (compTable keyOutput fixed highs remaining table results) input)
@@ -662,23 +751,26 @@ theorem cached_hit (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs :
       (compTable keyOutput fixed highs remaining table results)) cacheF := by
   have hnot := not_canonicalRow_of_target keyOutput fixed highs remaining table htable
     results input ⟨_, hmem⟩
-  obtain ⟨answer, hanswer⟩ := Option.ne_none_iff_exists'.mp (hcached input hentry hnot)
-  have hfin := finalFn_unparsed keyOutput highs table cacheF input hnot
+  have hpair := not_canonicalPair_of_target keyOutput fixed highs remaining table htable
+    results input ⟨_, hmem⟩
+  obtain ⟨answer, hanswer⟩ := Option.ne_none_iff_exists'.mp (hcached input hentry hnot hpair)
+  have hfin := finalFn_unparsed keyOutput highs table cacheF input hnot hpair
   rw [hanswer] at hfin
   have hvalue : f input = answer := (hagree input hentry).trans hfin
   subst hvalue
   exact ⟨input, _, hanswer, hmem, haccepted⟩
 
 omit [ShakeTable] in
-theorem queried_fleaf_revealed (keyOutput : HashOutput) (highs : CoordinateHighs)
-    (fixed table : HiddenGraph.Table) (reveals : List Coordinate) (entries : List (HiddenCost.Entry HashInput))
-    (hguess : NoHiddenGuess (sampleModel keyOutput highs) table
-      (knownOf fixed) reveals entries)
+theorem queried_fleaf_revealed (keyOutput : HashOutput) (highs : CoordinateHighs) {remaining : RemainingOutputs}
+    (known : HiddenReveal.Knowledge Coordinate)
+    (hknown : FixedOrValue known)
+    (table : HiddenGraph.Table) (reveals : List Coordinate) (entries : List (HiddenCost.Entry HashInput))
+    (hguess : NoHiddenGuess (sampleModel keyOutput highs remaining) table known reveals entries)
     (index : Index) (κ : FTree) (leaf : FLeaf)
     (hmem : Sum.inl (tweakableHashInput (truncateHash keyOutput) (.forsLeaf index κ leaf)
       (bytesLE hashBytes (table (.fors index κ leaf 0)))) ∈ entries) :
     Coordinate.fors index κ leaf 0 ∈ reveals := by
-  have hparse : (sampleModel keyOutput highs).parse
+  have hparse : (sampleModel keyOutput highs remaining).parse
       (tweakableHashInput (truncateHash keyOutput) (.forsLeaf index κ leaf)
         (bytesLE hashBytes (table (.fors index κ leaf 0)))) =
       some (.fleaf index κ leaf, table (.fors index κ leaf 0)) := by
@@ -686,13 +778,14 @@ theorem queried_fleaf_revealed (keyOutput : HashOutput) (highs : CoordinateHighs
     exact parse_input _ _ (.fleaf index κ leaf, _) trivial
   have hreach := hguess _ hmem _ hparse (by rw [sampleModel_incoming]; rfl)
   rw [sampleModel_incoming] at hreach
-  exact reach_fors keyOutput highs fixed reveals _ hreach index κ leaf rfl
+  exact reach_fors keyOutput highs known hknown reveals _ hreach index κ leaf rfl
 
 omit [ShakeTable] in
-theorem queried_chain_reach (keyOutput : HashOutput) (highs : CoordinateHighs)
-    (fixed table : HiddenGraph.Table) (reveals : List Coordinate) (entries : List (HiddenCost.Entry HashInput))
-    (hguess : NoHiddenGuess (sampleModel keyOutput highs) table
-      (knownOf fixed) reveals entries)
+theorem queried_chain_reach (keyOutput : HashOutput) (highs : CoordinateHighs) {remaining : RemainingOutputs}
+    (known : HiddenReveal.Knowledge Coordinate)
+    (hknown : FixedOrValue known)
+    (table : HiddenGraph.Table) (reveals : List Coordinate) (entries : List (HiddenCost.Entry HashInput))
+    (hguess : NoHiddenGuess (sampleModel keyOutput highs remaining) table known reveals entries)
     (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex)
     (hactive : PrunedGraph.KeyActive lay tree leaf) (word : Encoding)
     (hreveals : ∀ (chain : ChainIndex) (position : Digit),
@@ -702,7 +795,7 @@ theorem queried_chain_reach (keyOutput : HashOutput) (highs : CoordinateHighs)
       (bytesLE hashBytes (table (.chain lay tree leaf chain ⟨step.val, by have := step.isLt; omega⟩)))) ∈
         entries) :
     (word chain).val ≤ step.val := by
-  have hparse : (sampleModel keyOutput highs).parse
+  have hparse : (sampleModel keyOutput highs remaining).parse
       (tweakableHashInput (truncateHash keyOutput) (.chain lay tree leaf chain step)
         (bytesLE hashBytes (table (.chain lay tree leaf chain ⟨step.val, by have := step.isLt; omega⟩)))) =
       some (.chain lay tree leaf chain step,
@@ -711,7 +804,7 @@ theorem queried_chain_reach (keyOutput : HashOutput) (highs : CoordinateHighs)
     exact parse_input _ _ (.chain lay tree leaf chain step, _) hactive
   have hreach := hguess _ hmem _ hparse (by rw [sampleModel_incoming]; rfl)
   rw [sampleModel_incoming] at hreach
-  exact reach_chain keyOutput highs fixed reveals lay tree leaf hactive word hreveals _ hreach chain _ rfl
+  exact reach_chain keyOutput highs known hknown reveals lay tree leaf hactive word hreveals _ hreach chain _ rfl
 
 omit [ShakeTable] in
 theorem allSome_some {n : Nat} {α : Fin n → Type} {values : (i : Fin n) → Option (α i)}
@@ -761,7 +854,7 @@ theorem revealed_chain_word (f : QueryImpl HashSpec Id) (parameter : PublicParam
         rw [hword]
       · obtain ⟨l, hl, hfts'⟩ := List.mem_flatten.mp hfts
         obtain ⟨κ, rfl⟩ := List.mem_ofFn.mp hl
-        obtain ⟨k, ⟨⟩⟩ := mem_treeReveals hfts'
+        rcases mem_treeReveals hfts' with h | h | h <;> cases h
 
 theorem canonical_signed_eq (f : QueryImpl HashSpec Id) (sk : Seeded.SecretKey)
     (hkept : Completeness.KeptCorrect f sk) (message : Message)
@@ -822,11 +915,11 @@ theorem canonical_signed_eq (f : QueryImpl HashSpec Id) (sk : Seeded.SecretKey)
     hcanonical hhonest hrandomness.symm
 
 omit [ShakeTable] in
-theorem cachedDigest_eq (keyOutput : HashOutput) (highs : CoordinateHighs) (table : HiddenGraph.Table)
+theorem cachedDigest_eq (keyOutput : HashOutput) (highs : CoordinateHighs) {remaining : RemainingOutputs} (table : HiddenGraph.Table)
     (cacheF : QueryCache HashSpec) (f : QueryImpl HashSpec Id) (entries : List (HiddenCost.Entry HashInput))
     (hagree : ∀ input, Sum.inl input ∈ entries →
-      f input = finalFn (sampleModel keyOutput highs) table cacheF input)
-    (hcached : CachedQueries (sampleModel keyOutput highs) table cacheF entries)
+      f input = finalFn (sampleModel keyOutput highs remaining) table cacheF input)
+    (hcached : CachedQueries (sampleModel keyOutput highs remaining) table cacheF entries)
     (root : Digest) (message : Message) (signature : Signature)
     (htrace : ∀ input ∈ SignatureWitness.trace f ⟨root, truncateHash keyOutput⟩ message signature,
       Sum.inl input ∈ entries) :
@@ -836,9 +929,13 @@ theorem cachedDigest_eq (keyOutput : HashOutput) (highs : CoordinateHighs) (tabl
       cacheF (messageDigestInput (truncateHash keyOutput) root message signature.randomness) =
       some (f (messageDigestInput (truncateHash keyOutput) root message signature.randomness)) := by
     have hentry := htrace _ (digestInputs_mem f ⟨root, truncateHash keyOutput⟩ message signature firstCall)
-    have hnot := message_not_row keyOutput highs table root message signature.randomness
-    obtain ⟨answer, hanswer⟩ := Option.ne_none_iff_exists'.mp (hcached _ hentry hnot)
-    have hfin := finalFn_unparsed keyOutput highs table cacheF _ hnot
+    have hnot := message_not_row keyOutput highs (remaining := remaining) table root message
+      signature.randomness
+    have hpair := HiddenRows.pairAnswer_of_pair_none _ table _
+      (message_not_pair keyOutput highs (remaining := remaining) (truncateHash keyOutput) root message
+        signature.randomness)
+    obtain ⟨answer, hanswer⟩ := Option.ne_none_iff_exists'.mp (hcached _ hentry hnot hpair)
+    have hfin := finalFn_unparsed keyOutput highs table cacheF _ hnot hpair
     rw [hanswer] at hfin
     rw [hanswer, (hagree _ hentry).trans hfin]
     rfl
@@ -868,7 +965,8 @@ theorem labelMessage_eq (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (hi
   exact h
 
 /-- Case analysis: for an answer function consistent with the sample and agreeing with the final
-cache on the run's queries, an accepted fresh forgery yields a cached target hit or FORS coverage. -/
+cache on the run's queries, an accepted fresh forgery yields a cached target hit or FORS coverage.
+The run starts from any knowledge that holds only fixed coordinates and FORS leaf values. -/
 theorem bad_of_accepted (hb : 0 < keptHeight topLayer) (keyOutput : HashOutput) (fixed : HiddenGraph.Table)
     (highs : CoordinateHighs) (remaining : RemainingOutputs) (table : HiddenGraph.Table)
     (htable : tableExtending (knownOf fixed) table = table)
@@ -889,10 +987,11 @@ theorem bad_of_accepted (hb : 0 < keptHeight topLayer) (keyOutput : HashOutput) 
           (answersT fixed highs remaining table)) =
       compTable keyOutput fixed highs remaining table results)
     (hagree : ∀ input, Sum.inl input ∈ entries →
-      f input = finalFn (sampleModel keyOutput highs) table cacheF input)
-    (hcached : CachedQueries (sampleModel keyOutput highs) table cacheF entries)
-    (hguess : NoHiddenGuess (sampleModel keyOutput highs) table
-      (knownOf fixed) reveals entries)
+      f input = finalFn (sampleModel keyOutput highs remaining) table cacheF input)
+    (hcached : CachedQueries (sampleModel keyOutput highs remaining) table cacheF entries)
+    (known : HiddenReveal.Knowledge Coordinate)
+    (hknown : FixedOrValue known)
+    (hguess : NoHiddenGuess (sampleModel keyOutput highs remaining) table known reveals entries)
     (forgery : SignedMessage) (log : QueryLog SigningSpec)
     (htrace : ∀ input ∈ SignatureWitness.trace f ⟨(sampleData keyOutput fixed highs remaining).root,
       truncateHash keyOutput⟩ forgery.message forgery.signature, Sum.inl input ∈ entries)
@@ -948,7 +1047,7 @@ theorem bad_of_accepted (hb : 0 < keptHeight topLayer) (keyOutput : HashOutput) 
         rw [← (hcoord.2 index κ leaf).1] at hmem
         exact hnot (by
           simpa only [revealedSet, Finset.mem_filter, Finset.mem_univ, true_and] using
-            queried_fleaf_revealed keyOutput highs fixed table reveals entries hguess
+            queried_fleaf_revealed keyOutput highs known hknown table reveals entries hguess
               index κ leaf (htrace _ hmem))
   · left
     obtain ⟨input, hinput, hmem⟩ := treeHit_hit f (truncateHash keyOutput) seed _ hcons hbound _ rfl
@@ -978,7 +1077,7 @@ theorem bad_of_accepted (hb : 0 < keptHeight topLayer) (keyOutput : HashOutput) 
       · exfalso
         have hvalue := hcoord.1 _ _ _ (hactive lay) chain ⟨step.val, by have := step.isLt; omega⟩
         rw [← hvalue] at hmem
-        have hle := queried_chain_reach keyOutput highs fixed table reveals entries hguess _ _ _
+        have hle := queried_chain_reach keyOutput highs known hknown table reveals entries hguess _ _ _
           (hactive lay)
           (SignatureWitness.chosenWord f (truncateHash keyOutput) seed
             (SignatureWitness.index f _ forgery.message forgery.signature) lay)
@@ -1007,9 +1106,9 @@ theorem preferCache_agrees (cache : QueryCache HashSpec) (f : QueryImpl HashSpec
   simp [preferCache, h]
 
 /-- The outside table read off a final lazy cache. -/
-noncomputable def finalTable (keyOutput : HashOutput) (highs : CoordinateHighs)
+noncomputable def finalTable (keyOutput : HashOutput) (highs : CoordinateHighs) (remaining : RemainingOutputs)
     (table : HiddenGraph.Table) (cacheF : QueryCache HashSpec) : Eager.Table :=
-  fun short => finalFn (sampleModel keyOutput highs) table cacheF short.val
+  fun short => finalFn (sampleModel keyOutput highs remaining) table cacheF short.val
 
 omit [ShakeTable] in
 theorem encodingInput_short (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex)
@@ -1023,11 +1122,11 @@ theorem encodingInput_short (parameter : PublicParameter) (lay : Layer) (tree : 
   omega
 
 omit [ShakeTable] in
-theorem encoding_preferCache (keyOutput : HashOutput) (highs : CoordinateHighs)
+theorem encoding_preferCache (keyOutput : HashOutput) (highs : CoordinateHighs) {remaining : RemainingOutputs}
     (table : HiddenGraph.Table) (cacheF prepCache : QueryCache HashSpec) (f : QueryImpl HashSpec Id)
     (seed : MasterSeed)
     (hagreeAll : ∀ input, Short.IsShort input → ¬SeedGuess.SeedHit input seed →
-      f input = finalFn (sampleModel keyOutput highs) table cacheF input)
+      f input = finalFn (sampleModel keyOutput highs remaining) table cacheF input)
     (hgrow : ∀ input answer, prepCache input = some answer → cacheF input = some answer)
     (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex) (message : HashInput)
     (hmessage : Short.ShortMessage message) (counter : Counter) :
@@ -1040,7 +1139,8 @@ theorem encoding_preferCache (keyOutput : HashOutput) (highs : CoordinateHighs)
       rw [Option.getD_some, hagreeAll _ (encodingInput_short _ _ _ _ _ hmessage _)
           (tweakable_not_seedHit _ _ _ seed),
         finalFn_unparsed keyOutput highs table cacheF _
-          (encoding_not_row keyOutput highs table lay tree leaf _ counter),
+          (encoding_not_row keyOutput highs table lay tree leaf _ counter)
+          (encoding_not_pair keyOutput highs table lay tree leaf _ counter),
         hgrow _ _ hp]
       exact Option.getD_some
 
@@ -1053,8 +1153,8 @@ theorem sampleFn_final (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (hig
       (splitAnswers highs remaining fixed) input = some answer → cacheF input = some answer)
     (input : HashInput) (hshort : Short.IsShort input) :
     sampleFn (materialT keyOutput fixed highs remaining table)
-        (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF) input =
-      finalFn (sampleModel keyOutput highs) table cacheF input := by
+        (answersT fixed highs remaining table) (finalTable keyOutput highs remaining table cacheF) input =
+      finalFn (sampleModel keyOutput highs remaining) table cacheF input := by
   rw [sampleFn_answer keyOutput fixed highs remaining table htable _ input]
   unfold outsideFn
   exact answer_extend_final _ table _ cacheF hstruct input hshort
@@ -1062,7 +1162,8 @@ theorem sampleFn_final (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (hig
 omit [ShakeTable] in
 /-- Win implication: in every non-stopped lazy run of the rich program whose outcome wins the game,
 a cached answer hits one of the sample's fixed targets, or the run's reveals cover the FORS openings
-of a cached, landed, unsigned forgery digest. -/
+of a cached, landed, unsigned forgery digest. The run starts from any knowledge that holds only fixed
+coordinates and FORS leaf values. -/
 theorem win_implies_bad (hb : 0 < keptHeight topLayer) (adversary : Adversary) (q : Nat) (hq : q < 2 ^ 256)
     (keyOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
     (remaining : RemainingOutputs)
@@ -1070,23 +1171,25 @@ theorem win_implies_bad (hb : 0 < keptHeight topLayer) (adversary : Adversary) (
     (hprepared : prepared ∈ support (preparation keyOutput fixed highs remaining))
     (table : HiddenGraph.Table)
     (htable : tableExtending (knownOf fixed) table = table)
+    (known : HiddenReveal.Knowledge Coordinate)
+    (hknown : FixedOrValue known)
     (outcome : Outcome) (reveals : List Coordinate) (entries : List (HiddenCost.Entry HashInput))
     (cacheF : QueryCache HashSpec)
     (hstop : some (((some outcome, reveals), entries), cacheF) ∈ support
-      (HiddenOutside.stopped (sampleModel keyOutput highs) table
+      (HiddenOutside.stopped (sampleModel keyOutput highs remaining) table
         (HiddenCost.erase (HiddenCost.trace (richProgram (Internalize.internalize adversary) q
           (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining))))
-        (knownOf fixed) prepared.2))
+        known prepared.2))
     (hwin : outcomeWins outcome = true) :
     CacheMatch.Bad (targets (truncateHash keyOutput)
         (compTable keyOutput fixed highs remaining table prepared.1)) cacheF ∨
       ForsCover (truncateHash keyOutput) (sampleData keyOutput fixed highs remaining).root
         outcome reveals cacheF := by
   let : ShakeTable := SeedModel.materialTable (materialT keyOutput fixed highs remaining table)
-  obtain ⟨hgrow, hrun, hguess⟩ := lazy_support (sampleModel keyOutput highs) table _
-    (knownOf fixed) prepared.2 cacheF _ entries hstop
-  obtain ⟨-, hcached⟩ := lazy_cached (sampleModel keyOutput highs) table _
-    (knownOf fixed) prepared.2 cacheF _ entries hstop
+  obtain ⟨hgrow, hrun, hguess⟩ := lazy_support (sampleModel keyOutput highs remaining) table _
+    known prepared.2 cacheF _ entries hstop
+  obtain ⟨-, hcached⟩ := lazy_cached (sampleModel keyOutput highs remaining) table _
+    known prepared.2 cacheF _ entries hstop
   have hOnly : OnlyC (richProgram (Internalize.internalize adversary) q (truncateHash keyOutput)
       (sampleData keyOutput fixed highs remaining)) :=
     OnlyC.withReveals (OnlyC.cap (OnlyC.costGameX _ _ adversary) q)
@@ -1098,7 +1201,7 @@ theorem win_implies_bad (hb : 0 < keptHeight topLayer) (adversary : Adversary) (
     (lt_of_le_of_lt ((ordinary_length_le_cost entries).trans hcost) hq)
   have hstructPrep := (preparation_support _ _ _ prepared hprepared
     (preferCache prepared.2 (sampleFn (materialT keyOutput fixed highs remaining table)
-      (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF)))
+      (answersT fixed highs remaining table) (finalTable keyOutput highs remaining table cacheF)))
     (preferCache_agrees _ _))
   have hstruct : ∀ input answer, structCache (splitMaterial keyOutput highs remaining fixed)
       (splitAnswers highs remaining fixed) input = some answer → cacheF input = some answer :=
@@ -1106,16 +1209,16 @@ theorem win_implies_bad (hb : 0 < keptHeight topLayer) (adversary : Adversary) (
   have hagreeAll := sampleFn_final keyOutput fixed highs remaining table htable cacheF hstruct
   have hagree : ∀ input, Sum.inl input ∈ entries →
       sampleFn (materialT keyOutput fixed highs remaining table)
-        (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF) input =
-      finalFn (sampleModel keyOutput highs) table cacheF input :=
+        (answersT fixed highs remaining table) (finalTable keyOutput highs remaining table cacheF) input =
+      finalFn (sampleModel keyOutput highs remaining) table cacheF input :=
     fun input hinput => hagreeAll input (hshortE input hinput)
   set f' := sampleFn (materialT keyOutput fixed highs remaining table)
-    (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF) with hf'
+    (answersT fixed highs remaining table) (finalTable keyOutput highs remaining table cacheF) with hf'
   have hrun' := costRun_support_congr _ f' table _ _ hrun (fun input hinput => (hagree input hinput).symm)
   have hagreement := SeedModel.materialTable_agreement
     (materialT keyOutput fixed highs remaining table) seed
   have hcons := sample_consistent (materialT keyOutput fixed highs remaining table) seed
-    (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF)
+    (answersT fixed highs remaining table) (finalTable keyOutput highs remaining table cacheF)
     (SeedModel.materialTable_agreement _ seed)
   have hbound := sample_boundary (materialT keyOutput fixed highs remaining table) seed
     (answersT fixed highs remaining table)
@@ -1127,7 +1230,7 @@ theorem win_implies_bad (hb : 0 < keptHeight topLayer) (adversary : Adversary) (
   have hcoord : GraphView.CoordinatesCorrect f' (truncateHash keyOutput) seed table := by
     have h := GraphView.coordinates_correct f' _ seed _ hcons
     have heq := (Reduce.sampleCoordinates_eq (materialT keyOutput fixed highs remaining table) seed
-      (answersT fixed highs remaining table) (finalTable keyOutput highs table cacheF)
+      (answersT fixed highs remaining table) (finalTable keyOutput highs remaining table cacheF)
       (SeedModel.materialTable_agreement _ seed)).trans
       (graphCoordinates_T keyOutput fixed highs remaining table htable)
     unfold Assembly.sampleCoordinates at heq
@@ -1152,7 +1255,7 @@ theorem win_implies_bad (hb : 0 < keptHeight topLayer) (adversary : Adversary) (
   simp only [outcomeWins, Bool.and_eq_true, decide_eq_true_eq] at hwin
   obtain ⟨⟨hvalid, hnotContains⟩, rfl⟩ := hwin
   exact bad_of_accepted hb keyOutput fixed highs remaining table htable prepared.1 cacheF reveals entries
-    f' seed hcons hbound hdata hcoord hfull hagree hcached hguess forgery log htrace hgood
+    f' seed hcons hbound hdata hcoord hfull hagree hcached known hknown hguess forgery log htrace hgood
     hverified.symm hvalid hnotContains
 
 end leanSphincs.Security.HiddenBridge
