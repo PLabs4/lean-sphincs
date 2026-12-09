@@ -29,17 +29,6 @@ theorem slowFlag_eq_true (X : ℕ) (out : Option Signature × ℕ) :
   simp [slowFlag]
 
 omit [Params] in
-/-- An event of a value fixed by the prefix is no likelier after a continuation. -/
-theorem prEvent_bind_bind_pure_le {α β γ : Type} (A : ProbComp α) (B : α → ProbComp β) (f : α → γ)
-    (p : γ → Prop) :
-    Pr{let c ← A >>= fun a ↦ B a >>= fun _ ↦ pure (f a)}[p c] ≤ Pr{let a ← A}[p (f a)] := by
-  refine prEvent_bind_le_prEvent_of_forall_eq_zero A _ (fun a ↦ p (f a)) p fun a ha ↦ ?_
-  refine prEvent_eq_zero_of_forall_mem_support _ _ fun c hc ↦ ?_
-  simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hc
-  obtain ⟨_, _, rfl⟩ := hc
-  exact ha
-
-omit [Params] in
 /-- A run with the random oracles of a computation that starts with coins. -/
 theorem run'_romImpl_liftM_bind {ι : Type} {hs : OracleSpec.{0, 0} ι} [DecidableEq ι]
     [∀ t, SampleableType (hs.Range t)] {α β : Type} (p : ProbComp α)

@@ -171,18 +171,6 @@ theorem AllIn.keygenFromSeed (seed : MasterSeed) :
     (AllIn.surrogates _ _ _).bind fun _ ↦ (AllIn.treeNodes _ _ _ _ _ _).bind fun _ ↦
       (AllIn.spineNode _ _ _ _ _ _).bind fun _ ↦ AllIn.pure _ _
 
-theorem AllIn.deriveRandomizer (prf : HashOutput) (P : PublicParameter) (m : Message) :
-    AllIn randomizerClass (leanSphincs.deriveRandomizer prf P m : OracleComp TwoHash Randomness) := by
-  unfold leanSphincs.deriveRandomizer
-  exact (AllIn.oracleHash (A := randomizerClass) ⟨prf, P, m, rfl⟩).bind fun _ ↦ AllIn.pure _ _
-
-theorem AllIn.messageDigest (P : PublicParameter) (root : Digest) (m : Message) (R : Randomness) :
-    AllIn digestClass (Concrete.messageDigest P root m R : OracleComp TwoHash MessageDigest) := by
-  unfold Concrete.messageDigest
-  refine (AllIn.sequenceFin _ fun call ↦ ?_).bind fun _ ↦ AllIn.pure _ _
-  unfold Concrete.messageDigestCall
-  exact AllIn.oracleHash (A := digestClass) ⟨P, root, m, R, rfl⟩
-
 theorem AllIn.forsLeafHash (P : PublicParameter) (index : Index) (κ : FTree)
     (leaf : FLeaf) (secret : Digest) :
     AllIn tweakClass (Concrete.forsLeafHash P index κ leaf secret : OracleComp TwoHash Digest) :=
@@ -332,14 +320,6 @@ theorem digestClass_subset_searchClass : digestClass ⊆ searchClass :=
 theorem encodingClass_subset_searchClass (lay : Layer) : encodingClass lay ⊆ searchClass :=
   fun _ hx ↦ Or.inr (Set.mem_iUnion.2 ⟨lay, hx⟩)
 
-theorem not_mem_baseClass_of_mem_digestClass {x : HashInput} (hx : x ∈ digestClass) :
-    x ∉ baseClass := by
-  rintro (ht | hr)
-  · exact not_mem_digestClass_of_mem_tweakClass ht hx
-  · have := length_of_mem_randomizerClass hr
-    have := length_of_mem_digestClass hx
-    omega
-
 theorem not_mem_stageClass_of_mem_encodingClass {lay : Layer} {i : ℕ} (hi : i ≤ lay.val)
     {x : HashInput} (hx : x ∈ encodingClass lay) : x ∉ stageClass i := by
   rintro (((ht | hr) | hd) | he)
@@ -360,9 +340,6 @@ theorem not_mem_stageClass_of_mem_encodingClass {lay : Layer} {i : ℕ} (hi : i 
 
 theorem baseClass_subset_stageClass (i : ℕ) : baseClass ⊆ stageClass i :=
   fun _ hx ↦ Or.inl (Or.inl hx)
-
-theorem digestClass_subset_stageClass (i : ℕ) : digestClass ⊆ stageClass i :=
-  fun _ hx ↦ Or.inl (Or.inr hx)
 
 theorem stageClass_mono {i j : ℕ} (h : i ≤ j) : stageClass i ⊆ stageClass j :=
   Set.union_subset_union_right _ (Set.iUnion₂_subset fun lay hlay ↦

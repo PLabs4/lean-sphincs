@@ -19,10 +19,12 @@ The proofs run on another form of the scheme (`Proof/Generic/`); `Proof/Spec/` p
   permutation model, at 143 bits. See below for nuances on the bit-security notion.
 - `correctness` (`Statements/Correctness.lean`): for a seed and a message, the signer returns a valid signature, except
   with negligible probability.
-- `costsStandardUsers` and `costsAutomatedUsers` (`Statements/Costs.lean`): worst-case costs for honest parties.
-- `signingFastStandardUsers` and `signingFastAutomatedUsers` (`Statements/Costs.lean`): proofs that signing is fast.
-  These bound one signature of one message under a fresh key. A bound over all signatures of a key, including
-  messages chosen after seeing earlier signatures, is still open.
+- `fixedCostsStandardUsers` and `fixedCostsAutomatedUsers` (`Statements/Costs.lean`): worst-case costs of key
+  generation and of verification.
+- `signingCostStandardUsers` and `signingCostAutomatedUsers` (`Statements/Costs.lean`): signing is fast. An
+  adversary sees the public key of a uniform seed, makes `q` calls of `π` and `π⁻¹` and asks for up to the
+  signature limit of signatures (340,000 / 32,610,000), then chooses a message; the signer signs it within 289,468 /
+  297,222 calls of `π`, except with probability `(q + 1) · 2^-144`.
 
 ### Theorems about the model
 

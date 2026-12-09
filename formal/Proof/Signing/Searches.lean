@@ -84,11 +84,6 @@ theorem digestInputs_mem (sk : Seeded.SecretKey) (m : Message) (R : Randomness) 
     digestInputs sk m R t ∈ digestClass :=
   ⟨_, _, _, _, rfl⟩
 
-theorem digestInputs_length (sk : Seeded.SecretKey) (m : Message) (R : Randomness) (t : ℕ) :
-    (digestInputs sk m R t).length < 136 := by
-  rw [digestInputs, Security.messageDigestInput_length', hashBytes_eq]
-  norm_num
-
 theorem digestInputs_inj (sk : Seeded.SecretKey) (m : Message) (R : Randomness) {s t : ℕ}
     (hs : s < 2 ^ 32) (ht : t < 2 ^ 32) (h : digestInputs sk m R s = digestInputs sk m R t) :
     s = t := by

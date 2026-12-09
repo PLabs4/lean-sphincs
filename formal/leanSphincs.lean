@@ -5,6 +5,15 @@ public import Model.Costs
 public import Model.RandomPermutationModel
 public import Model.SignatureScheme
 public import Model.SufCma
+public import Proof.Adaptive.Doob
+public import Proof.Adaptive.Final
+public import Proof.Adaptive.Fresh
+public import Proof.Adaptive.FreshLemmas
+public import Proof.Adaptive.Interface
+public import Proof.Adaptive.Members
+public import Proof.Adaptive.Numbers
+public import Proof.Adaptive.Rom
+public import Proof.Adaptive.Transfer
 public import Proof.Base.Domination
 public import Proof.Base.Poisson
 public import Proof.Base.Prelude
@@ -304,10 +313,8 @@ public import Proof.Seed.Slots
 public import Proof.Signing.Classes
 public import Proof.Signing.Costed
 public import Proof.Signing.Defs
-public import Proof.Signing.Main
 public import Proof.Signing.Numbers
 public import Proof.Signing.Potential
-public import Proof.Signing.SearchCount
 public import Proof.Signing.SearchRule
 public import Proof.Signing.Searches
 public import Proof.Signing.Sign

@@ -46,20 +46,20 @@ def translate (request : Req' → Req) (response : Resp → Resp') :
   | .inl t => liftM ((RandomPermutationOracles + (Req →ₒ Resp)).query (.inl t))
   | .inr m => response <$> liftM ((RandomPermutationOracles + (Req →ₒ Resp)).query (.inr (request m)))
 
-theorem translate_adversaryPermutationCost (request : Req' → Req) (response : Resp → Resp')
+theorem translate_ownCalls (request : Req' → Req) (response : Resp → Resp')
     (t : (RandomPermutationOracles + (Req' →ₒ Resp')).Domain) :
-    QueryCostAtMost (translate request response t) adversaryPermutationCost
-      (adversaryPermutationCost t) := by
+    QueryCostAtMost (translate request response t) ownCalls
+      (ownCalls t) := by
   rcases t with t | m
   · exact isWeightBound_query _ _
-  · exact isWeightBound_map _ ((isWeightBound_query _ _).mono (by simp [adversaryPermutationCost]))
+  · exact isWeightBound_map _ ((isWeightBound_query _ _).mono (by simp [ownCalls]))
 
-theorem translate_signingRequestCost (request : Req' → Req) (response : Resp → Resp')
+theorem translate_signingRequests (request : Req' → Req) (response : Resp → Resp')
     (t : (RandomPermutationOracles + (Req' →ₒ Resp')).Domain) :
-    QueryCostAtMost (translate request response t) signingRequestCost (signingRequestCost t) := by
+    QueryCostAtMost (translate request response t) signingRequests (signingRequests t) := by
   rcases t with t | m
   · exact isWeightBound_query _ _
-  · exact isWeightBound_map _ ((isWeightBound_query _ _).mono (by simp [signingRequestCost]))
+  · exact isWeightBound_map _ ((isWeightBound_query _ _).mono (by simp [signingRequests]))
 
 /-- Under a fixed permutation, with signers that return the same values in the two encodings, an
 event of the signing phase in one encoding implies the corresponding event of the translated
@@ -163,9 +163,9 @@ theorem Encoding.stronglyUnforgeable [DecidableEq M] [DecidableEq Sig] [Decidabl
   intro q adversary hq hn
   refine le_trans ?_ (h q (e.adversary adversary)
     (fun pk ↦ isWeightBound_map _ (isWeightBound_simulateQ _ _ _
-      (translate_adversaryPermutationCost e.request e.response) (hq _)))
+      (translate_ownCalls e.request e.response) (hq _)))
     (fun pk ↦ isWeightBound_map _ (isWeightBound_simulateQ _ _ _
-      (translate_signingRequestCost e.request e.response) (hn _))))
+      (translate_signingRequests e.request e.response) (hn _))))
   refine prEvent_runWithRandomPermutation_le _ _ _ _ fun σ ↦ ?_
   let N : Seed' → ProbComp Bool := fun s ↦
     (fun z : (M' × Sig') × QueryLog (M' →ₒ Option Sig') ↦

@@ -246,16 +246,6 @@ theorem Pot.of_cost {φ : α → ℝ≥0∞} {K : ℝ≥0∞} {A C : Set HashInp
   rw [(hs o ho).2.2.2 hS, pow_zero, one_mul]
   exact hφ _
 
-/-- A computation of cost at most `B`: at most `B` search queries. -/
-theorem Pot.of_cost_search {φ : α → ℝ≥0∞} {K : ℝ≥0∞} {A C : Set HashInput}
-    {oa : OracleComp TwoHash α} {B : ℕ} (hz : 1 ≤ z) (hcost : CostAtMost oa B) (hin : AllIn A oa)
-    (hA : A ⊆ C) (hφ : ∀ a, φ a ≤ K) : Pot z φ C C oa B (z ^ B * K) := by
-  intro c hc
-  have hs := run_support hA oa B c hcost hin hc
-  refine ⟨fun o ho ↦ ⟨(hs o ho).1, (hs o ho).2.1.trans (Nat.le_add_right _ _)⟩, ?_⟩
-  refine tsum_prEvent_mul_le_of_support _ fun o ho ↦ ?_
-  exact mul_le_mul' (pow_le_pow_right₀ hz ((hs o ho).2.2.1.trans (hs o ho).2.1)) (hφ _)
-
 omit [Params] in
 theorem one_le_pen {σ : Type} {V : ℝ≥0∞} (hV : 1 ≤ V) (a : Option σ) : 1 ≤ pen V a := by
   cases a

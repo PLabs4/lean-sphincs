@@ -165,15 +165,15 @@ def requestCallsM : (ℕ ⊕ ((List UInt8 ⊕ (List UInt8 × K)) ⊕ XofInput)) 
   | .inr _ => 1
 
 theorem embedS_advCalls (t : RandomPermutationOracles.Domain ⊕ Req) :
-    QueryCostAtMost (embedS (Resp := Resp) t) advCallsH (adversaryPermutationCost t) := by
+    QueryCostAtMost (embedS (Resp := Resp) t) advCallsH (ownCalls t) := by
   rcases t with (n | q) | r <;> simp only [embedS, embed, simulateQ_spec_query] <;>
     exact (isWeightBound_query _ _).mono (by
-      simp [advCallsH, permCallsH, adversaryPermutationCost, permutationCallCost])
+      simp [advCallsH, permCallsH, ownCalls, permutationCallCost])
 
 theorem embedS_requests (t : RandomPermutationOracles.Domain ⊕ Req) :
-    QueryCostAtMost (embedS (Resp := Resp) t) requestCallsH (signingRequestCost t) := by
+    QueryCostAtMost (embedS (Resp := Resp) t) requestCallsH (signingRequests t) := by
   rcases t with (n | q) | r <;> simp only [embedS, embed, simulateQ_spec_query] <;>
-    exact (isWeightBound_query _ _).mono (by simp [requestCallsH, signingRequestCost])
+    exact (isWeightBound_query _ _).mono (by simp [requestCallsH, signingRequests])
 
 theorem relabelS_advCalls (t : KSpecH.Domain ⊕ Req) :
     QueryCostAtMost (relabelS (Resp := Resp) t) advCallsB (advCallsH t) := by
@@ -285,7 +285,7 @@ noncomputable def romAdvOf (main : PK → OracleComp (RandomPermutationOracles +
 
 theorem romAdvOf_advHashCalls
     (main : PK → OracleComp (RandomPermutationOracles + (Req →ₒ Resp)) F) (q : ℕ) (pk : PK)
-    (h : QueryCostAtMost (main pk) adversaryPermutationCost q) :
+    (h : QueryCostAtMost (main pk) ownCalls q) :
     QueryCostAtMost (romAdvOf e₁ R main pk) advHashCalls q := by
   have h1 := isWeightBound_simulateQ _ _ _ embedS_advCalls h
   have h2 := isWeightBound_simulateQ _ _ _ relabelS_advCalls h1
@@ -296,7 +296,7 @@ theorem romAdvOf_advHashCalls
 
 theorem romAdvOf_requestCalls
     (main : PK → OracleComp (RandomPermutationOracles + (Req →ₒ Resp)) F) (n : ℕ) (pk : PK)
-    (h : QueryCostAtMost (main pk) signingRequestCost n) :
+    (h : QueryCostAtMost (main pk) signingRequests n) :
     QueryCostAtMost (romAdvOf e₁ R main pk) requestCalls n := by
   have h1 := isWeightBound_simulateQ _ _ _ embedS_requests h
   have h2 := isWeightBound_simulateQ _ _ _ relabelS_requests h1
@@ -313,8 +313,8 @@ every path, wins with probability at most `(q + slack) · 2^-securityBits`. -/
 def StronglyUnforgeableWithWin (scheme : SchemeWithWin Seed PK SK Req Resp F)
     (maxSignings slack securityBits : ℕ) : Prop :=
   ∀ q : ℕ, ∀ adversary : PK → OracleComp (RandomPermutationOracles + (Req →ₒ Resp)) F,
-    (∀ pk : PK, QueryCostAtMost (adversary pk) adversaryPermutationCost q) →
-    (∀ pk : PK, QueryCostAtMost (adversary pk) signingRequestCost maxSignings) →
+    (∀ pk : PK, QueryCostAtMost (adversary pk) ownCalls q) →
+    (∀ pk : PK, QueryCostAtMost (adversary pk) signingRequests maxSignings) →
       Pr{let b ← runWithRandomPermutation (forgeryGameWithWin scheme adversary)}[b = true] ≤
         ((q : ℝ≥0∞) + slack) * (2 : ℝ≥0∞)⁻¹ ^ securityBits
 
@@ -325,8 +325,8 @@ theorem forgeryGameWithWin_cost (scheme : SchemeWithWin Seed PK SK Req Resp F)
     (hK : ∀ seed, QueryCostAtMost (scheme.generateKeys seed) permutationCallCost K)
     (hs : ∀ sk r, QueryCostAtMost (scheme.sign sk r) permutationCallCost s)
     (hV : ∀ pk f, QueryCostAtMost (scheme.verify pk f) permutationCallCost V)
-    (hq : ∀ pk, QueryCostAtMost (main pk) adversaryPermutationCost q)
-    (hn : ∀ pk, QueryCostAtMost (main pk) signingRequestCost n) :
+    (hq : ∀ pk, QueryCostAtMost (main pk) ownCalls q)
+    (hn : ∀ pk, QueryCostAtMost (main pk) signingRequests n) :
     QueryCostAtMost (forgeryGameWithWin scheme main) permutationCallCost (K + (q + s * n) + V) := by
   unfold forgeryGameWithWin
   have h0 := isWeightBound_liftM_probComp permutationCallCost (fun _ ↦ rfl) scheme.sampleSeed
@@ -341,21 +341,21 @@ theorem forgeryGameWithWin_cost (scheme : SchemeWithWin Seed PK SK Req Resp F)
         ((q + s * n) + V) := by
     rintro ⟨pk, sk⟩
     have hw : QueryCostAtMost (main pk)
-        (fun t ↦ adversaryPermutationCost t + s * signingRequestCost t) (q + s * n) :=
+        (fun t ↦ ownCalls t + s * signingRequests t) (q + s * n) :=
       (hq pk).add_weight ((hn pk).mul_weight s)
     have hphase := isWeightBound_run_simulateQ_writer
       (QueryImpl.ofLift RandomPermutationOracles
         (WriterT (QueryLog (Req →ₒ Resp)) (OracleComp RandomPermutationOracles)) +
         QueryImpl.withLogging (spec := Req →ₒ Resp) (scheme.sign sk))
-      (fun t ↦ adversaryPermutationCost t + s * signingRequestCost t) permutationCallCost
+      (fun t ↦ ownCalls t + s * signingRequests t) permutationCallCost
       (fun t ↦ by
         rcases t with t | r
         · show QueryCostAtMost ((fun u ↦ (u, (∅ : QueryLog (Req →ₒ Resp)))) <$>
             (liftM (RandomPermutationOracles.query t) : OracleComp _ _)) _ _
           exact isWeightBound_map _ ((isWeightBound_query _ _).mono (by
-            simp [adversaryPermutationCost, signingRequestCost]))
+            simp [ownCalls, signingRequests]))
         · have h := isWeightBound_map (fun u ↦ (u, [(⟨r, u⟩ : (_ : Req) × Resp)])) (hs sk r)
-          simpa [adversaryPermutationCost, signingRequestCost] using h) hw
+          simpa [ownCalls, signingRequests] using h) hw
     exact hphase.bind fun z ↦ (hV pk z.1).bind fun _ ↦ isWeightBound_pure _ _ 0
   have := h0.bind fun seed ↦ (hK seed).bind hrest
   refine this.mono (by omega)

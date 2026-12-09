@@ -46,9 +46,9 @@ def truncate {α : Type} (oa : OracleComp (RandomPermutationOracles + (M →ₒ 
     ℕ → ℕ → OracleComp (RandomPermutationOracles + (M →ₒ Option Sig)) α :=
   OracleComp.construct (fun a _ _ ↦ pure a)
     (fun t _ next b₁ b₂ ↦
-      if adversaryPermutationCost t ≤ b₁ ∧ signingRequestCost t ≤ b₂ then
+      if ownCalls t ≤ b₁ ∧ signingRequests t ≤ b₂ then
         liftM ((RandomPermutationOracles + (M →ₒ Option Sig)).query t) >>= fun u ↦
-          next u (b₁ - adversaryPermutationCost t) (b₂ - signingRequestCost t)
+          next u (b₁ - ownCalls t) (b₂ - signingRequests t)
       else next (idleAnswer t) b₁ b₂) oa
 
 theorem truncate_pure {α : Type} (a : α) (b₁ b₂ : ℕ) :
@@ -59,9 +59,9 @@ theorem truncate_query_bind {α : Type} (t : (RandomPermutationOracles + (M →�
     (k : (RandomPermutationOracles + (M →ₒ Option Sig)).Range t →
       OracleComp (RandomPermutationOracles + (M →ₒ Option Sig)) α) (b₁ b₂ : ℕ) :
     truncate (liftM ((RandomPermutationOracles + (M →ₒ Option Sig)).query t) >>= k) b₁ b₂ =
-      if adversaryPermutationCost t ≤ b₁ ∧ signingRequestCost t ≤ b₂ then
+      if ownCalls t ≤ b₁ ∧ signingRequests t ≤ b₂ then
         liftM ((RandomPermutationOracles + (M →ₒ Option Sig)).query t) >>= fun u ↦
-          truncate (k u) (b₁ - adversaryPermutationCost t) (b₂ - signingRequestCost t)
+          truncate (k u) (b₁ - ownCalls t) (b₂ - signingRequests t)
       else truncate (k (idleAnswer t)) b₁ b₂ := by
   rw [truncate, OracleComp.construct_query_bind]
   rfl
@@ -69,7 +69,7 @@ theorem truncate_query_bind {α : Type} (t : (RandomPermutationOracles + (M →�
 /-- The cut adversary makes at most `b₁` calls of `π` and `π⁻¹` on every path. -/
 theorem truncate_permutationCost {α : Type}
     (oa : OracleComp (RandomPermutationOracles + (M →ₒ Option Sig)) α) (b₁ b₂ : ℕ) :
-    QueryCostAtMost (truncate oa b₁ b₂) adversaryPermutationCost b₁ := by
+    QueryCostAtMost (truncate oa b₁ b₂) ownCalls b₁ := by
   induction oa using OracleComp.inductionOn generalizing b₁ b₂ with
   | pure a => trivial
   | query_bind t k ih =>
@@ -83,7 +83,7 @@ theorem truncate_permutationCost {α : Type}
 /-- The cut adversary makes at most `b₂` signing requests on every path. -/
 theorem truncate_signingCost {α : Type}
     (oa : OracleComp (RandomPermutationOracles + (M →ₒ Option Sig)) α) (b₁ b₂ : ℕ) :
-    QueryCostAtMost (truncate oa b₁ b₂) signingRequestCost b₂ := by
+    QueryCostAtMost (truncate oa b₁ b₂) signingRequests b₂ := by
   induction oa using OracleComp.inductionOn generalizing b₁ b₂ with
   | pure a => trivial
   | query_bind t k ih =>
@@ -231,10 +231,10 @@ theorem prEvent_countedRun_le_truncate {α γ β : Type} (B₁ B₂ : ℕ)
         refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun u ↦ ?_
         have := ih u L (C + QueryCounts.single .direct (permutationCallCost t))
         rw [counts_direct_direct, counts_direct_sign] at this
-        rw [show B₁ - C .direct - adversaryPermutationCost
+        rw [show B₁ - C .direct - ownCalls
               (Sum.inl t : (RandomPermutationOracles + (M →ₒ Option Sig)).Domain) =
             B₁ - (C .direct + permutationCallCost t) from (Nat.sub_add_eq _ _ _).symm,
-          show B₂ - C .sign - signingRequestCost
+          show B₂ - C .sign - signingRequests
               (Sum.inl t : (RandomPermutationOracles + (M →ₒ Option Sig)).Domain) =
             B₂ - C .sign from Nat.sub_zero _]
         exact this
@@ -252,10 +252,10 @@ theorem prEvent_countedRun_le_truncate {α γ β : Type} (B₁ B₂ : ℕ)
         rw [counts_sign_direct, counts_sign_sign] at this
         rw [bind_map_left]
         simp only [List.append_assoc, List.cons_append, List.nil_append] at this
-        rw [show B₁ - C .direct - adversaryPermutationCost
+        rw [show B₁ - C .direct - ownCalls
               (Sum.inr m : (RandomPermutationOracles + (M →ₒ Option Sig)).Domain) =
             B₁ - C .direct from Nat.sub_zero _,
-          show B₂ - C .sign - signingRequestCost
+          show B₂ - C .sign - signingRequests
               (Sum.inr m : (RandomPermutationOracles + (M →ₒ Option Sig)).Domain) =
             B₂ - (C .sign + 1) from (Nat.sub_add_eq _ _ _).symm]
         exact this

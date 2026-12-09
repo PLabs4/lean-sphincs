@@ -5,13 +5,13 @@ public import Proof.Spec.LiftCount
 public import Proof.Spec.CountKeygen
 public import Proof.Spec.CountSign
 public import Proof.Spec.Tries
-public import Proof.Signing.SearchCount
+public import Proof.Signing.Transfer
 
 @[expose] public section
 
 /-! The signer of `Scheme/Spec.lean` is fast: under every fixed permutation it makes at most
-`signFixed` calls plus one for each search query of the proofs' signer, whose number is bounded over
-the random permutation (`signsWithin_of_searches`). -/
+`signFixed` calls plus one for each search query of the proofs' signer (`slow_of_counted`); the number
+of search queries is bounded in `Proof/Adaptive/`. -/
 
 open OracleComp OracleSpec ENNReal
 
@@ -65,57 +65,5 @@ theorem slow_of_counted (p : Profile) (σ : Equiv.Perm KeccakState) (T : ℕ) (s
       exact Option.map_eq_none_iff.mp hvalue.symm
     · right
       omega
-
-/-- A bound on the search queries of the proofs' signer over the permutation is a bound on the
-permutation calls of the signer of `Scheme/Spec.lean`. -/
-theorem signsWithin_of_searches (p : Profile) (T : ℕ) (ε : ℝ≥0∞)
-    (h : ∀ message : Message, Pr{let out ← runWithRandomPermutation (do
-          let seed ← liftM (@rpmScheme p.params).sampleSeed
-          let keys ← (@rpmScheme p.params).generateKeys seed
-          @Signing.signSearches p.params keys.2 message)}[out.1 = none ∨ T < out.2] ≤ ε) :
-    SignsWithin (scheme p) (signFixed + T) ε := by
-  intro request
-  refine le_trans ?_ (h (decMessage request))
-  refine prEvent_runWithRandomPermutation_le _ _ _ _ fun σ ↦ ?_
-  let N : Vector UInt8 32 → Option Bytes × ℕ := fun s ↦
-    (Gen.sign (counted (hashesOf σ)) (Id.run (Gen.keygen (hashesOf σ) s.toList p.b)).2
-      request.toList).run
-  let O : MasterSeed → Option (@Signature p.params) × ℕ := fun s ↦
-    @oldSearches p.params (@keccakOf p.params σ) (@shakeOf p.params σ)
-      (@Seeded.keygenFromSeed p.params Id _ (idHash (@keccakOf p.params σ))
-        (@idShake p.params (@shakeOf p.params σ)) s).2 (decMessage request)
-  have hN : simulateQ (permutationImpl σ) (do
-      let seed ← liftM (scheme p).sampleSeed
-      let (_, secretKey) ← (scheme p).generateKeys seed
-      withQueryCost permutationCallCost ((scheme p).sign secretKey request)) =
-      (scheme p).sampleSeed >>= fun s ↦ pure (N s) := by
-    simp only [scheme, simulateQ_bind, simulateQ_permutationImpl_liftM, simulateQ_keygen,
-      simulateQ_sign_cost, pure_bind, N]
-  have hO : simulateQ (permutationImpl σ) (do
-      let seed ← liftM (@rpmScheme p.params).sampleSeed
-      let keys ← (@rpmScheme p.params).generateKeys seed
-      @Signing.signSearches p.params keys.2 (decMessage request)) =
-      (@rpmScheme p.params).sampleSeed >>= fun s ↦ pure (O s) := by
-    simp only [simulateQ_bind, simulateQ_permutationImpl_liftM, @simulateQ_rpm_keygen p.params,
-      pure_bind, Signing.signSearches, @simulateQ_permutationImpl_twoHash p.params, O, oldSearches]
-    rfl
-  rw [hN, hO]
-  have hstep : ∀ s, Pr{let out ← (pure (N s) : ProbComp _)}[out.1 = none ∨ signFixed + T < out.2] ≤
-      Pr{let out ← (pure (O (decSeed s)) : ProbComp _)}[out.1 = none ∨ T < out.2] := by
-    intro s
-    by_cases hev : (N s).1 = none ∨ signFixed + T < (N s).2
-    · have := slow_of_counted p σ T s request hev
-      simp [hev, this, O]
-    · simp [hev]
-  calc Pr{let out ← (scheme p).sampleSeed >>= fun s ↦ pure (N s)}[
-        out.1 = none ∨ signFixed + T < out.2]
-      ≤ Pr{let out ← (scheme p).sampleSeed >>= fun s ↦ pure (O (decSeed s))}[
-          out.1 = none ∨ T < out.2] := prEvent_bind_mono_of_forall_le _ _ _ _ _ hstep
-    _ = Pr{let out ← (@rpmScheme p.params).sampleSeed >>= fun s ↦ pure (O s)}[
-          out.1 = none ∨ T < out.2] := by
-        have h := (decSeed_uniform.bind_left fun s ↦ (pure (O s) : ProbComp _)).prEvent_eq
-          fun out ↦ out.1 = none ∨ T < out.2
-        rw [bind_map_left] at h
-        exact h
 
 end leanSphincs.Spec

@@ -1,6 +1,6 @@
 module
 
-public import Model.SignatureScheme
+public import Model.Costs
 
 /-!
 # Strong unforgeability with bounds on every path, a proof device
@@ -43,16 +43,6 @@ noncomputable def plainForgeryGame [DecidableEq Message] [DecidableEq Signature]
   let verified ← scheme.verify pk message signature
   return verified && decide (¬∃ entry ∈ log, entry.1 = message ∧ entry.2 = some signature)
 
-/-- The adversary's cost in permutation calls: one for each of its calls of `π` or `π⁻¹`. -/
-def adversaryPermutationCost : RandomPermutationOracles.Domain ⊕ Message → ℕ
-  | .inl t => permutationCallCost t
-  | .inr _ => 0
-
-/-- The adversary's cost in signing requests: one for each. -/
-def signingRequestCost : RandomPermutationOracles.Domain ⊕ Message → ℕ
-  | .inl _ => 0
-  | .inr _ => 1
-
 /-- Every adversary that itself makes at most `q` calls of `π` and `π⁻¹` and at most `maxSignings`
 signing requests, on every path, wins the game without counts with probability at most
 `(q + slack) · 2^-securityBits`. -/
@@ -61,8 +51,8 @@ def StronglyUnforgeableOnPaths [DecidableEq Message] [DecidableEq Signature]
     (maxSignings slack securityBits : ℕ) : Prop :=
   ∀ q : ℕ, ∀ adversary : PublicKey →
       OracleComp (RandomPermutationOracles + (Message →ₒ Option Signature)) (Message × Signature),
-    (∀ pk : PublicKey, QueryCostAtMost (adversary pk) adversaryPermutationCost q) →
-    (∀ pk : PublicKey, QueryCostAtMost (adversary pk) signingRequestCost maxSignings) →
+    (∀ pk : PublicKey, QueryCostAtMost (adversary pk) ownCalls q) →
+    (∀ pk : PublicKey, QueryCostAtMost (adversary pk) signingRequests maxSignings) →
       Pr{let b ← runWithRandomPermutation (plainForgeryGame scheme adversary)}[b = true] ≤
         ((q : ℝ≥0∞) + slack) * (2 : ℝ≥0∞)⁻¹ ^ securityBits
 

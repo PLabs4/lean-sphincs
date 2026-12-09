@@ -25,32 +25,32 @@ info: leanSphincs.unforgeabilityAutomatedUsers : leanSphincs.Model.StronglyUnfor
 #check @leanSphincs.unforgeabilityAutomatedUsers
 
 /--
-info: leanSphincs.costsStandardUsers : leanSphincs.Model.CostsAtMost
-  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.standard) 565258 17179940477 829
+info: leanSphincs.fixedCostsStandardUsers : leanSphincs.Model.CostsAtMost
+  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.standard) 565258 829
 -/
 #guard_msgs (whitespace := lax) in
-#check @leanSphincs.costsStandardUsers
+#check @leanSphincs.fixedCostsStandardUsers
 
 /--
-info: leanSphincs.costsAutomatedUsers : leanSphincs.Model.CostsAtMost
-  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.automated) 144703488 17179940477 829
+info: leanSphincs.fixedCostsAutomatedUsers : leanSphincs.Model.CostsAtMost
+  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.automated) 144703488 829
 -/
 #guard_msgs (whitespace := lax) in
-#check @leanSphincs.costsAutomatedUsers
+#check @leanSphincs.fixedCostsAutomatedUsers
 
 /--
-info: leanSphincs.signingFastStandardUsers : leanSphincs.Model.SignsWithin
-  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.standard) 267017 (2⁻¹ ^ 144)
+info: leanSphincs.signingCostStandardUsers : leanSphincs.Model.SignsWithin
+  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.standard) 340000 289468 fun q => (↑q + 1) * 2⁻¹ ^ 144
 -/
 #guard_msgs (whitespace := lax) in
-#check @leanSphincs.signingFastStandardUsers
+#check @leanSphincs.signingCostStandardUsers
 
 /--
-info: leanSphincs.signingFastAutomatedUsers : leanSphincs.Model.SignsWithin
-  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.automated) 266742 (2⁻¹ ^ 144)
+info: leanSphincs.signingCostAutomatedUsers : leanSphincs.Model.SignsWithin
+  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.automated) 32610000 297222 fun q => (↑q + 1) * 2⁻¹ ^ 144
 -/
 #guard_msgs (whitespace := lax) in
-#check @leanSphincs.signingFastAutomatedUsers
+#check @leanSphincs.signingCostAutomatedUsers
 
 /--
 info: leanSphincs.correctness : ∀ (profile : leanSphincs.Spec.Profile),
@@ -91,15 +91,16 @@ example (p : leanSphincs.Spec.Profile) :
     (leanSphincs.Spec.scheme p).verify = fun pk m signature ↦ leanSphincs.Spec.verify pk m.toList signature := rfl
 example : leanSphincs.Spec.Profile.standard.b = 10 ∧ leanSphincs.Spec.Profile.automated.b = 18 := ⟨rfl, rfl⟩
 
-/-- Signing is fast: for a message fixed in advance, after key generation from a uniform seed, the signer
-returns a signature within that many permutation calls, except with probability `2^-144`. -/
-example : leanSphincs.Model.SignsWithin (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.standard) 267017
-    ((2 : ENNReal)⁻¹ ^ 144) :=
-  leanSphincs.signingFastStandardUsers
+/-- Signing: for a message an adversary chooses after at most `q` calls of `π` and `π⁻¹` and at most
+the signature limit of signing requests, the signer returns a signature within that many permutation
+calls, except with probability `(q + 1) · 2^-144`. -/
+example : leanSphincs.Model.SignsWithin (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.standard)
+    (maxSignings := 340000) (calls := 289468) (failure := fun q ↦ ((q : ENNReal) + 1) * (2 : ENNReal)⁻¹ ^ 144) :=
+  leanSphincs.signingCostStandardUsers
 
-example : leanSphincs.Model.SignsWithin (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.automated) 266742
-    ((2 : ENNReal)⁻¹ ^ 144) :=
-  leanSphincs.signingFastAutomatedUsers
+example : leanSphincs.Model.SignsWithin (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.automated)
+    (maxSignings := 32610000) (calls := 297222) (failure := fun q ↦ ((q : ENNReal) + 1) * (2 : ENNReal)⁻¹ ^ 144) :=
+  leanSphincs.signingCostAutomatedUsers
 
 /-! ## The scheme over the permutation
 
@@ -570,19 +571,63 @@ fun {ι} {spec} {α} cost oa =>
 #print leanSphincs.Model.withQueryCost
 
 /--
+info: def leanSphincs.Model.ownCalls : {Message : Type} → leanSphincs.Model.RandomPermutationOracles.Domain ⊕ Message → ℕ :=
+fun {Message} x =>
+  match x with
+  | Sum.inl t => leanSphincs.Model.permutationCallCost t
+  | Sum.inr val => 0
+-/
+#guard_msgs (whitespace := lax) in
+#print leanSphincs.Model.ownCalls
+
+/--
+info: def leanSphincs.Model.signingRequests : {Message : Type} →
+  leanSphincs.Model.RandomPermutationOracles.Domain ⊕ Message → ℕ :=
+fun {Message} x =>
+  match x with
+  | Sum.inl val => 0
+  | Sum.inr val => 1
+-/
+#guard_msgs (whitespace := lax) in
+#print leanSphincs.Model.signingRequests
+
+/--
+info: def leanSphincs.Model.signingCostGame : {Seed PublicKey SecretKey Message Signature : Type} →
+  leanSphincs.Model.SignatureScheme Seed PublicKey SecretKey Message Signature →
+    (PublicKey →
+        OracleComp (leanSphincs.Model.RandomPermutationOracles + OracleSpec.ofFn fun x => Option Signature) Message) →
+      OracleComp leanSphincs.Model.RandomPermutationOracles (Option Signature × ℕ) :=
+fun {Seed PublicKey SecretKey Message Signature} scheme adversary => do
+  let seed ← liftM scheme.sampleSeed
+  let __x ← scheme.generateKeys seed
+  match __x with
+    | (publicKey, secretKey) => do
+      let message ←
+        simulateQ
+            (QueryImpl.ofLift leanSphincs.Model.RandomPermutationOracles
+                (OracleComp leanSphincs.Model.RandomPermutationOracles) +
+              scheme.sign secretKey)
+            (adversary publicKey)
+      leanSphincs.Model.withQueryCost leanSphincs.Model.permutationCallCost (scheme.sign secretKey message)
+-/
+#guard_msgs (whitespace := lax) in
+#print leanSphincs.Model.signingCostGame
+
+/--
 info: def leanSphincs.Model.SignsWithin : {Seed PublicKey SecretKey Message Signature : Type} →
-  leanSphincs.Model.SignatureScheme Seed PublicKey SecretKey Message Signature → ℕ → ENNReal → Prop :=
-fun {Seed PublicKey SecretKey Message Signature} scheme calls failure =>
-  ∀ (message : Message),
-    Pr{let out ←
-            leanSphincs.Model.runWithRandomPermutation do
-                let seed ← liftM scheme.sampleSeed
-                let __x ← scheme.generateKeys seed
-                match __x with
-                  | (fst, secretKey) =>
-                    leanSphincs.Model.withQueryCost leanSphincs.Model.permutationCallCost
-                      (scheme.sign secretKey message)}[out.1 = none ∨ calls < out.2] ≤
-      failure
+  leanSphincs.Model.SignatureScheme Seed PublicKey SecretKey Message Signature → ℕ → ℕ → (ℕ → ENNReal) → Prop :=
+fun {Seed PublicKey SecretKey Message Signature} scheme maxSignings calls failure =>
+  ∀ (q : ℕ)
+    (adversary :
+      PublicKey →
+        OracleComp (leanSphincs.Model.RandomPermutationOracles + OracleSpec.ofFn fun x => Option Signature) Message),
+    (∀ (publicKey : PublicKey), leanSphincs.Model.QueryCostAtMost (adversary publicKey) leanSphincs.Model.ownCalls q) →
+      (∀ (publicKey : PublicKey),
+          leanSphincs.Model.QueryCostAtMost (adversary publicKey) leanSphincs.Model.signingRequests maxSignings) →
+        Pr{let out ←
+                leanSphincs.Model.runWithRandomPermutation
+                    (leanSphincs.Model.signingCostGame scheme adversary)}[out.1 = none ∨ calls < out.2] ≤
+          failure q
 -/
 #guard_msgs (whitespace := lax) in
 #print leanSphincs.Model.SignsWithin
@@ -590,23 +635,14 @@ fun {Seed PublicKey SecretKey Message Signature} scheme calls failure =>
 /--
 info: structure leanSphincs.Model.CostsAtMost {Seed PublicKey SecretKey Message Signature : Type}
   (scheme : leanSphincs.Model.SignatureScheme Seed PublicKey SecretKey Message Signature)
-  (keygenCalls signCalls verifyCalls : ℕ) : Prop
-number of parameters: 9
+  (keygenCalls verifyCalls : ℕ) : Prop
+number of parameters: 8
 fields:
   leanSphincs.Model.CostsAtMost.keygen : ∀ (seed : Seed),
       Pr{let out ←
               leanSphincs.Model.runWithRandomPermutation
                   (leanSphincs.Model.withQueryCost leanSphincs.Model.permutationCallCost
                     (scheme.generateKeys seed))}[keygenCalls < out.2] =
-        0
-  leanSphincs.Model.CostsAtMost.sign : ∀ (seed : Seed) (message : Message),
-      Pr{let out ←
-              leanSphincs.Model.runWithRandomPermutation do
-                  let __x ← scheme.generateKeys seed
-                  match __x with
-                    | (fst, secretKey) =>
-                      leanSphincs.Model.withQueryCost leanSphincs.Model.permutationCallCost
-                        (scheme.sign secretKey message)}[signCalls < out.2] =
         0
   leanSphincs.Model.CostsAtMost.verify : ∀ (publicKey : PublicKey) (message : Message) (signature : Signature),
       Pr{let out ←
@@ -617,23 +653,13 @@ fields:
 constructor:
   leanSphincs.Model.CostsAtMost.mk {Seed PublicKey SecretKey Message Signature : Type}
     {scheme : leanSphincs.Model.SignatureScheme Seed PublicKey SecretKey Message Signature}
-    {keygenCalls signCalls verifyCalls : ℕ}
+    {keygenCalls verifyCalls : ℕ}
     (keygen :
       ∀ (seed : Seed),
         Pr{let out ←
                 leanSphincs.Model.runWithRandomPermutation
                     (leanSphincs.Model.withQueryCost leanSphincs.Model.permutationCallCost
                       (scheme.generateKeys seed))}[keygenCalls < out.2] =
-          0)
-    (sign :
-      ∀ (seed : Seed) (message : Message),
-        Pr{let out ←
-                leanSphincs.Model.runWithRandomPermutation do
-                    let __x ← scheme.generateKeys seed
-                    match __x with
-                      | (fst, secretKey) =>
-                        leanSphincs.Model.withQueryCost leanSphincs.Model.permutationCallCost
-                          (scheme.sign secretKey message)}[signCalls < out.2] =
           0)
     (verify :
       ∀ (publicKey : PublicKey) (message : Message) (signature : Signature),
@@ -642,7 +668,7 @@ constructor:
                     (leanSphincs.Model.withQueryCost leanSphincs.Model.permutationCallCost
                       (scheme.verify publicKey message signature))}[verifyCalls < out.2] =
           0) :
-    leanSphincs.Model.CostsAtMost scheme keygenCalls signCalls verifyCalls
+    leanSphincs.Model.CostsAtMost scheme keygenCalls verifyCalls
 -/
 #guard_msgs (whitespace := lax) in
 #print leanSphincs.Model.CostsAtMost

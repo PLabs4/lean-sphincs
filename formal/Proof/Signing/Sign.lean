@@ -7,8 +7,8 @@ public import Proof.Signing.Searches
 
 @[expose] public section
 
-/-! The potential of one signature with the two random oracles, and the chance that it fails or
-makes more than `signFixedCost + t` permutation calls. -/
+/-! The potential of one layer of a signature with the two random oracles: its message, its counter
+search, its path (`pot_signLayer`), and of the layers in sequence (`pot_sequenceDep`). -/
 
 open OracleComp OracleSpec ENNReal
 
@@ -134,93 +134,5 @@ theorem pot_sequenceDep {z V L : ℝ≥0∞} (hL : 1 ≤ L) : ∀ {n : ℕ} {α 
         · rcases tail with _ | tail <;> exact Pot.pure (pen V) _ _
         · show L ^ n ≤ 1 * L ^ n
           rw [one_mul]
-
-/-- The randomizer search from the base randomizer. -/
-theorem pot_signDigestLoop {z Mg : ℝ≥0∞} (V : ℝ≥0∞) (hz : 1 ≤ z)
-    (hg : (1 - landFail) * z + landFail * z * Mg ≤ Mg) (hg1 : z ≤ Mg)
-    (sk : Seeded.SecretKey) (message : Message) (base : Randomness) :
-    Pot z (pen V) baseClass (stageClass 0)
-      (Seeded.signDigestLoop sk message digestAttemptLimit base :
-        OracleComp TwoHash (Option (Randomness × Index)))
-      0 (Mg + V * (landFail * z) ^ digestAttemptLimit) := by
-  rw [signDigestLoop_eq_search]
-  refine Pot.search _ _ _ landFail 1 Mg V baseClass (stageClass 0) digestAttemptLimit 0 0 hz
-    failMass_landDecode tsub_le_self (digestInputs_length _ _ _)
-    (fun t ↦ digestClass_subset_searchClass (digestInputs_mem _ _ _ t))
-    (fun t ↦ digestClass_subset_stageClass 0 (digestInputs_mem _ _ _ t))
-    (baseClass_subset_stageClass 0)
-    (fun t _ _ ↦ not_mem_baseClass_of_mem_digestClass (digestInputs_mem _ _ _ t))
-    (fun s t _ hs _ ht h ↦ digestInputs_inj _ _ _ ?_ ?_ h)
-    (fun t v ↦ Pot.pure (fun _ ↦ 1) _ _)
-    (by simpa using hg1) (by simpa using hg)
-  · simp only [digestAttemptLimit] at hs
-    omega
-  · simp only [digestAttemptLimit] at ht
-    omega
-
-/-- A signature, from the potential `G` of its randomizer search and `L` of each layer. -/
-theorem pot_sign_of {z G L V : ℝ≥0∞} (hz : 1 ≤ z) (hL : 1 ≤ L) (sk : Seeded.SecretKey)
-    (message : Message)
-    (hsearch : ∀ base, Pot z (pen V) baseClass (stageClass 0)
-      (Seeded.signDigestLoop sk message digestAttemptLimit base :
-        OracleComp TwoHash (Option (Randomness × Index))) 0 G)
-    (hlayer : ∀ index lay, Pot z (pen V) (stageClass lay.val) (stageClass (lay.val + 1))
-      (Seeded.signLayer sk index lay : OracleComp TwoHash (Option (LayerSignature lay)))
-      (keyMessageCost lay + otsKeyCost + layerPathCost lay) L) :
-    Pot z (pen V) baseClass (stageClass numLayers)
-      (Seeded.sign sk message : OracleComp TwoHash (Option Signature)) signFixedCost
-      (G * z ^ (digestCalls * digestCallCost) * L ^ numLayers) := by
-  have hW : (1 : ℝ≥0∞) ≤ z ^ (digestCalls * digestCallCost) * L ^ numLayers :=
-    one_le_mul_of_one_le_of_one_le (one_le_pow₀ hz) (one_le_pow₀ hL)
-  have hbase : CostAtMost (leanSphincs.deriveRandomizer sk.prf sk.parameter message :
-      OracleComp TwoHash Randomness) randomizerCost := by
-    unfold leanSphincs.deriveRandomizer
-    refine (CostAtMost.oracleHash _).bind (fun _ ↦ CostAtMost.pure _ 0) ?_
-    rw [Security.randomizerHashInput_length]
-    simp [randomizerCost]
-  unfold Seeded.sign Concrete.sequenceLayers
-  rw [mul_assoc]
-  refine (Pot.bind
-    (N := fun _ ↦ G * (z ^ (digestCalls * digestCallCost) * L ^ numLayers))
-    (B₂ := 0 + (digestCalls * digestCallCost + (forsTrees * treeOpenCost +
-      (∑ lay : Layer, (keyMessageCost lay + otsKeyCost + layerPathCost lay) + 0))))
-    (Pot.of_cost hbase (AllIn.deriveRandomizer _ _ _) Set.subset_union_right
-      randomizerClass_disjoint_searchClass fun _ ↦ le_rfl)
-    fun base ↦ ?_).mono subset_rfl subset_rfl (by simp only [signFixedCost]; omega) le_rfl
-    fun _ ↦ le_rfl
-  refine Pot.bind (N := fun r ↦ pen V r * (z ^ (digestCalls * digestCallCost) * L ^ numLayers))
-    ((hsearch base).mul_const _) fun found ↦ ?_
-  rcases found with _ | ⟨randomness, idx⟩
-  · refine (Pot.pure (pen V) _ none).mono (stageClass_mono (Nat.zero_le _)) subset_rfl
-      (Nat.zero_le _) ?_ fun _ ↦ le_rfl
-    show V ≤ V * (z ^ (digestCalls * digestCallCost) * L ^ numLayers)
-    exact le_mul_of_one_le_right' hW
-  · refine (Pot.bind (N := fun _ ↦ L ^ numLayers)
-      (Pot.of_cost_search hz (CostAtMost.messageDigest _ _ _ _) (AllIn.messageDigest _ _ _ _)
-        (digestClass_subset_stageClass 0) fun _ ↦ le_rfl)
-      fun digest ↦ Pot.bind (N := fun _ ↦ L ^ numLayers)
-        (Pot.of_cost (CostAtMost.forsOpen _ _ _ _) (AllIn.forsOpen _ _ _ _)
-          (tweakClass_subset_stageClass 0) tweakClass_disjoint_searchClass fun _ ↦ le_rfl)
-        fun opening ↦ Pot.bind (N := pen V) (B₂ := 0)
-          (pot_sequenceDep hL _ stageClass
-            (fun lay : Layer ↦ keyMessageCost lay + otsKeyCost + layerPathCost lay)
-            (fun _ _ ↦ stageClass_mono) fun lay ↦ hlayer _ lay)
-          fun layers ↦ ?_).mono subset_rfl subset_rfl le_rfl ?_ fun _ ↦ le_rfl
-    · rcases layers with _ | layers <;> exact Pot.pure (pen V) _ _
-    · show _ ≤ 1 * (z ^ (digestCalls * digestCallCost) * L ^ numLayers)
-      rw [one_mul]
-
-/-- A signature from a cache of key generation: the potential of its two kinds of searches. -/
-theorem pot_sign {z Mg Mc : ℝ≥0∞} (V : ℝ≥0∞) (hz : 1 ≤ z)
-    (hg : (1 - landFail) * z + landFail * z * Mg ≤ Mg) (hg1 : z ≤ Mg)
-    (hc : (1 - encodeFail) * z + encodeFail * z * Mc ≤ Mc) (hc1 : z ≤ Mc)
-    (sk : Seeded.SecretKey) (message : Message) :
-    Pot z (pen V) baseClass (stageClass numLayers)
-      (Seeded.sign sk message : OracleComp TwoHash (Option Signature)) signFixedCost
-      ((Mg + V * (landFail * z) ^ digestAttemptLimit) * z ^ (digestCalls * digestCallCost) *
-        (Mc + V * (encodeFail * z) ^ encodingAttemptLimit) ^ numLayers) :=
-  pot_sign_of hz ((hz.trans hc1).trans le_self_add) sk message
-    (fun base ↦ pot_signDigestLoop V hz hg hg1 sk message base)
-    fun index lay ↦ pot_signLayer V hz hc hc1 sk index lay
 
 end leanSphincs.Signing

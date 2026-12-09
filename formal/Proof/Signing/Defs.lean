@@ -134,9 +134,4 @@ def codeWords : ℕ := 12971737023669964696945882972726250491320
 /-- The share of hash outputs whose digits do not sum to 340. -/
 noncomputable def encodeFail : ℝ≥0∞ := 1 - (codeWords : ℝ≥0∞) / 2 ^ 144
 
-/-- The signer's cost outside its searches. -/
-def signFixedCost : ℕ :=
-  randomizerCost + digestCalls * digestCallCost + forsTrees * treeOpenCost +
-    ∑ lay : Layer, (keyMessageCost lay + otsKeyCost + layerPathCost lay)
-
 end leanSphincs.Signing

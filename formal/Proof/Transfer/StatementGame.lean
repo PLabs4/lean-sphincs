@@ -67,7 +67,7 @@ theorem phase_map {α β : Type} (sign : Req → OracleComp RandomPermutationOra
 the signing phase that agree on the transcripts of at most `n` requests are one computation. -/
 theorem phase_bind_congr {α β : Type} (sign : Req → OracleComp RandomPermutationOracles Resp)
     (oa : OracleComp (RandomPermutationOracles + (Req →ₒ Resp)) α) :
-    ∀ n : ℕ, QueryCostAtMost oa signingRequestCost n →
+    ∀ n : ℕ, QueryCostAtMost oa signingRequests n →
       ∀ f g : α × QueryLog (Req →ₒ Resp) → OracleComp RandomPermutationOracles β,
         (∀ a (L : QueryLog (Req →ₒ Resp)), L.length ≤ n → f (a, L) = g (a, L)) →
           phase sign oa >>= f = phase sign oa >>= g := by
@@ -141,7 +141,7 @@ path, is the game with the winning condition of `withWin`: the transcript has at
 requests, so the limit in the condition holds on every path. -/
 theorem plainForgeryGame_eq_withWin (scheme : SignatureScheme Seed PK SK M Sig) (limit : ℕ)
     (adversary : PK → OracleComp (RandomPermutationOracles + (M →ₒ Option Sig)) (M × Sig))
-    (hn : ∀ pk, QueryCostAtMost (adversary pk) signingRequestCost limit) :
+    (hn : ∀ pk, QueryCostAtMost (adversary pk) signingRequests limit) :
     plainForgeryGame scheme adversary = forgeryGameWithWin (scheme.withWin limit) adversary := by
   unfold plainForgeryGame forgeryGameWithWin
   refine bind_congr fun seed ↦ bind_congr fun keys ↦ ?_
