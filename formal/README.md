@@ -21,6 +21,8 @@ The proofs run on another form of the scheme (`Proof/Generic/`); `Proof/Spec/` p
   with negligible probability.
 - `costsStandardUsers` and `costsAutomatedUsers` (`Statements/Costs.lean`): worst-case costs for honest parties.
 - `signingFastStandardUsers` and `signingFastAutomatedUsers` (`Statements/Costs.lean`): proofs that signing is fast.
+  These bound one signature of one message under a fresh key. A bound over all signatures of a key, including
+  messages chosen after seeing earlier signatures, is still open.
 
 ### Theorems about the model
 
