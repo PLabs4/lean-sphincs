@@ -9,20 +9,20 @@ one written here. `#check` and `#print` do not show instance arguments (the key)
 /-! ## The headline theorems -/
 
 /--
-info: leanSphincs.standardUsers : leanSphincs.Model.StronglyUnforgeable
+info: leanSphincs.unforgeabilityStandardUsers : leanSphincs.Model.StronglyUnforgeable
   (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.standard) 340000
   {leanSphincs.Model.QueryKind.direct, leanSphincs.Model.QueryKind.verifier} 143
 -/
 #guard_msgs (whitespace := lax) in
-#check @leanSphincs.standardUsers
+#check @leanSphincs.unforgeabilityStandardUsers
 
 /--
-info: leanSphincs.automatedUsers : leanSphincs.Model.StronglyUnforgeable
+info: leanSphincs.unforgeabilityAutomatedUsers : leanSphincs.Model.StronglyUnforgeable
   (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.automated) 32610000
   {leanSphincs.Model.QueryKind.direct, leanSphincs.Model.QueryKind.verifier} 143
 -/
 #guard_msgs (whitespace := lax) in
-#check @leanSphincs.automatedUsers
+#check @leanSphincs.unforgeabilityAutomatedUsers
 
 /--
 info: leanSphincs.costsStandardUsers : leanSphincs.Model.CostsAtMost

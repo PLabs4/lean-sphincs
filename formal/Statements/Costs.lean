@@ -5,12 +5,7 @@ public import Proof.Spec.Costs
 @[expose] public section
 
 /-!
-# leanSphincs: the costs of the honest parties
-
-Worst-case calls of the permutation `π` for the two profiles of `Scheme/Spec.lean`, with probability
-one over the random permutation (`Model/Costs.lean`): key generation, one signature (every search to
-its limit of `2^32` attempts; `Statements/SigningCost.lean` has the cost of a typical signature) and
-one verification.
+# leanSphincs: the worst-case costs for honest parties
 -/
 
 namespace leanSphincs

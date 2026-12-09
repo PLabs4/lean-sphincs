@@ -1,41 +1,45 @@
-# Lean proof
+# Lean4 proof
 
-To review the result, read three folders. `Proof/` is everything else.
+To review the result, read the following three folders.
 
 | Folder | Content |
 |---|---|
+| [`Statements/`](Statements) | The high-level theorems (see below), of LeanSphincs. |
 | [`Model/`](Model) | The random permutation model, what a signature scheme is, correctness, strong unforgeability, the costs of the honest parties. |
-| [`Scheme/`](Scheme) | leanSphincs over the permutation, on bytes (`Spec.lean`), with Keccak-f, Keccak-256 and SHAKE256 (`Keccak.lean`, `Shake.lean`). |
-| [`Statements/`](Statements) | The theorems below, about the scheme of `Scheme/Spec.lean`. |
+| [`Scheme/`](Scheme) | The specification of leanSphincs, and the specs of Keccak-f, Keccak-256 and SHAKE256 (`Keccak.lean`, `Shake.lean`). |
 
 The proofs run on another form of the scheme (`Proof/Generic/`); `Proof/Spec/` proves that it is the scheme of
 `Scheme/Spec.lean` under the byte encoding of keys, messages and signatures.
 
 ## Theorems
 
-- `standardUsers` and `automatedUsers` (`Statements/Security.lean`): strong unforgeability in the random
-  permutation model, at 143 bits.
-  The game counts the work of a run by kind: signing requests, the adversary's calls of the permutation, and
-  the calls of key generation, of the signer and of the verification. A counting mode is the set of kinds
-  charged to `q` (`Model/SufCma.lean`). The theorems are in the mode that charges the adversary's calls and
-  the final verification: an adversary that asks for at most 340,000 signatures (32,610,000 for automated
-  users) and whose calls of the permutation, with those of the verification of its forgery, are at most `q`
-  forges with probability at most `q / 2^143`. Key generation and the signer are not charged. The same bound
-  holds in every mode that charges more.
-- `costsStandardUsers` and `costsAutomatedUsers` (`Statements/Costs.lean`): key generation calls the permutation
-  at most 565,258 times (144,703,488 for automated users), one signature at most 17,179,940,477 times (every
-  search run to its limit of `2^32` attempts), one verification at most 829 times.
-- `signingFastStandardUsers` and `signingFastAutomatedUsers` (`Statements/SigningCost.lean`): for a message fixed
-  in advance, one signature after key generation is returned within 267,017 permutation calls (266,742 for
-  automated users), except with probability `2^-144`.
-  **Todo:** the same for every signature of a key.
-- `correctness` (`Statements/Correctness.lean`): for a seed and a message that an adversary chooses after `q`
-  calls of the permutation, the signer returns a signature and the verifier accepts it, except with probability
-  `(q + 2^35)² / 2^508`.
+### Theorems about the scheme
+
+- `unforgeabilityStandardUsers` and `unforgeabilityAutomatedUsers` (`Statements/Security.lean`): proof of strong unforgeability (SUF-CMA) in the random
+  permutation model, at 143 bits. See below for nuances on the bit-security notion.
+- `correctness` (`Statements/Correctness.lean`): for a seed and a message, the signer returns a valid signature, except
+  with negligible probability.
+- `costsStandardUsers` and `costsAutomatedUsers` (`Statements/Costs.lean`): worst-case costs for honest parties.
+- `signingFastStandardUsers` and `signingFastAutomatedUsers` (`Statements/SigningCost.lean`): proofs that signing is fast.
+
+### Theorems about the model
+
 - `randomPermutationModelEquiv` and `randomPermutationModelEquiv_prEvent` (`Statements/RandomPermutationModel.lean`):
-  running a computation against the lazily sampled random permutation of `Model/RandomPermutationModel.lean` gives
-  the same output distribution (and the same probability for every event) as drawing a uniformly random bijection
-  of `KeccakState` at the start and answering `π` and `π⁻¹` with it.
+  proof that the random permutation model of `Model/RandomPermutationModel.lean` is equivalent to a uniformly random
+  bijection of `KeccakState` drawn at the start.
+
+## Defining bits of security
+
+Bit security of hash-based signatures depends on which calls count as the adversary's work. For this, see Kudinov,
+Wagner and Wambsgans, [*The Exact Bit Security of Hash-Based Signatures*](https://eprint.iacr.org/2026/2626). Our
+definition is their Definition 5, and our counting mode is their `{q_H, q_Ver}`. In their most conservative mode,
+`{q_H}`, our bound becomes `(q + 829) / 2^143`.
+
+In particular, the `unforgeabilityStandardUsers` theorem shows that an adversary forges with probability at most `q /
+2^143`, where `q` counts calls of Keccak-f in both directions (`π` and `π⁻¹`).
+
+In our theorem, `q` also includes the 829 calls of `π` that verify the forgery (`q_Ver` from the paper). For more
+details on our counting mode, see `QueryKind`.
 
 ## Check
 

@@ -45,7 +45,7 @@ PROFILES = [
     dict(name="automated users", kept=AUTOMATED, cache_kib=9 * 1024),
 ]
 # The signature limits proved in Lean at 143 bits, by profile (formal/Statements/Security.lean: the theorems
-# standardUsers and automatedUsers); formal/StatementsCheck.lean, which scripts/check.py writes, states them to Lean.
+# unforgeabilityStandardUsers and unforgeabilityAutomatedUsers); formal/StatementsCheck.lean, which scripts/check.py writes, states them to Lean.
 LIMITS = {STANDARD: 340_000, AUTOMATED: 32_610_000}
 
 

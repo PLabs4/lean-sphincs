@@ -7,7 +7,7 @@ public import Proof.Spec.SigningCost
 @[expose] public section
 
 /-!
-# leanSphincs: signing is fast
+# leanSphincs: proofs that signing is fast
 
 The signer of `Scheme/Spec.lean` searches for a randomizer and for three counters, each search
 stopping after `2^32` attempts. For every message, after key generation from a uniform seed, it

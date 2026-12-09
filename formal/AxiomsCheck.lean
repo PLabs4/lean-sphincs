@@ -7,13 +7,13 @@ an axiom other than `propext`, `Classical.choice` and `Quot.sound`: for instance
 `sorry` or the `Lean.ofReduceBool` of `native_decide`.
 -/
 
-/-- info: 'leanSphincs.standardUsers' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'leanSphincs.unforgeabilityStandardUsers' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms leanSphincs.standardUsers
+#print axioms leanSphincs.unforgeabilityStandardUsers
 
-/-- info: 'leanSphincs.automatedUsers' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'leanSphincs.unforgeabilityAutomatedUsers' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms leanSphincs.automatedUsers
+#print axioms leanSphincs.unforgeabilityAutomatedUsers
 
 /-- info: 'leanSphincs.costsStandardUsers' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
