@@ -4,7 +4,7 @@ public import Proof.Rpm.Bridge
 public import Proof.Rpm.Cost
 public import Proof.Scheme.Counter
 public import Proof.Scheme.Encoding
-public import Model.SigningCost
+public import Model.Costs
 
 @[expose] public section
 

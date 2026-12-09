@@ -219,8 +219,8 @@ theorem Encoding.correct (e : Encoding old new)
         (e.verifyOld σ pk (e.request m) signature = true →
           e.verifyNew σ (e.publicKey pk) m signature' = true))
     {failure : ℕ → ℝ≥0∞} (h : Correct old failure) : Correct new failure := by
-  intro q A hA
-  refine le_trans ?_ (h q ((fun x ↦ (e.seed x.1, e.request x.2)) <$> A) (isWeightBound_map _ hA))
+  intro q hq A hA
+  refine le_trans ?_ (h q hq ((fun x ↦ (e.seed x.1, e.request x.2)) <$> A) (isWeightBound_map _ hA))
   refine prEvent_runWithRandomPermutation_le _ _ _ _ fun σ ↦ ?_
   simp only [correctnessGame, simulateQ_bind, bind_map_left, e.keysOld_eq,
     e.keysNew_eq, e.signOld_eq, e.signNew_eq, pure_bind, e.sign_eq, e.publicKey_eq]

@@ -1,6 +1,6 @@
 module
 
-public import Model.SigningCost
+public import Model.Costs
 
 /-!
 # Strong unforgeability (SUF-CMA)

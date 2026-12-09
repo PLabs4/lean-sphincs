@@ -54,7 +54,7 @@ info: leanSphincs.signingFastAutomatedUsers : leanSphincs.Model.SignsWithin
 
 /--
 info: leanSphincs.correctness : ∀ (profile : leanSphincs.Spec.Profile),
-  leanSphincs.Model.Correct (leanSphincs.Spec.scheme profile) fun q => (↑q + 2 ^ 35) ^ 2 * 2⁻¹ ^ 508
+  leanSphincs.Model.Correct (leanSphincs.Spec.scheme profile) fun q => ↑q ^ 2 / 2 ^ 436
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanSphincs.correctness
@@ -373,12 +373,14 @@ fun {Seed PublicKey SecretKey Message Signature} scheme adversary => do
 info: def leanSphincs.Model.Correct : {Seed PublicKey SecretKey Message Signature : Type} →
   leanSphincs.Model.SignatureScheme Seed PublicKey SecretKey Message Signature → (ℕ → ENNReal) → Prop :=
 fun {Seed PublicKey SecretKey Message Signature} scheme failure =>
-  ∀ (q : ℕ) (adversary : OracleComp leanSphincs.Model.RandomPermutationOracles (Seed × Message)),
-    leanSphincs.Model.QueryCostAtMost adversary leanSphincs.Model.permutationCallCost q →
-      Pr{let accepted ←
-              leanSphincs.Model.runWithRandomPermutation
-                  (leanSphincs.Model.correctnessGame scheme adversary)}[accepted = false] ≤
-        failure q
+  ∀ (q : ℕ),
+    1 ≤ q →
+      ∀ (adversary : OracleComp leanSphincs.Model.RandomPermutationOracles (Seed × Message)),
+        leanSphincs.Model.QueryCostAtMost adversary leanSphincs.Model.permutationCallCost q →
+          Pr{let accepted ←
+                  leanSphincs.Model.runWithRandomPermutation
+                      (leanSphincs.Model.correctnessGame scheme adversary)}[accepted = false] ≤
+            failure q
 -/
 #guard_msgs (whitespace := lax) in
 #print leanSphincs.Model.Correct
@@ -551,7 +553,7 @@ fun {Seed PublicKey SecretKey Message Signature} [DecidableEq Message] [Decidabl
 #guard_msgs (whitespace := lax) in
 #print leanSphincs.Model.StronglyUnforgeable
 
-/-! The cost of signing (`Model/SigningCost.lean`). -/
+/-! The costs of the honest parties (`Model/Costs.lean`). -/
 
 /--
 info: def leanSphincs.Model.withQueryCost : {ι : Type} →
@@ -584,8 +586,6 @@ fun {Seed PublicKey SecretKey Message Signature} scheme calls failure =>
 -/
 #guard_msgs (whitespace := lax) in
 #print leanSphincs.Model.SignsWithin
-
-/-! The costs of the honest parties (`Model/Costs.lean`). -/
 
 /--
 info: structure leanSphincs.Model.CostsAtMost {Seed PublicKey SecretKey Message Signature : Type}

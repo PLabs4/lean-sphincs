@@ -20,7 +20,7 @@ The proofs run on another form of the scheme (`Proof/Generic/`); `Proof/Spec/` p
 - `correctness` (`Statements/Correctness.lean`): for a seed and a message, the signer returns a valid signature, except
   with negligible probability.
 - `costsStandardUsers` and `costsAutomatedUsers` (`Statements/Costs.lean`): worst-case costs for honest parties.
-- `signingFastStandardUsers` and `signingFastAutomatedUsers` (`Statements/SigningCost.lean`): proofs that signing is fast.
+- `signingFastStandardUsers` and `signingFastAutomatedUsers` (`Statements/Costs.lean`): proofs that signing is fast.
 
 ### Theorems about the model
 

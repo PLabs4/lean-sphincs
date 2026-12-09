@@ -4,7 +4,6 @@ public import Model.Correctness
 public import Model.Costs
 public import Model.RandomPermutationModel
 public import Model.SignatureScheme
-public import Model.SigningCost
 public import Model.SufCma
 public import Proof.Base.Domination
 public import Proof.Base.Poisson
@@ -148,6 +147,7 @@ public import Proof.Correctness.Cells
 public import Proof.Correctness.Numbers
 public import Proof.Correctness.Potential
 public import Proof.Correctness.Signer
+public import Proof.Correctness.Spec
 public import Proof.Correctness.Transfer
 public import Proof.CoverBound.ClassLaw
 public import Proof.CoverBound.FirstMoment
@@ -431,7 +431,6 @@ public import Statements.Correctness
 public import Statements.Costs
 public import Statements.RandomPermutationModel
 public import Statements.Security
-public import Statements.SigningCost
 
 /-!
 # leanSphincs

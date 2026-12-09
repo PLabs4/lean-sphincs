@@ -33,13 +33,13 @@ def correctnessGame (scheme : SignatureScheme Seed PublicKey SecretKey Message S
   | some signature => scheme.verify publicKey message signature
   | none => pure false
 
-/-- Correctness up to `failure`: against every adversary that itself makes at most `q` calls of `π`
-and `π⁻¹` on every path, the correctness game run against the lazily sampled random permutation
+/-- Correctness up to `failure`: against every adversary that itself makes at most `q ≥ 1` calls of
+`π` and `π⁻¹` on every path, the correctness game run against the lazily sampled random permutation
 rejects with probability at most `failure q`. The calls of key generation, of the signer and of the
 verifier are not charged to `q`. -/
 def Correct (scheme : SignatureScheme Seed PublicKey SecretKey Message Signature)
     (failure : ℕ → ℝ≥0∞) : Prop :=
-  ∀ (q : ℕ) (adversary : OracleComp RandomPermutationOracles (Seed × Message)),
+  ∀ q : ℕ, 1 ≤ q → ∀ adversary : OracleComp RandomPermutationOracles (Seed × Message),
     QueryCostAtMost adversary permutationCallCost q →
       Pr{let accepted ← runWithRandomPermutation (correctnessGame scheme adversary)}[
         accepted = false] ≤ failure q

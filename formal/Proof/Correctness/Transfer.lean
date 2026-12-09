@@ -198,7 +198,7 @@ theorem rpmScheme_correct (δ : ℝ≥0∞) (hland : landFail ^ 2 ^ 31 ≤ δ)
     (henc : encodeFail ^ 2 ^ 32 ≤ δ) :
     Correct rpmScheme fun q ↦ ((q + (keygenCost + signCost) : ℕ) : ℝ≥0∞) * δ +
       (((q + (keygenCost + signCost) : ℕ) : ℝ≥0∞) ^ 2) / 2 ^ 509 := by
-  intro q A hA
+  intro q _ A hA
   refine le_trans ?_ (prEvent_failGame_le δ hland henc (fun _ ↦ simulateQ embedImpl A) _
     (forgeryGame_failScheme_cost A q hA))
   refine prEvent_runWithRandomPermutation_le _ _ _ _ fun σ ↦ ?_
