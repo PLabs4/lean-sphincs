@@ -19,7 +19,7 @@ open leanSphincs leanSphincs.Keccak
 
 /-- The standard users' key (its signature limit plays no part here). -/
 local instance : Params :=
-  .hyper18 (H := 28) (lay := 3) (low := 5) (b := 10) (k := 16) (a := 10) (N := 287_700)
+  .hyper18 (H := 28) (lay := 3) (low := 5) (b := 10) (k := 16) (a := 10) (N := 340_000)
 
 /-- `P`, bytes `00 01 … 11`. -/
 def parameter : PublicParameter :=
