@@ -6,7 +6,7 @@ A stateless hash-based signature for Ethereum: FORS (k=16, a=10) under a hypertr
 | ---------------- | ----------------------------------------------------------------------- |
 | Security         | 143-bit SUF-CMA in the random permutation model                         |
 | Signature limits | 340,000 (standard users) / 32,610,000 (automated users)                 |
-| Sizes            | 5,646 B signature, 36 B public key, 32 B seed (+ profile), 36 B message |
+| Sizes            | 5,646 B signature, 36 B public key, 32 B secret seed, 36 B message      |
 | EVM execution    | ≤ 82,109 gas; 812 Keccak-256 calls                                      |
 | EVM calldata     | 390,040 gas floor (after Glamsterdam)                                   |
 
