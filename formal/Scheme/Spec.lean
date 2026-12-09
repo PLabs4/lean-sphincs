@@ -41,7 +41,8 @@ def T : ℕ := 340
 def MSG_LEN : ℕ := 36
 /-- The bytes of a signature: 5,646. -/
 def SIG : ℕ := N + K * (A + 1) * N + (LAYERS.map fun h ↦ 4 + V * N + h * N).sum
-/-- The two searches of the signer stop after this many attempts. -/
+/-- Each search of the signer (the randomizer and the counter of each of the three WOTS+C signatures)
+stops after this many attempts. -/
 def ATTEMPTS : ℕ := 2 ^ 32
 
 /-- A pruning profile: the signer keeps the first `2^b` leaves of the top tree, an idea from Conduition

@@ -1,6 +1,6 @@
 name = "leansphincs"
 version = "0.1.0"
-defaultTargets = ["leanSphincs", "Tests"]
+defaultTargets = ["leanSphincs", "Checks", "Tests"]
 
 [[require]]
 name = "VCVio"
@@ -16,9 +16,15 @@ rev = "f1e63c780de398fb62206dd5890f27e1ad64e0e6"
 # would reject it.
 [[lean_lib]]
 name = "leanSphincs"
-roots = ["leanSphincs", "Model", "Scheme", "Statements", "Proof", "AxiomsCheck", "StatementsCheck"]
-globs = ["leanSphincs", "Model.+", "Scheme.+", "Statements.+", "Proof.+", "AxiomsCheck", "StatementsCheck"]
+roots = ["leanSphincs", "Model", "Scheme", "Statements", "Proof"]
+globs = ["leanSphincs", "Model.+", "Scheme.+", "Statements.+", "Proof.+"]
 leanOptions = { autoImplicit = false, relaxedAutoImplicit = false, weak.linter.unusedSectionVars = false, weak.linter.concreteInstances = false }
+
+# The two checks, with warnings as errors: a `sorry` in either fails the build.
+[[lean_lib]]
+name = "Checks"
+roots = ["AxiomsCheck", "StatementsCheck"]
+leanOptions = { warningAsError = true, autoImplicit = false, relaxedAutoImplicit = false }
 
 # Known answers of the Lean Keccak-256 and SHAKE256 (`Tests/*.lean`, `#guard`): the build runs them.
 [[lean_lib]]
