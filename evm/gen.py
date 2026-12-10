@@ -24,10 +24,12 @@ keys are of the standard profile, whose signer keeps the first 2^10 leaves of th
 depend on the profile): every signature lands in those leaves, so the high bits of its index are zero.
 
 The gas of the verifier is that of a call to it from a contract, the account warm (a cold account adds 2,500):
-nearly the same for every signature (the target sum fixes the number of chain steps), so `--measure` also runs it
-on GAS_SAMPLE signatures and keeps the largest, with the least and the mean (gas.json).
+every non-early-exit call has constant cost plus a per-digit branch cost in `chain()`, so `--measure` runs it on
+GAS_SAMPLE signatures, fits the exact per-digit costs (verifying zero residual on every sample), and maximizes
+over all valid WOTS+C digit vectors summing to T to obtain the exact worst-case upper bound (gas.json).
 """
 
+from fractions import Fraction
 import hashlib
 import json
 import os
@@ -621,28 +623,106 @@ RUN
 """
 
 
+def signature_digit_counts(pk, m, sig):
+    """Counts of each WOTS+C digit 0..W-1 across all layers of a valid signature."""
+    P, root = pk[:N], pk[N:]
+    at = N + K * (A + 1) * N
+    index, indices = sphincs.digest(sig[:N], P, root, m)
+    M = sphincs.fors_pk_from_sig(P, *sphincs.position(index, 0), indices, sig[N:at])
+    counts = [0] * W
+    for layer, height in enumerate(LAYERS):
+        tree, leaf = sphincs.position(index, layer)
+        wots = sig[at:at + 4 + V * N]
+        xs = sphincs.digits(P, layer, tree, leaf, M, wots[:4])
+        assert len(xs) == V and sum(xs) == T
+        for d in xs:
+            counts[d] += 1
+        M = sphincs.wots_pk_from_sig(P, layer, tree, leaf, M, wots)
+        assert M is not None
+        at += 4 + V * N
+        M = sphincs.climb(M, leaf, sphincs.chunks(sig[at:at + height * N], N), sphincs.tree_node(P, layer, tree))
+        at += height * N
+    assert M == root
+    return tuple(counts)
+
+
+def fit_gas_bound(counts_list, gas_list):
+    """Fit exact integer `base + sum(cost[d] * counts[d])` (with cost[0] = cost[1] = 0) across all samples,
+    verify zero residual on every sample, and return `(upper_bound, base, cost)` by maximizing over all
+    length-V digit vectors in {0..W-1} summing to T."""
+    nvars = 1 + (W - 2)     # base, cost[2], ..., cost[W-1]
+    # Build a full-rank linear system by incremental Gaussian elimination over exact rationals.
+    basis = []
+    pivots = []
+    for counts, g in zip(counts_list, gas_list):
+        row = [Fraction(1)] + [Fraction(counts[d]) for d in range(2, W)] + [Fraction(g)]
+        for brow, pcol in zip(basis, pivots):
+            if row[pcol] != 0:
+                f = row[pcol]
+                row = [a - f * b for a, b in zip(row, brow)]
+        pcol = next((j for j in range(nvars) if row[j] != 0), None)
+        if pcol is not None:
+            inv = Fraction(1, 1) / row[pcol]
+            basis.append([a * inv for a in row])
+            pivots.append(pcol)
+            if len(basis) == nvars:
+                break
+    assert len(basis) == nvars, f"sample did not span all {nvars} digit cost parameters (rank {len(basis)})"
+    # Back-substitute to solve for every unknown.
+    sol = [None] * nvars
+    for brow, pcol in reversed(list(zip(basis, pivots))):
+        val = brow[nvars] - sum(brow[j] * sol[j] for j in range(nvars) if j != pcol and brow[j] != 0)
+        assert val.denominator == 1, f"non-integer gas coefficient {val} at column {pcol}"
+        sol[pcol] = val.numerator
+    base = sol[0]
+    cost = [0, 0] + sol[1:]
+    # Verify exact zero-residual fit on every measured signature.
+    for counts, g in zip(counts_list, gas_list):
+        pred = base + sum(cost[d] * counts[d] for d in range(W))
+        assert pred == g, f"gas model mismatch: predicted {pred}, measured {g}, counts={counts}"
+    # Maximize per-layer digit cost over all digit vectors of length V summing to T.
+    neg_inf = -10**18
+    dp = [neg_inf] * (T + 1)
+    dp[0] = 0
+    for _ in range(V):
+        ndp = [neg_inf] * (T + 1)
+        for s in range(T + 1):
+            cur = dp[s]
+            if cur > neg_inf:
+                for d in range(W):
+                    if s + d <= T and cur + cost[d] > ndp[s + d]:
+                        ndp[s + d] = cur + cost[d]
+        dp = ndp
+    upper_bound = base + len(LAYERS) * dp[T]
+    assert upper_bound >= max(gas_list), (upper_bound, max(gas_list))
+    return upper_bound, base, cost
+
+
 def sample_calls(job):
-    """The calls verify(P, root, m0, m1, sig) of `count` signatures of the key of seed `seed`, ABI-encoded."""
+    """The calls verify(P, root, m0, m1, sig) of `count` signatures of the key of seed `seed`, ABI-encoded,
+    together with each signature's WOTS+C digit histogram."""
     seed, first, count = job
     pk, sk = sphincs.keygen(seed, sphincs.STANDARD)
-    selector, out = H(b"verify(bytes32,bytes32,bytes32,bytes32,bytes)")[:4], b""
+    selector, out, hists = H(b"verify(bytes32,bytes32,bytes32,bytes32,bytes)")[:4], b"", []
     for j in range(first, first + count):
         m = message(b"gas", j.to_bytes(4, "big"))
         sig = sphincs.sign(sk, m)
-        assert sphincs.verify(pk, m, sig)
+        hists.append(signature_digit_counts(pk, m, sig))
         word = lambda x: x.ljust(32, bytes(1))
         out += (selector + word(pk[:N]) + word(pk[N:]) + word(m[:32]) + word(m[32:])
                 + (5 * 32).to_bytes(32, "big") + len(sig).to_bytes(32, "big") + sig.ljust(-(-len(sig) // 32) * 32, bytes(1)))
-    return out
+    return out, hists
 
 
 def measure_sample(forge, calldata):
-    """The gas of the verifier on GAS_SAMPLE signatures, of 8 keys: (least, mean, largest)."""
+    """The gas of the verifier on GAS_SAMPLE signatures of 8 keys: (least, mean, largest, upper_bound, base, cost)."""
     import multiprocessing
     per = GAS_SAMPLE // 8
     with multiprocessing.Pool() as pool:
-        sample = b"".join(pool.map(sample_calls, [(bytes([32 + k]) * 32, k * per, per) for k in range(8)]))
-    assert len(sample) == GAS_SAMPLE * calldata
+        parts = pool.map(sample_calls, [(bytes([32 + k]) * 32, k * per, per) for k in range(8)])
+    sample = b"".join(p[0] for p in parts)
+    hists = [h for p in parts for h in p[1]]
+    assert len(sample) == GAS_SAMPLE * calldata and len(hists) == GAS_SAMPLE
     os.makedirs(os.path.join(HERE, "cache"), exist_ok=True)
     data, test = os.path.join(HERE, "cache", "gas_sample.bin"), os.path.join(HERE, "test", "GasSample.t.sol")
     try:
@@ -656,7 +736,8 @@ def measure_sample(forge, calldata):
     assert run.returncode == 0, run.stdout[-3000:] + run.stderr[-3000:]
     gas = [int(x) for x in re.findall(r"sample: execution gas \(call, warm\): (\d+)", run.stdout)]
     assert len(gas) == GAS_SAMPLE, len(gas)
-    return min(gas), round(sum(gas) / len(gas)), max(gas)
+    upper_bound, base, cost = fit_gas_bound(hists, gas)
+    return min(gas), round(sum(gas) / len(gas)), max(gas), upper_bound, base, cost
 
 
 def file_sha256(*path):
@@ -664,8 +745,8 @@ def file_sha256(*path):
 
 
 def measure():
-    """Runs the tests of the verifier and writes gas.json: the verifier's parameters and the gas of a call to it,
-    the largest over the test vectors and GAS_SAMPLE more signatures."""
+    """Runs the tests of the verifier and writes gas.json: the verifier's parameters, the exact worst-case
+    warm-call gas upper bound fitted from GAS_SAMPLE signatures, and the sample statistics."""
     forge = os.environ.get("FORGE", "forge")
     version = subprocess.run([forge, "--version"], capture_output=True, text=True, check=True).stdout.split("\n")[0].split()[-1]
     run = subprocess.run([forge, "test", "-vv", "--match-path", "test/LeanSphincs.t.sol"], cwd=HERE, capture_output=True, text=True)
@@ -675,14 +756,17 @@ def measure():
            for key in ("signature bytes", "calldata bytes", "calldata zero bytes", "execution gas (call, warm)")}
     gas = log["execution gas (call, warm)"]             # one per accepted vector
     assert len(gas) >= 3 and set(log["signature bytes"]) == {sphincs.SIG} and len(set(log["calldata bytes"])) == 1, log
-    least, mean, largest = measure_sample(forge, log["calldata bytes"][0])
+    least, mean, largest, upper_bound, base, cost = measure_sample(forge, log["calldata bytes"][0])
+    assert upper_bound >= max(gas + [largest]), (upper_bound, max(gas + [largest]))
     out = dict(forge=version, solc=solc, verifier="LeanSphincs", n=N, layers=LAYERS[::-1], fors=[K, A], wots=[V, W, T],
                signature_bytes=sphincs.SIG, calldata_bytes=log["calldata bytes"][0],
-               hash_calls=scheme.VERIFY_CALLS, execution_gas=max(gas + [largest]), execution_gas_of_each_vector=gas,
+               hash_calls=scheme.VERIFY_CALLS, execution_gas=upper_bound,
+               execution_gas_model=dict(base=base, digit_costs=cost),
+               execution_gas_of_each_vector=gas,
                execution_gas_sample=dict(signatures=GAS_SAMPLE, least=least, mean=mean, largest=largest),
                verifier_sha256=file_sha256("src", "LeanSphincs.sol"), test_sha256=file_sha256("test", "LeanSphincs.t.sol"),
                calldata_zero_bytes_of_each_vector=log["calldata zero bytes"])
-    print(f"LeanSphincs: {out['execution_gas']} gas, the largest measured (vectors {' '.join(map(str, gas))}; {GAS_SAMPLE} signatures: {least} to {largest}, mean {mean}), {sphincs.SIG} bytes, {scheme.VERIFY_CALLS} hash calls")
+    print(f"LeanSphincs: at most {out['execution_gas']} gas (warm call; vectors {' '.join(map(str, gas))}; {GAS_SAMPLE} signatures: {least} to {largest}, mean {mean}), {sphincs.SIG} bytes, {scheme.VERIFY_CALLS} hash calls")
     open(os.path.join(HERE, "gas.json"), "w").write(json.dumps(out, indent=1) + "\n")
 
 

@@ -20,7 +20,28 @@
  "signature_bytes": 5646,
  "calldata_bytes": 5860,
  "hash_calls": 812,
- "execution_gas": 82106,
+ "execution_gas": 82988,
+ "execution_gas_model": {
+  "base": 84680,
+  "digit_costs": [
+   0,
+   0,
+   0,
+   -1,
+   0,
+   -1,
+   -19,
+   -23,
+   -24,
+   -24,
+   -25,
+   -23,
+   -24,
+   -42,
+   -47,
+   -48
+  ]
+ },
  "execution_gas_of_each_vector": [
   81955,
   81903,
