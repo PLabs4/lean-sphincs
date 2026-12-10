@@ -56,7 +56,7 @@
   "largest": 82106
  },
  "verifier_sha256": "b81c98d5bfe1ce778a52485ce62ae4b9b3b777c2780b799d34b3892286e5fa32",
- "test_sha256": "9cc9b918c310e00d420d7476d249efb54c5a5a5a289511cff33b7a87888667cf",
+ "test_sha256": "99c71c8dc55ba243e942c6f97dfb217f46003772c4278b9440d9b79cb882ef26",
  "calldata_zero_bytes_of_each_vector": [
   170,
   170,
