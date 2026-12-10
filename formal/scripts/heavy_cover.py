@@ -903,7 +903,7 @@ def emit_heavy_cover(b, N, qstart, out_dir, mod_prefix, tag):
         f'    ({ok_chain})',
         f'    tabch_{tag}_0_ok',
         f'    (by decide +kernel)', '',
-        '/-- The heavy cover reaches every budget below  starting at . -/',
+        f'/-- The heavy cover reaches every budget below `2^{D - 1}` starting at `{qstart}`. -/',
         f'theorem covers_{tag}_ok : ForsPotential.checkCoversHD {D} {TOTAL} {b} {FK} {FA} {CUSHION} {N} {qstart} [] [coverh_{tag}_0] = true := by',
         '  simp only [ForsPotential.checkCoversHD, ForsPotential.checkCoversHeavyD, Bool.and_eq_true]',
         f'  exact ⟨coverh_{tag}_0_ok, by decide +kernel⟩', '',

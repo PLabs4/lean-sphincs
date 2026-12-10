@@ -24,7 +24,7 @@ theorem coverh_h28_b20_0_ok : checkCoverHD 144 28 20 16 10 1 340000 555349296772
     tabch_h28_b20_0_ok
     (by decide +kernel)
 
-/-- The heavy cover reaches every budget below  starting at . -/
+/-- The heavy cover reaches every budget below `2^143` starting at `5553492967727470354312102768816222653927345`. -/
 theorem covers_h28_b20_ok : ForsPotential.checkCoversHD 144 28 20 16 10 1 340000 5553492967727470354312102768816222653927345 [] [coverh_h28_b20_0] = true := by
   simp only [ForsPotential.checkCoversHD, ForsPotential.checkCoversHeavyD, Bool.and_eq_true]
   exact ⟨coverh_h28_b20_0_ok, by decide +kernel⟩
