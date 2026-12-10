@@ -27,9 +27,12 @@ fixed top-tree leaves (0x3ffff, 0x2a555, 0x15aaa, 0x20000) using single-leaf key
 exercised as both 0 and 1.
 
 The gas of the verifier is that of a call to it from a contract, the account warm (a cold account adds 2,500):
-every non-early-exit call has constant cost plus a per-digit branch cost in `chain()`, so `--measure` runs it on
-GAS_SAMPLE signatures, fits the exact per-digit costs (verifying zero residual on every sample), and maximizes
-over all valid WOTS+C digit vectors summing to T to obtain the exact worst-case upper bound (gas.json).
+a call whose three digit sums are T has constant cost plus a per-digit branch cost in `chain()`, so `--measure` runs
+it on GAS_SAMPLE signatures, fits the exact per-digit costs (verifying zero residual on every sample), and maximizes
+over all valid WOTS+C digit vectors summing to T to obtain the exact worst-case upper bound (gas.json). Any other
+call stops earlier: at once for another length, and before the chains of the first layer whose sum is not T. So the
+bound holds for every input; `--measure` also checks it on calls whose sum on one layer is the least of
+INVALID_COUNTERS counters (the most chain steps a rejected call could otherwise run).
 """
 
 from fractions import Fraction
@@ -204,8 +207,9 @@ def verifier_source():
 
     The digits of a WOTS+C code are the first 144 bits of its encoding hash (Keccak-256, before any truncation),
     most significant digit first; their sum is taken in lanes over the whole code (`digit_sum4`), which the test
-    checks against a plain sum. `wots` returns the leaf and whether the sum is T; it runs the chains either way,
-    and the main body returns false when the sum is not T. Only the main body halts.
+    checks against a plain sum. `wots` returns the leaf, and returns false from the call when the sum is not T,
+    before any chain: the chains of a code of sum s run 540 - s steps, more than a codeword's 200 when s < T, so
+    running them first would make a rejected call dearer than any accepted one.
 
     The 14 low bytes of the words P and root must be zero: those of the root because the root computed, masked to
     its 18 bytes, is compared with the whole word; those of P by one `shl` in the result. The 28 low bytes of m1
@@ -278,8 +282,7 @@ def verifier_source():
             tree := shr({height}, tree)
             lay := or(or(tail, {layer << 168:#x}), shl(104, tree))
 """
-        layer_code += f"""            let w{layer}, ok{layer} := wots(h, add(p, {at}), or(lay, shl(64, leaf)))
-            if iszero(ok{layer}) {fail}
+        layer_code += f"""            let w{layer} := wots(h, add(p, {at}), or(lay, shl(64, leaf)))
             h := path{height}(w{layer}, leaf, add(p, {at + 4 + N * V}), or(lay, {sphincs.TREE << 96:#x}))
 """
         at += 4 + N * V + N * height
@@ -314,9 +317,9 @@ contract LeanSphincs {{
 {chain_tree(step, last, "h := v")}
             }}
 
-            /// The leaf of the WOTS+C key of address `base` from its signature of `M` at `p`, and whether its
-            /// digits sum to {T}.
-            function wots(M, p, base) -> h, ok {{
+            /// The leaf of the WOTS+C key of address `base` from its signature of `M` at `p`. The call returns
+            /// false, before any chain, if the digits do not sum to {T}.
+            function wots(M, p, base) -> h {{
                 mstore({AW:#04x}, or(base, {sphincs.ENCODING << 96:#x}))
                 mstore({PL:#x}, M)
                 calldatacopy({STEP:#x}, p, 4)
@@ -325,7 +328,7 @@ contract LeanSphincs {{
                 mstore({AW:#04x}, base)
                 {{
                     {fold}
-                    ok := eq({total}, {T})
+                    if iszero(eq({total}, {T})) {fail}
                 }}
 {chains}
                 h := keccak256({LEAF:#x}, {PL + N * V})
@@ -681,6 +684,20 @@ RUN
             emit log_named_uint("sample: execution gas (call, warm)", used);
         }
     }
+
+    function test_invalid() public {
+        bytes memory all = vm.readFileBinary("cache/gas_invalid.bin");
+        bytes memory cd = new bytes(SIZE);
+        for (uint256 off = 0; off < all.length; off += SIZE) {
+            assembly {
+                mcopy(add(cd, 32), add(add(all, 32), off), SIZE)
+            }
+            run(cd);                                   // warms the account
+            (bool ok, uint256 used) = run(cd);
+            require(!ok, "a signature whose digits do not sum to the target is accepted");
+            emit log_named_uint("invalid: execution gas (call, warm)", used);
+        }
+    }
 }
 """
 
@@ -760,46 +777,89 @@ def fit_gas_bound(counts_list, gas_list):
     return upper_bound, base, cost
 
 
+def call(pk, m, sig):
+    """The call verify(P, root, m0, m1, sig), ABI-encoded."""
+    word = lambda x: x.ljust(32, bytes(1))
+    return (H(b"verify(bytes32,bytes32,bytes32,bytes32,bytes)")[:4] + word(pk[:N]) + word(pk[N:]) + word(m[:32]) + word(m[32:])
+            + (5 * 32).to_bytes(32, "big") + len(sig).to_bytes(32, "big") + sig.ljust(-(-len(sig) // 32) * 32, bytes(1)))
+
+
 def sample_calls(job):
     """The calls verify(P, root, m0, m1, sig) of `count` signatures of the key of seed `seed`, ABI-encoded,
     together with each signature's WOTS+C digit histogram."""
     seed, first, count = job
     pk, sk = sphincs.keygen(seed, sphincs.STANDARD)
-    selector, out, hists = H(b"verify(bytes32,bytes32,bytes32,bytes32,bytes)")[:4], b"", []
+    out, hists = b"", []
     for j in range(first, first + count):
         m = message(b"gas", j.to_bytes(4, "big"))
         sig = sphincs.sign(sk, m)
         hists.append(signature_digit_counts(pk, m, sig))
-        word = lambda x: x.ljust(32, bytes(1))
-        out += (selector + word(pk[:N]) + word(pk[N:]) + word(m[:32]) + word(m[32:])
-                + (5 * 32).to_bytes(32, "big") + len(sig).to_bytes(32, "big") + sig.ljust(-(-len(sig) // 32) * 32, bytes(1)))
+        out += call(pk, m, sig)
     return out, hists
 
 
+INVALID_COUNTERS = 2**16    # the counters searched for the least digit sum
+
+
+def invalid_calls(seed):
+    """For each layer, the call of a valid signature whose one-time signature on that layer is given, in place of
+    its counter, the one of the first INVALID_COUNTERS whose digits sum least: the layers below pass, and that
+    layer's sum, below T, leaves its chains 540 - sum steps (a codeword's run 200). The verifier rejects each."""
+    pk, sk = sphincs.keygen(seed, sphincs.STANDARD)
+    P, root = pk[:N], pk[N:]
+    m = message(b"invalid", bytes(1))
+    sig = sphincs.sign(sk, m)
+    index, indices = sphincs.digest(sig[:N], P, root, m)
+    at = N + K * (A + 1) * N
+    M = sphincs.fors_pk_from_sig(P, *sphincs.position(index, 0), indices, sig[N:at])
+    out = b""
+    for layer, height in enumerate(LAYERS):
+        tree, leaf = sphincs.position(index, layer)
+        total = lambda c: sum(sphincs.digits(P, layer, tree, leaf, M, sphincs.be32(c)))
+        c = min(range(INVALID_COUNTERS), key=total)
+        assert total(c) < T
+        bad = sig[:at] + sphincs.be32(c) + sig[at + 4:]
+        assert not sphincs.verify(pk, m, bad)
+        out += call(pk, m, bad)
+        wots = sig[at:at + 4 + V * N]
+        M = sphincs.wots_pk_from_sig(P, layer, tree, leaf, M, wots)
+        at += len(wots)
+        M = sphincs.climb(M, leaf, sphincs.chunks(sig[at:at + height * N], N), sphincs.tree_node(P, layer, tree))
+        at += height * N
+    assert M == root
+    return out
+
+
 def measure_sample(forge, calldata):
-    """The gas of the verifier on GAS_SAMPLE signatures of 8 keys: (least, mean, largest, upper_bound, base, cost)."""
+    """The gas of the verifier on GAS_SAMPLE signatures of 8 keys and on the calls of `invalid_calls`: (least, mean,
+    largest, upper_bound, base, cost, the gas of each invalid call)."""
     import multiprocessing
     per = GAS_SAMPLE // 8
     with multiprocessing.Pool() as pool:
+        invalid = pool.apply_async(invalid_calls, (bytes([40]) * 32,))
         parts = pool.map(sample_calls, [(bytes([32 + k]) * 32, k * per, per) for k in range(8)])
+        invalid = invalid.get()
     sample = b"".join(p[0] for p in parts)
     hists = [h for p in parts for h in p[1]]
-    assert len(sample) == GAS_SAMPLE * calldata and len(hists) == GAS_SAMPLE
+    assert len(sample) == GAS_SAMPLE * calldata and len(hists) == GAS_SAMPLE and len(invalid) == len(LAYERS) * calldata
     os.makedirs(os.path.join(HERE, "cache"), exist_ok=True)
-    data, test = os.path.join(HERE, "cache", "gas_sample.bin"), os.path.join(HERE, "test", "GasSample.t.sol")
+    data, bad, test = (os.path.join(HERE, "cache", "gas_sample.bin"), os.path.join(HERE, "cache", "gas_invalid.bin"),
+                       os.path.join(HERE, "test", "GasSample.t.sol"))
     try:
         open(data, "wb").write(sample)
+        open(bad, "wb").write(invalid)
         open(test, "w").write(SAMPLE_TEST.replace("RUN", RUN).replace("SIZE", str(calldata)))
         run = subprocess.run([forge, "test", "-vv", "--match-path", "test/GasSample.t.sol"], cwd=HERE, capture_output=True, text=True)
     finally:
-        for path in (data, test):
+        for path in (data, bad, test):
             if os.path.exists(path):
                 os.remove(path)
     assert run.returncode == 0, run.stdout[-3000:] + run.stderr[-3000:]
     gas = [int(x) for x in re.findall(r"sample: execution gas \(call, warm\): (\d+)", run.stdout)]
-    assert len(gas) == GAS_SAMPLE, len(gas)
+    rejected = [int(x) for x in re.findall(r"invalid: execution gas \(call, warm\): (\d+)", run.stdout)]
+    assert len(gas) == GAS_SAMPLE and len(rejected) == len(LAYERS), (len(gas), len(rejected))
     upper_bound, base, cost = fit_gas_bound(hists, gas)
-    return min(gas), round(sum(gas) / len(gas)), max(gas), upper_bound, base, cost
+    return min(gas), round(sum(gas) / len(gas)), max(gas), upper_bound, base, cost, rejected
 
 
 def file_sha256(*path):
@@ -818,17 +878,19 @@ def measure():
            for key in ("signature bytes", "calldata bytes", "calldata zero bytes", "execution gas (call, warm)")}
     gas = log["execution gas (call, warm)"]             # one per accepted vector
     assert len(gas) >= 3 and set(log["signature bytes"]) == {sphincs.SIG} and len(set(log["calldata bytes"])) == 1, log
-    least, mean, largest, upper_bound, base, cost = measure_sample(forge, log["calldata bytes"][0])
+    least, mean, largest, upper_bound, base, cost, rejected = measure_sample(forge, log["calldata bytes"][0])
     assert upper_bound >= max(gas + [largest]), (upper_bound, max(gas + [largest]))
+    assert upper_bound >= max(rejected), f"calls whose digit sum on layer 0, 1 or 2 is not {T} take {rejected} gas, above the bound {upper_bound}"
     out = dict(forge=version, solc=solc, verifier="LeanSphincs", n=N, layers=LAYERS[::-1], fors=[K, A], wots=[V, W, T],
                signature_bytes=sphincs.SIG, calldata_bytes=log["calldata bytes"][0],
                hash_calls=scheme.VERIFY_CALLS, execution_gas=upper_bound,
                execution_gas_model=dict(base=base, digit_costs=cost),
                execution_gas_of_each_vector=gas,
                execution_gas_sample=dict(signatures=GAS_SAMPLE, least=least, mean=mean, largest=largest),
+               execution_gas_of_invalid_digit_sums=dict(counters=INVALID_COUNTERS, of_each_layer=rejected),
                verifier_sha256=file_sha256("src", "LeanSphincs.sol"), test_sha256=file_sha256("test", "LeanSphincs.t.sol"),
                calldata_zero_bytes_of_each_vector=log["calldata zero bytes"])
-    print(f"LeanSphincs: at most {out['execution_gas']} gas (warm call; vectors {' '.join(map(str, gas))}; {GAS_SAMPLE} signatures: {least} to {largest}, mean {mean}), {sphincs.SIG} bytes, {scheme.VERIFY_CALLS} hash calls")
+    print(f"LeanSphincs: at most {out['execution_gas']} gas (warm call; vectors {' '.join(map(str, gas))}; {GAS_SAMPLE} signatures: {least} to {largest}, mean {mean}; digit sum not {T} on layer 0, 1, 2: {' '.join(map(str, rejected))}), {sphincs.SIG} bytes, {scheme.VERIFY_CALLS} hash calls")
     open(os.path.join(HERE, "gas.json"), "w").write(json.dumps(out, indent=1) + "\n")
 
 

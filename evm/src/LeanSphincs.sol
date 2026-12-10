@@ -263,9 +263,9 @@ contract LeanSphincs {
                 h := v
             }
 
-            /// The leaf of the WOTS+C key of address `base` from its signature of `M` at `p`, and whether its
-            /// digits sum to 340.
-            function wots(M, p, base) -> h, ok {
+            /// The leaf of the WOTS+C key of address `base` from its signature of `M` at `p`. The call returns
+            /// false, before any chain, if the digits do not sum to 340.
+            function wots(M, p, base) -> h {
                 mstore(0x08, or(base, 0x7000000000000000000000000))
                 mstore(0x28, M)
                 calldatacopy(0x3a, p, 4)
@@ -276,7 +276,7 @@ contract LeanSphincs {
                     let d := shr(112, digits)
                     d := add(and(d, 0xf0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f), and(shr(4, d), 0xf0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f))
                     d := add(and(d, 0xff00ff00ff00ff00ff00ff00ff00ff00ff), and(shr(8, d), 0xff00ff00ff00ff00ff00ff00ff00ff00ff))
-                    ok := eq(and(shr(128, mul(d, 0x100010001000100010001000100010001)), 0xffff), 340)
+                    if iszero(eq(and(shr(128, mul(d, 0x100010001000100010001000100010001)), 0xffff), 340)) { mstore(0, 0) return(0, 32) }
                 }
                 {
                     mstore(0x23, 0x0)
@@ -634,20 +634,17 @@ contract LeanSphincs {
             mstore(0x184, fors(or(0x3800, and(shr(106, d0), 0x3ff)), base, add(p, 2790)))
             mstore(0x196, fors(or(0x3c00, and(shr(96, d0), 0x3ff)), base, add(p, 2988)))
             let h := keccak256(0x60, 328)
-            let w0, ok0 := wots(h, add(p, 3186), or(lay, shl(64, leaf)))
-            if iszero(ok0) { mstore(0, 0) return(0, 32) }
+            let w0 := wots(h, add(p, 3186), or(lay, shl(64, leaf)))
             h := path5(w0, leaf, add(p, 3838), or(lay, 0x2000000000000000000000000))
             leaf := and(tree, 0x1f)
             tree := shr(5, tree)
             lay := or(or(tail, 0x1000000000000000000000000000000000000000000), shl(104, tree))
-            let w1, ok1 := wots(h, add(p, 3928), or(lay, shl(64, leaf)))
-            if iszero(ok1) { mstore(0, 0) return(0, 32) }
+            let w1 := wots(h, add(p, 3928), or(lay, shl(64, leaf)))
             h := path5(w1, leaf, add(p, 4580), or(lay, 0x2000000000000000000000000))
             leaf := and(tree, 0x3ffff)
             tree := shr(18, tree)
             lay := or(or(tail, 0x2000000000000000000000000000000000000000000), shl(104, tree))
-            let w2, ok2 := wots(h, add(p, 4670), or(lay, shl(64, leaf)))
-            if iszero(ok2) { mstore(0, 0) return(0, 32) }
+            let w2 := wots(h, add(p, 4670), or(lay, shl(64, leaf)))
             h := path18(w2, leaf, add(p, 5322), or(lay, 0x2000000000000000000000000))
             mstore(0, and(eq(and(h, 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000), root), iszero(or(shl(144, P), shl(32, m1)))))
             return(0, 32)

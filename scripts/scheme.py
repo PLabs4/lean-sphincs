@@ -162,8 +162,8 @@ CALLDATA = CALLDATA_HEAD + -(-SIZE // 32) * 32
 
 
 def execution_gas():
-    """The exact worst-case gas of one verification, called from a contract with the account warm (add 2,500
-    for a cold call): computed by `evm/gen.py --measure` (evm/gas.json)."""
+    """The exact worst-case gas of one verification, over every input, called from a contract with the account
+    warm (add 2,500 for a cold call): computed by `evm/gen.py --measure` (evm/gas.json)."""
     return json.load(open(os.path.join(HERE, "..", "evm", "gas.json")))["execution_gas"]
 
 
@@ -175,7 +175,7 @@ def main():
           f"FORS {FORS_TREES}x{FORS_HEIGHT}, WOTS+C {CHAINS} chains of length {CHAIN_LENGTH}, T = {TARGET_SUM} "
           f"({TRIES:,.0f} counters expected)")
     print(f"signature {SIZE:,} bytes; verification {VERIFY} Keccak-f permutations in {VERIFY_CALLS} hash calls")
-    print(f"EVM: calldata {CALLDATA:,} bytes, execution at most {execution_gas():,} gas (warm call; add 2,500 for a cold one)")
+    print(f"EVM: calldata {CALLDATA:,} bytes, execution at most {execution_gas():,} gas for any input (warm call; add 2,500 for a cold one)")
     for p in PROFILES:
         b = p["kept"]
         print(f"{p['name']}, 2^{b} top leaves: {LIMITS[b]:,} signatures at {BITS} bits (proved in Lean); "

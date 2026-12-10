@@ -20,9 +20,9 @@
  "signature_bytes": 5646,
  "calldata_bytes": 5860,
  "hash_calls": 812,
- "execution_gas": 82988,
+ "execution_gas": 82952,
  "execution_gas_model": {
-  "base": 84680,
+  "base": 84644,
   "digit_costs": [
    0,
    0,
@@ -43,23 +43,31 @@
   ]
  },
  "execution_gas_of_each_vector": [
-  81955,
-  81903,
-  81894,
-  81985,
-  82018,
-  81915,
-  81998,
-  81881,
-  81843
+  81919,
+  81867,
+  81858,
+  81949,
+  81982,
+  81879,
+  81962,
+  81845,
+  81807
  ],
  "execution_gas_sample": {
   "signatures": 1000,
-  "least": 81750,
-  "mean": 81924,
-  "largest": 82106
+  "least": 81714,
+  "mean": 81888,
+  "largest": 82070
  },
- "verifier_sha256": "b81c98d5bfe1ce778a52485ce62ae4b9b3b777c2780b799d34b3892286e5fa32",
+ "execution_gas_of_invalid_digit_sums": {
+  "counters": 65536,
+  "of_each_layer": [
+   23759,
+   42656,
+   61589
+  ]
+ },
+ "verifier_sha256": "f12b0f0beafafae0b6d71f5877da4e96ccd5dbb5e083c8f817e3e257221bf50e",
  "test_sha256": "7193dfb27fa6d479f19f80003ab0552a952334de1348d550fc6a283aaf4e979e",
  "calldata_zero_bytes_of_each_vector": [
   170,
