@@ -46,7 +46,8 @@
   81955,
   81903,
   81894,
-  81985
+  81985,
+  82018
  ],
  "execution_gas_sample": {
   "signatures": 1000,
@@ -55,11 +56,12 @@
   "largest": 82106
  },
  "verifier_sha256": "b81c98d5bfe1ce778a52485ce62ae4b9b3b777c2780b799d34b3892286e5fa32",
- "test_sha256": "3b1550b483157528bca0d1b9df81d69626be39ced86417a2204be72a71324ed8",
+ "test_sha256": "9cc9b918c310e00d420d7476d249efb54c5a5a5a289511cff33b7a87888667cf",
  "calldata_zero_bytes_of_each_vector": [
   170,
   170,
   159,
+  163,
   163
  ]
 }

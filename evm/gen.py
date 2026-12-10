@@ -15,13 +15,15 @@ code). The public key P || root is two words, P and the root at the start of the
 zero; the message is two words, m0 its bytes 0 to 31 and m1 its bytes 32 to 35 at the start of their word, whose 28
 low bytes must be zero: a key and a message have one encoding. A bad signature gives false; bad calldata reverts.
 
-test/LeanSphincs.t.sol is a Foundry test. It checks valid signatures, of two keys and two messages each, logs the
-gas of one verification, and checks that tampered calls are rejected: a bit of every byte of the signature, every
-bit of the key, the message and the counters, other lengths, signatures whose bottom one-time key signs at a sum
-one below and one above the target, and signatures made for a root that differs in one bit, a bit in each of its
-bytes. It also checks the verifier's sum of the digits of a WOTS+C code against a plain sum, on edge patterns. The
-keys are of the standard profile, whose signer keeps the first 2^10 leaves of the top tree (a verifier does not
-depend on the profile): every signature lands in those leaves, so the high bits of its index are zero.
+test/LeanSphincs.t.sol is a Foundry test. It checks valid signatures, of two keys and two messages each, and one
+whose bottom one-time key signs at the second counter whose digits sum to the target (the signer takes the first; a
+verifier accepts any), logs the gas of one verification, and checks that tampered calls are rejected: a bit of every
+byte of the signature, every bit of the key, the message and the counters, other lengths, signatures whose bottom
+one-time key signs at a sum one below and one above the target, and signatures made for a root that differs in one
+bit, a bit in each of its bytes. It also checks the verifier's sum of the digits of a WOTS+C code against a plain
+sum, on edge patterns. The keys are of the standard profile, whose signer keeps the first 2^10 leaves of the top
+tree (a verifier does not depend on the profile): every signature lands in those leaves, so the high bits of its
+index are zero.
 
 The gas of the verifier is that of a call to it from a contract, the account warm (a cold account adds 2,500):
 every non-early-exit call has constant cost plus a per-digit branch cost in `chain()`, so `--measure` runs it on
@@ -567,14 +569,27 @@ def sources():
     at = N + K * (A + 1) * N                    # where the bottom one-time signature starts
     M = sphincs.fors_pk_from_sig(P, tree, leaf, indices, sig[N:at])
     starts = sphincs.wots_secrets(P, S, 0, tree, leaf)
-    for name, total in (("below", T - 1), ("above", T + 1)):
-        c = 0
+
+    def resigned(total, c):
+        """The valid signature, its bottom WOTS+C signature made again at the first counter from `c` whose digits
+        sum to `total`."""
         while sum(x := sphincs.digits(P, 0, tree, leaf, M, sphincs.be32(c))) != total:
             c += 1
         wots = sphincs.be32(c) + b"".join(sphincs.chain(P, 0, tree, leaf, i, starts[i], 0, x[i]) for i in range(V))
-        off_sum = sig[:at] + wots + sig[at + len(wots):]
+        return sig[:at] + wots + sig[at + len(wots):]
+
+    assert resigned(T, 0) == sig                # the signer's counter is the least that reaches the target
+    for name, total in (("below", T - 1), ("above", T + 1)):
+        off_sum = resigned(total, 0)
         assert not sphincs.verify(pk, m, off_sum) and len(off_sum) == sphincs.SIG
         rejected.append(("python_sum_" + name, pk, m, off_sum))
+    # Accepted, of the same key and message: the bottom one-time key signs at the target sum, at the next counter
+    # after the signer's that reaches it. The signer takes the least such counter, but the verifier checks only the
+    # sum: a verifier that demands the least rejects a valid signature.
+    second = resigned(T, int.from_bytes(sig[at:at + 4], "big") + 1)
+    before = calls
+    assert second != sig and sphincs.verify(pk, m, second) and calls - before == scheme.VERIFY_CALLS
+    vectors.append(("python_second_counter", pk, m, second))
     # The key (P, the root with one bit flipped), signed as that key (the digest takes the other root), which only
     # the comparison with the root rejects: a bit in every byte of the root, and its last.
     for bit in sorted({8 * byte + byte % 8 for byte in range(N)} | {8 * N - 1}):
