@@ -1,15 +1,15 @@
-# Lean4 proof
+# Lean4 proofs
 
-To review the result, read the following three folders.
+To review the formally verified proofs, read the following three folders:
 
 | Folder | Content |
 |---|---|
-| [`Statements/`](Statements) | The high-level theorems (see below), of LeanSphincs. |
+| [`Statements/`](Statements) | The high-level theorems (see below) of LeanSPHINCS. |
 | [`Model/`](Model) | The random permutation model, what a signature scheme is, correctness, strong unforgeability, the costs of the honest parties. |
 | [`Scheme/`](Scheme) | The specification of leanSPHINCS, and the specs of Keccak-f, Keccak-256 and SHAKE256 (`Keccak.lean`, `Shake.lean`). |
 
-The proofs run on another form of the scheme (`Proof/Generic/`); `Proof/Spec/` proves that it is the scheme of
-`Scheme/Spec.lean` under the byte encoding of keys, messages and signatures.
+Reviewing `Statements/` and `Model/` shows that there is a scheme with the properties of the theorems. Reviewing
+`Scheme/` tells you which scheme that is.
 
 ## Theorems
 
