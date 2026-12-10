@@ -21,9 +21,10 @@ verifier accepts any), logs the gas of one verification, and checks that tampere
 byte of the signature, every bit of the key, the message and the counters, other lengths, signatures whose
 one-time key on each layer signs at a sum one below and one above the target, and signatures made for a root that
 differs in one bit, a bit in each of its bytes. It also checks the verifier's sum of the digits of a WOTS+C code
-against a plain sum, on edge patterns. The keys are of the standard profile, whose signer keeps the first 2^10 leaves
-of the top tree (a verifier does not depend on the profile): every signature lands in those leaves, so the high bits
-of its index are zero.
+against a plain sum, on edge patterns. The standard-profile keys keep only the first 2^10 leaves of the top tree (a
+verifier does not depend on the profile), so bits 10 to 17 of their top leaf are zero; four additional vectors sign at
+fixed top-tree leaves (0x3ffff, 0x2a555, 0x15aaa, 0x20000) using single-leaf keys so every bit of the top leaf is
+exercised as both 0 and 1.
 
 The gas of the verifier is that of a call to it from a contract, the account warm (a cold account adds 2,500):
 every non-early-exit call has constant cost plus a per-digit branch cost in `chain()`, so `--measure` runs it on
@@ -606,6 +607,43 @@ def sources():
         forged = sphincs.sign((S, P, prf, other, b, kept, surrogates), m)
         assert not sphincs.verify(P + other, m, forged)
         rejected.append(("python_root_bit%d" % bit, P + other, m, forged))
+
+    # Accepted: single-leaf top-tree keys at fixed top-tree leaves >= 2^10 (standard keys only use leaves < 2^10,
+    # leaving bits 10-17 always 0). Together these exercise every bit 10-17 as both 0 and 1.
+    S_top = bytes([11]) * 32
+    o = sphincs.shake256(sphincs.TAG + bytes(6) + bytes([sphincs.AUTOMATED]) + sphincs.adrs(0, 0, sphincs.KEYS) + S_top, N + 32)
+    P_top, prf_top = o[:N], o[N:]
+    surrogates_top = sphincs.secrets(P_top, S_top, LAYERS[2], sphincs.adrs(2, 0, sphincs.SURROGATE))
+    mod, mask = 2**(8 * N), (1 << LAYERS[2]) - 1
+    for target in (0x3ffff, 0x2a555, 0x15aaa, 0x20000):
+        m_top = message(b"top", target.to_bytes(4, "big"))
+        root_top = sphincs.climb(sphincs.wots_pk(P_top, S_top, 2, 0, target), target, surrogates_top, sphincs.tree_node(P_top, 2, 0))
+        pk_top = P_top + root_top
+        suffix = P_top + root_top + sphincs.FRAME + m_top
+        R0 = int.from_bytes(H(prf_top + P_top + sphincs.FRAME + m_top)[:N], "big")
+        i = 0
+        while True:
+            R = ((R0 + i) % mod).to_bytes(N, "big")
+            if ((int.from_bytes(H(R + suffix)[20:23], "big") >> LAYERS[1]) & mask) == target:
+                break
+            i += 1
+        index, indices = sphincs.digest(R, P_top, root_top, m_top)
+        assert sphincs.position(index, 2) == (0, target)
+        M, fors = sphincs.fors_sign(P_top, S_top, *sphincs.position(index, 0), indices)
+        sig_top = R + fors
+        for layer in range(3):
+            tree, leaf = sphincs.position(index, layer)
+            sig_top += sphincs.wots_sign(P_top, S_top, layer, tree, leaf, M)
+            if layer < 2:
+                levels = sphincs.merkle([sphincs.wots_pk(P_top, S_top, layer, tree, j) for j in range(2**LAYERS[layer])],
+                                        sphincs.tree_node(P_top, layer, tree))
+                path, M = [levels[z][(leaf >> z) ^ 1] for z in range(LAYERS[layer])], levels[-1][0]
+            else:
+                path = surrogates_top
+            sig_top += b"".join(path)
+        before = calls
+        assert sphincs.verify(pk_top, m_top, sig_top) and calls - before == scheme.VERIFY_CALLS
+        vectors.append(("python_top_leaf_%05x" % target, pk_top, m_top, sig_top))
 
     return verifier_source(), test_source(vectors, rejected)
 
