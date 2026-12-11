@@ -596,6 +596,15 @@ def sources():
             before = calls
             assert second != sig and sphincs.verify(pk, m, second) and calls - before == scheme.VERIFY_CALLS
             vectors.append(("python_second_counter", pk, m, second))
+            # And at the first counter from 0xfedcba98 that reaches it, whose four bytes are distinct and not 0. The
+            # counters of the other vectors are below 2^16: their two high bytes are 0, so a verifier that swaps those
+            # two bytes passes the other tests, the tampering included.
+            spread = resigned(T, 0xfedcba98)
+            counter = spread[at:at + 4]
+            before = calls
+            assert len(set(counter)) == 4 and 0 not in counter
+            assert sphincs.verify(pk, m, spread) and calls - before == scheme.VERIFY_CALLS
+            vectors.append(("python_counter_" + counter.hex(), pk, m, spread))
         wots = sig[at:at + 4 + V * N]
         M = sphincs.wots_pk_from_sig(P, layer, tree, leaf, M, wots)
         assert M is not None

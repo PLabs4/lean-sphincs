@@ -43,6 +43,7 @@
   ]
  },
  "execution_gas_of_each_vector": [
+  81977,
   81919,
   81867,
   81858,
@@ -68,8 +69,9 @@
   ]
  },
  "verifier_sha256": "f12b0f0beafafae0b6d71f5877da4e96ccd5dbb5e083c8f817e3e257221bf50e",
- "test_sha256": "7193dfb27fa6d479f19f80003ab0552a952334de1348d550fc6a283aaf4e979e",
+ "test_sha256": "99dcd73810fea1e872decee78fec5b56ed32525eda7f4eb3f33c34e5305abcb7",
  "calldata_zero_bytes_of_each_vector": [
+  160,
   170,
   170,
   159,
