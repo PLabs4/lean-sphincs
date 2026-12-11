@@ -6,7 +6,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent
-OUT = ROOT / "leansphincs-automated-keygen.png"
+OUT = ROOT / "automated-pq-wallet-generation.png"
 LOGOS = {
     "ethereum": ROOT / "logos" / "ethereum.png",
     "zcash": ROOT / "logos" / "zcash.png",

@@ -21,4 +21,4 @@ python3 render_keygen_figure.py
 ```
 
 Recorded output from the Apple M4 Pro runs is in [results](results/).
-The rendered comparison figure is [leansphincs-automated-keygen.png](leansphincs-automated-keygen.png).
+The rendered comparison figure is [automated-pq-wallet-generation.png](automated-pq-wallet-generation.png).
