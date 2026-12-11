@@ -12,22 +12,20 @@ function writeSeed(seed) {
   new Uint8Array(api.memory.buffer, api.seed_ptr(), 32).set(seed);
 }
 
-function randomSeed() {
-  const seed = new Uint8Array(32);
-  crypto.getRandomValues(seed);
-  return seed;
+function writePublic(p) {
+  new Uint8Array(api.memory.buffer, api.public_ptr(), 18).set(p);
 }
 
 async function load() {
-  const response = await fetch(new URL("public-test.wasm?v=19", self.location.href));
+  const response = await fetch(new URL("public-test.wasm?v=20", self.location.href));
   if (!response.ok) throw new Error("Could not load the generation program");
   const { instance } = await WebAssembly.instantiate(await response.arrayBuffer(), {});
   api = instance.exports;
   if (api.keccak_empty_ok() !== 1) throw new Error("Hash implementation check failed");
 }
 
-function generateEoa() {
-  writeSeed(randomSeed());
+function generateEoa(seed) {
+  writeSeed(seed);
   const started = performance.now();
   const ok = api.eoa_generate() === 1;
   const elapsed = performance.now() - started;
@@ -39,70 +37,70 @@ function generateEoa() {
   };
 }
 
-function generatedKeyOk(finished, pk) {
-  return finished && pk.length === 36 && pk.some((byte) => byte !== 0);
-}
-
 self.onmessage = async (event) => {
   const message = event.data;
+  const reply = (payload, transfer) => {
+    self.postMessage({ ...payload, requestId: message.requestId, jobId: message.jobId }, transfer || []);
+  };
   try {
     if (message.type === "init") {
       await load();
-      self.postMessage({ type: "ready" });
+      self.postMessage({ type: "ready", role: message.role || "worker" });
       return;
     }
-    if (message.type !== "run") return;
-
-    self.postMessage({ type: "stage", label: "Generating EOA" });
-    const eoa = generateEoa();
-    self.postMessage({ type: "result", kind: "eoa", ...eoa });
-
-    self.postMessage({ type: "stage", label: "Generating PQA-Standard" });
-    writeSeed(randomSeed());
-    if (api.keygen_start(10) !== 1) throw new Error("PQA-Standard could not start");
-    const stdTotal = api.keygen_total();
-    let stdStarted = performance.now();
-    let done = 0;
-    while (done < stdTotal) {
-      done = api.keygen_step(32);
-      self.postMessage({ type: "progress", label: "PQA-Standard", done, total: stdTotal });
+    if (message.type === "eoa") {
+      reply({ type: "eoa", ...generateEoa(message.seed) });
+      return;
     }
-    const stdOk = api.keygen_finish() === 1;
-    const stdElapsed = performance.now() - stdStarted;
-    const stdPk = read(api.pk_ptr(), 36);
-    self.postMessage({
-      type: "result",
-      kind: "std",
-      ok: generatedKeyOk(stdOk, stdPk),
-      elapsed: stdElapsed,
-      id: hex(stdPk),
-    });
-
-    self.postMessage({ type: "stage", label: "Generating PQA-Automated" });
-    writeSeed(randomSeed());
-    if (api.keygen_start(18) !== 1) throw new Error("PQA-Automated could not start");
-    const autoTotal = api.keygen_total();
-    const autoStarted = performance.now();
-    done = 0;
-    while (done < autoTotal) {
-      done = api.keygen_step(64);
-      if (done === autoTotal || done % 2048 === 0) {
-        self.postMessage({ type: "progress", label: "PQA-Automated", done, total: autoTotal });
+    if (message.type === "prepare") {
+      writeSeed(message.seed);
+      if (api.prepare_kind(message.kind, message.b) !== 1) {
+        throw new Error("Key generation could not start");
       }
+      reply({ type: "prepared", p: read(api.public_ptr(), 18) });
+      return;
     }
-    const autoOk = api.keygen_finish() === 1;
-    const autoElapsed = performance.now() - autoStarted;
-    const autoPk = read(api.pk_ptr(), 36);
-    self.postMessage({
-      type: "result",
-      kind: "auto",
-      ok: generatedKeyOk(autoOk, autoPk),
-      elapsed: autoElapsed,
-      id: hex(autoPk),
-    });
-
-    self.postMessage({ type: "done" });
+    if (message.type === "leaves") {
+      writeSeed(message.seed);
+      writePublic(message.p);
+      const pieces = [];
+      let produced = 0;
+      for (let at = message.start; at < message.end; ) {
+        const count = Math.min(32, message.end - at);
+        const ptr = api.compute_leaves(message.kind, at, count);
+        pieces.push(read(ptr, count * 18));
+        produced += count;
+        at += count;
+        self.postMessage({ type: "chunk", jobId: message.jobId, requestId: message.requestId, count });
+      }
+      const bytes = new Uint8Array(produced * 18);
+      let offset = 0;
+      pieces.forEach((piece) => {
+        bytes.set(piece, offset);
+        offset += piece.length;
+      });
+      reply({ type: "leaves", start: message.start, bytes }, [bytes.buffer]);
+      return;
+    }
+    if (message.type === "finish") {
+      writeSeed(message.seed);
+      writePublic(message.p);
+      const ptr = api.store_ptr(message.leaves.length);
+      new Uint8Array(api.memory.buffer, ptr, message.leaves.length).set(message.leaves);
+      const ok = api.finish_stored(message.kind, message.b) === 1;
+      const pk = read(api.pk_ptr(), 36);
+      reply({
+        type: "finished",
+        ok: ok && pk.length === 36 && pk.some((byte) => byte !== 0),
+        id: hex(pk),
+      });
+    }
   } catch (error) {
-    self.postMessage({ type: "error", message: error && error.message ? error.message : String(error) });
+    self.postMessage({
+      type: "error",
+      requestId: message.requestId,
+      jobId: message.jobId,
+      message: error && error.message ? error.message : String(error),
+    });
   }
 };

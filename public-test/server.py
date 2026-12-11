@@ -103,7 +103,15 @@ def clean_record(payload):
         record[field] = text
     if record["end"] not in ("Desktop", "Mobile"):
         return None
-    if record["profile"] not in ("EOA", "PQA-Standard", "PQA-Automated"):
+    if record["profile"] not in (
+        "EOA",
+        "PQA-Standard",
+        "PQA-Automated",
+        "PQA-Standard base",
+        "PQA-Automated base",
+        "PQA-Standard Blake2",
+        "PQA-Automated Blake2",
+    ):
         return None
     if record["result"] not in ("Success", "Failed"):
         return None
@@ -112,14 +120,24 @@ def clean_record(payload):
     participant = str(payload.get("participantId", "")).strip()
     if participant and (len(participant) > 64 or not all(ch.isalnum() or ch == "-" for ch in participant)):
         return None
+    wallet = str(payload.get("walletAddress", "") or "").strip()
+    if wallet:
+        if len(wallet) != 42 or not wallet.startswith("0x") or any(ch not in "0123456789abcdefABCDEF" for ch in wallet[2:]):
+            return None
+        wallet = wallet.lower()
+    wallet_name = str(payload.get("walletName", "") or "").strip()
+    if len(wallet_name) > 80:
+        return None
     record["participantId"] = participant
+    record["walletAddress"] = wallet
+    record["walletName"] = wallet_name if wallet else ""
     record["id"] = uuid.uuid4().hex
     record["time"] = datetime.now(timezone.utc).isoformat()
     return record
 
 
 def public_record(record):
-    return {key: value for key, value in record.items() if key != "participantId"}
+    return {key: value for key, value in record.items() if key not in ("participantId", "walletAddress", "walletName")}
 
 
 def participant_count(records):
@@ -144,7 +162,11 @@ def history_page(query):
         limit = int((query.get("limit") or [str(PAGE_SIZE)])[0])
     except ValueError:
         limit = PAGE_SIZE
-    limit = min(100, max(1, limit))
+    if (query.get("all") or [""])[0] == "1":
+        limit = MAX_RECORDS
+        offset = 0
+    else:
+        limit = min(100, max(1, limit))
     with lock:
         records = list(history)
         participants = participant_count(history)
@@ -187,6 +209,8 @@ def share_params(query):
         "eoa": share_value(query, "eoa"),
         "std": share_value(query, "std"),
         "auto": share_value(query, "auto"),
+        "stdBlake": share_value(query, "stdBlake", ""),
+        "autoBlake": share_value(query, "autoBlake", ""),
         "device": share_value(query, "device", "", 140),
     }
 
@@ -194,7 +218,7 @@ def share_params(query):
 def share_query(params):
     return "&".join(
         "%s=%s" % (key, quote(params[key], safe=""))
-        for key in ("eoa", "std", "auto", "device")
+        for key in ("eoa", "std", "auto", "stdBlake", "autoBlake", "device")
         if params.get(key)
     )
 
@@ -203,7 +227,7 @@ def clean_share(payload):
     if not isinstance(payload, dict):
         return None
     params = {}
-    for key, limit in (("eoa", 90), ("std", 90), ("auto", 90), ("device", 140)):
+    for key, limit in (("eoa", 90), ("std", 90), ("auto", 90), ("stdBlake", 90), ("autoBlake", 90), ("device", 140)):
         value = payload.get(key, "")
         if value is None:
             value = ""
@@ -225,6 +249,8 @@ def store_share(params):
             "eoa": params["eoa"],
             "std": params["std"],
             "auto": params["auto"],
+            "stdBlake": params.get("stdBlake") or "",
+            "autoBlake": params.get("autoBlake") or "",
             "device": params["device"],
             "time": datetime.now(timezone.utc).isoformat(),
         }
@@ -255,6 +281,8 @@ def share_from_token(token):
             "eoa": item.get("eoa") or "—",
             "std": item.get("std") or "—",
             "auto": item.get("auto") or "—",
+            "stdBlake": item.get("stdBlake") or "",
+            "autoBlake": item.get("autoBlake") or "",
             "device": item.get("device") or "",
         }
 
@@ -337,38 +365,39 @@ def render_share_card(params):
     draw.text((right - (powered_box[2] - powered_box[0]), 48), powered, font=powered_font, fill=(219, 234, 254))
 
     title = "Post-Quantum Account Generation"
-    title_font = fit_font(draw, title, right - left, 54, bold=True)
-    draw.text((left, 104), title, font=title_font, fill=(255, 255, 255))
+    title_font = fit_font(draw, title, right - left, 48, bold=True)
+    draw.text((left, 100), title, font=title_font, fill=(255, 255, 255))
 
-    # Main results: both post-quantum profiles carry the same visual weight.
-    main_y, main_h, main_w, gap = 182, 224, 524, 24
+    # Main results: base and Blake2 multi-core runs, with both profiles equally weighted.
+    main_w, gap, main_h = 524, 24, 112
     main_metrics = [
-        ("PQA-STANDARD", params["std"], "b = 10", "1,024 kept leaves", (96, 165, 250), (191, 219, 254)),
-        ("PQA-AUTOMATED", params["auto"], "b = 18", "262,144 kept leaves", (167, 139, 250), (221, 214, 254)),
+        ("PQA-STANDARD · BASE", params["std"] or "—", "b = 10 · multi-core", (96, 165, 250), (191, 219, 254)),
+        ("PQA-AUTOMATED · BASE", params["auto"] or "—", "b = 18 · multi-core", (167, 139, 250), (221, 214, 254)),
+        ("PQA-STANDARD · BLAKE2", params.get("stdBlake") or "—", "b = 10 · multi-core", (251, 146, 60), (254, 215, 170)),
+        ("PQA-AUTOMATED · BLAKE2", params.get("autoBlake") or "—", "b = 18 · multi-core", (251, 191, 36), (253, 230, 138)),
     ]
-    for index, (label, value, profile, leaves, color, label_color) in enumerate(main_metrics):
-        x = left + index * (main_w + gap)
+    for index, (label, value, profile, color, label_color) in enumerate(main_metrics):
+        col = index % 2
+        row = index // 2
+        x = left + col * (main_w + gap)
+        y = 168 + row * (main_h + 12)
         draw.rounded_rectangle(
-            [x, main_y, x + main_w, main_y + main_h],
-            radius=24,
+            [x, y, x + main_w, y + main_h],
+            radius=20,
             fill=(255, 255, 255, 17),
             outline=(255, 255, 255, 48),
             width=1,
         )
-        draw.rectangle([x, main_y, x + main_w, main_y + 5], fill=color)
-        draw.text((x + 28, main_y + 24), label, font=card_font(22, bold=True), fill=label_color)
-        profile_font = card_font(20, bold=True)
+        draw.rectangle([x, y, x + main_w, y + 5], fill=color)
+        draw.text((x + 24, y + 18), label, font=card_font(18, bold=True), fill=label_color)
+        profile_font = card_font(16, bold=True)
         profile_box = draw.textbbox((0, 0), profile, font=profile_font)
-        draw.text((x + main_w - 28 - (profile_box[2] - profile_box[0]), main_y + 25), profile, font=profile_font, fill=(226, 232, 240))
-        value_font = fit_font(draw, value, main_w - 56, 64, bold=True)
-        draw.text((x + 28, main_y + 72), value, font=value_font, fill=(255, 255, 255))
-        draw.text((x + 28, main_y + 166), "Post-quantum account", font=card_font(18), fill=(203, 213, 225))
-        leaves_font = card_font(16)
-        leaves_box = draw.textbbox((0, 0), leaves, font=leaves_font)
-        draw.text((x + main_w - 28 - (leaves_box[2] - leaves_box[0]), main_y + 167), leaves, font=leaves_font, fill=(148, 163, 184))
+        draw.text((x + main_w - 24 - (profile_box[2] - profile_box[0]), y + 20), profile, font=profile_font, fill=(226, 232, 240))
+        value_font = fit_font(draw, value, main_w - 48, 40, bold=True)
+        draw.text((x + 24, y + 52), value, font=value_font, fill=(255, 255, 255))
 
     # Baseline: EOA stays visible, but as one slim comparison strip.
-    base_y, base_h = 430, 84
+    base_y, base_h = 420, 78
     draw.rounded_rectangle(
         [left, base_y, right, base_y + base_h],
         radius=18,
@@ -388,7 +417,7 @@ def render_share_card(params):
         device_font = fit_font(draw, params["device"], 760, 24)
         device_box = draw.textbbox((0, 0), params["device"], font=device_font)
         device_w = (device_box[2] - device_box[0]) + 76
-        pill_y = 542
+        pill_y = 528
         draw.rounded_rectangle(
             [left, pill_y, left + device_w, pill_y + 48],
             radius=24,
@@ -451,10 +480,12 @@ class Handler(SimpleHTTPRequestHandler):
             image_url = base + "/share-card.png" + ("?" + query_text + "&img=4" if query_text else "?img=4")
             page_url = base + "/share" + ("?" + query_text if query_text else "")
         home_url = base + "/"
-        description = "EOA %s · PQA-Standard %s · PQA-Automated %s" % (
+        description = "EOA %s · PQA-Standard base %s · PQA-Automated base %s · PQA-Standard Blake2 %s · PQA-Automated Blake2 %s" % (
             params["eoa"],
             params["std"],
             params["auto"],
+            params.get("stdBlake") or "—",
+            params.get("autoBlake") or "—",
         )
         if params["device"]:
             description += " · " + params["device"]

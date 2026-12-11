@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Binance Wallet">
+  <rect width="64" height="64" rx="14" fill="#1E2329"/>
+  <g fill="#F3BA2F">
+    <path d="M32 14.5 37.2 19.7 32 24.9 26.8 19.7z"/>
+    <path d="M19.7 26.8 24.9 32 19.7 37.2 14.5 32z"/>
+    <path d="M44.3 26.8 49.5 32 44.3 37.2 39.1 32z"/>
+    <path d="M32 39.1 37.2 44.3 32 49.5 26.8 44.3z"/>
+    <path d="M32 26.2 37.8 32 32 37.8 26.2 32z"/>
+  </g>
+</svg>

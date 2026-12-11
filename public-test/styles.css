@@ -123,13 +123,200 @@ input {
   z-index: 1;
 }
 
+.wallet-bar {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  z-index: 3;
+}
+
+#wallet-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  border: 1px solid rgb(255 255 255 / 0.28);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.12);
+  color: #fff;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 720;
+  padding: 6px 12px 6px 7px;
+}
+
+#wallet-btn .wallet-logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+}
+
+#wallet-btn:hover {
+  background: rgb(255 255 255 / 0.2);
+}
+
+#wallet-btn.is-connected {
+  background: rgb(12 166 120 / 0.28);
+  border-color: rgb(94 234 212 / 0.55);
+}
+
 .header h1 {
   max-width: 800px;
   margin: 0;
+  padding-right: 168px;
   font-size: clamp(36px, 6vw, 64px);
   font-weight: 760;
   letter-spacing: -0.045em;
   line-height: 0.98;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(8 17 31 / 0.55);
+}
+
+.modal {
+  width: min(460px, 100%);
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: var(--shadow-lg);
+}
+
+.modal h2 {
+  margin-bottom: 8px;
+}
+
+.modal p {
+  margin: 0 0 14px;
+  color: var(--ink-soft);
+}
+
+.wallet-choices {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.wallet-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  cursor: pointer;
+  font-weight: 680;
+  padding: 8px 12px;
+  text-align: left;
+}
+
+.wallet-choice:hover {
+  border-color: #c7d2fe;
+  background: #fff;
+}
+
+.wallet-choice-name {
+  flex: 1;
+}
+
+.wallet-choice-hint {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.wallet-logo {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  border-radius: 9px;
+  object-fit: contain;
+  background: #fff;
+}
+
+.wallet-logo-fallback {
+  display: grid;
+  place-items: center;
+  background: var(--surface-blue);
+  color: var(--blue-dark);
+  font-size: 14px;
+  font-weight: 760;
+}
+
+.wallet-connected {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-soft);
+}
+
+.wallet-connected strong,
+.wallet-connected span {
+  display: block;
+}
+
+.wallet-connected span {
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.wallet-manual {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 12px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.wallet-manual input {
+  width: 100%;
+}
+
+.wallet-modal-status {
+  min-height: 1.3em;
+  margin: 0 0 12px;
+  color: #c92a2a;
+  font-size: 13px;
+}
+
+.modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.modal-actions button {
+  min-height: 42px;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--blue) 0%, var(--violet) 100%);
+  color: #fff;
+  cursor: pointer;
+  font-weight: 720;
+  padding: 8px 14px;
+}
+
+.modal-actions .modal-secondary {
+  border: 1px solid var(--line-strong);
+  background: #fff;
+  color: var(--ink);
 }
 
 .header p {
@@ -489,9 +676,13 @@ input:focus {
 
 .results {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
   margin-bottom: 18px;
+}
+
+#card-eoa {
+  grid-column: span 2;
 }
 
 .card {
@@ -523,8 +714,13 @@ input:focus {
   background: linear-gradient(90deg, var(--blue), #74c0fc);
 }
 
-#card-auto::before {
+#card-auto::before,
+.card-base::before {
   background: linear-gradient(90deg, var(--violet), #b197fc);
+}
+
+.card-blake::before {
+  background: linear-gradient(90deg, #e67700, #ffc078);
 }
 
 .kicker {
@@ -547,10 +743,17 @@ input:focus {
   color: var(--blue-dark);
 }
 
-#card-auto .kicker {
+#card-auto .kicker,
+.card-base .kicker {
   border-color: #d0bfff;
   background: #f3efff;
   color: #5f3dc4;
+}
+
+.card-blake .kicker {
+  border-color: #ffd8a8;
+  background: #fff4e6;
+  color: #d9480f;
 }
 
 .card h2 {
@@ -581,9 +784,15 @@ input:focus {
   color: var(--blue-dark);
 }
 
-#card-auto > .muted {
+#card-auto > .muted,
+.card-base > .muted {
   background: #f3efff;
   color: #5f3dc4;
+}
+
+.card-blake > .muted {
+  background: #fff4e6;
+  color: #d9480f;
 }
 
 .card dl {
@@ -691,6 +900,150 @@ input:focus {
 .share-btn:hover {
   transform: translateY(-1px);
   text-decoration: none;
+}
+
+/* ---------- History chart ---------- */
+
+.history-chart-wrap {
+  position: relative;
+  padding: 0 18px 20px;
+}
+
+.history-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin: 0 4px 8px;
+}
+
+.history-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  font-weight: 680;
+}
+
+.history-legend-item i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.history-chart {
+  min-height: 340px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: #fff;
+}
+
+.history-chart svg {
+  display: block;
+}
+
+.history-axis line {
+  stroke: #e8edf4;
+  stroke-width: 1;
+}
+
+.history-axis text {
+  fill: #667085;
+  font-size: 11px;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+}
+
+.history-axis-title {
+  fill: #475467;
+  font-size: 11px;
+  font-weight: 680;
+}
+
+.history-line {
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  opacity: 0.9;
+}
+
+.history-dot {
+  stroke-width: 1.5;
+  cursor: pointer;
+}
+
+.history-dot.is-selected {
+  stroke-width: 2.5;
+}
+
+.history-hit {
+  fill: transparent;
+  cursor: pointer;
+}
+
+.history-tooltip,
+.history-point {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: var(--shadow-md);
+}
+
+.history-tooltip {
+  position: absolute;
+  z-index: 4;
+  width: min(280px, calc(100% - 24px));
+  padding: 10px 12px;
+  pointer-events: none;
+}
+
+.history-point {
+  margin-top: 12px;
+  padding: 14px 16px;
+  box-shadow: none;
+}
+
+.history-tooltip strong,
+.history-point strong {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.history-tooltip span {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.history-tooltip dl,
+.history-point dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 14px;
+  margin: 0;
+}
+
+.history-tooltip dl {
+  grid-template-columns: 1fr;
+}
+
+.history-tooltip dl div,
+.history-point dl div {
+  min-width: 0;
+}
+
+.history-tooltip dt,
+.history-point dt {
+  font-size: 11px;
+}
+
+.history-tooltip dd,
+.history-point dd {
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  font-weight: 640;
 }
 
 /* ---------- History ---------- */
@@ -874,8 +1227,15 @@ td {
   color: #475467;
 }
 
-.history-account-pqa-automated {
+.history-account-pqa-automated,
+.history-account-pqa-standard-base,
+.history-account-pqa-automated-base {
   color: #5f3dc4;
+}
+
+.history-account-pqa-standard-blake2,
+.history-account-pqa-automated-blake2 {
+  color: #d9480f;
 }
 
 .history-elapsed {
@@ -951,7 +1311,7 @@ td {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  #card-auto {
+  #card-eoa {
     grid-column: span 2;
   }
 }
@@ -969,6 +1329,22 @@ td {
 
   .header h1 {
     font-size: 38px;
+    padding-right: 0;
+  }
+
+  .wallet-bar {
+    position: static;
+    display: flex;
+    justify-content: flex-end;
+    margin: 0 0 14px;
+  }
+
+  .modal-actions {
+    flex-direction: column;
+  }
+
+  .modal-actions button {
+    width: 100%;
   }
 
   .header p {
@@ -1004,7 +1380,7 @@ td {
     grid-template-columns: 1fr;
   }
 
-  #card-auto {
+  #card-eoa {
     grid-column: auto;
   }
 
@@ -1043,9 +1419,13 @@ td {
     padding: 18px 18px 14px;
   }
 
-  .history-scroll {
-    max-height: 420px;
-    margin: 0 12px 14px;
+  .history-chart-wrap {
+    padding: 0 12px 14px;
+  }
+
+  .history-tooltip dl,
+  .history-point dl {
+    grid-template-columns: 1fr;
   }
 
   .history-table,

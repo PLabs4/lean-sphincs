@@ -1,6 +1,6 @@
 # public test
 
-Browser page that measures EOA, PQA-Standard, and PQA-Automated generation on the visitor's device and collects the results with the static compute configuration.
+Browser page that measures EOA generation, then multi-core PQA-Standard and PQA-Automated generation with the base hashes (SHAKE256 + Keccak-256) and with Blake2b + Blake2s, and collects the results with the static compute configuration.
 
 ## Run
 

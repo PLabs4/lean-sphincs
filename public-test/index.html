@@ -13,11 +13,14 @@
   <meta name="twitter:title" content="Post-Quantum Account Generation Performance" />
   <meta name="twitter:description" content="Real-device EOA and post-quantum account generation results. Powered by leanSPHINCS." />
   <meta name="twitter:image" content="https://app-dev.plabs.online/sphincs/pqa/share-card.png" />
-  <link rel="stylesheet" href="styles.css?v=19" />
+  <link rel="stylesheet" href="styles.css?v=28" />
 </head>
 <body>
   <main class="page">
     <header class="header">
+      <div class="wallet-bar">
+        <button type="button" id="wallet-btn">Connect wallet</button>
+      </div>
       <h1>Post-Quantum Account Generation Performance</h1>
       <p>A real-world performance data collection for the current post-quantum account generation setup, supporting the Ethereum EIP-8288 post-quantum upgrade.</p>
       <p>Results from desktop and mobile devices are recorded with their compute configuration, so the reasonableness of the current parameter configuration can be evaluated.</p>
@@ -85,7 +88,7 @@
 
     <div class="actions">
       <button type="button" id="start-btn">Start generation</button>
-      <p class="status" id="status" role="status">Click to generate EOA, PQA-Standard, and PQA-Automated accounts in order.</p>
+      <p class="status" id="status" role="status">Click to generate an EOA, then multi-core PQA-Standard and PQA-Automated with the base hashes and with Blake2b + Blake2s.</p>
     </div>
 
     <section class="results" aria-label="Current generation results">
@@ -99,20 +102,40 @@
           <div><dt>Address</dt><dd data-field="id">—</dd></div>
         </dl>
       </article>
-      <article class="card" id="card-std">
+      <article class="card card-base" id="card-std">
         <p class="kicker">2</p>
         <h2>Post-quantum account</h2>
-        <p class="muted">PQA-Standard</p>
+        <p class="muted">PQA-Standard · base · multi-core</p>
         <dl>
           <div><dt>Generation time</dt><dd data-field="time">—</dd></div>
           <div><dt>Result</dt><dd data-field="result">—</dd></div>
           <div><dt>Public key</dt><dd data-field="id">—</dd></div>
         </dl>
       </article>
-      <article class="card" id="card-auto">
+      <article class="card card-base" id="card-auto">
         <p class="kicker">3</p>
         <h2>Post-quantum account</h2>
-        <p class="muted">PQA-Automated</p>
+        <p class="muted">PQA-Automated · base · multi-core</p>
+        <dl>
+          <div><dt>Generation time</dt><dd data-field="time">—</dd></div>
+          <div><dt>Result</dt><dd data-field="result">—</dd></div>
+          <div><dt>Public key</dt><dd data-field="id">—</dd></div>
+        </dl>
+      </article>
+      <article class="card card-blake" id="card-std-blake">
+        <p class="kicker">4</p>
+        <h2>Post-quantum account</h2>
+        <p class="muted">PQA-Standard · Blake2 · multi-core</p>
+        <dl>
+          <div><dt>Generation time</dt><dd data-field="time">—</dd></div>
+          <div><dt>Result</dt><dd data-field="result">—</dd></div>
+          <div><dt>Public key</dt><dd data-field="id">—</dd></div>
+        </dl>
+      </article>
+      <article class="card card-blake" id="card-auto-blake">
+        <p class="kicker">5</p>
+        <h2>Post-quantum account</h2>
+        <p class="muted">PQA-Automated · Blake2 · multi-core</p>
         <dl>
           <div><dt>Generation time</dt><dd data-field="time">—</dd></div>
           <div><dt>Result</dt><dd data-field="result">—</dd></div>
@@ -138,26 +161,35 @@
           <button type="button" class="chip" data-filter="Mobile">Mobile</button>
         </div>
       </div>
-      <div class="table-wrap history-scroll" id="history-scroll">
-        <table class="history-table">
-          <thead>
-            <tr>
-              <th>Account</th>
-              <th>Generation time</th>
-              <th>Result</th>
-              <th>Device</th>
-              <th>Configuration</th>
-              <th>Time</th>
-            </tr>
-          </thead>
-          <tbody id="history-body"></tbody>
-        </table>
+      <div class="history-chart-wrap" id="history-chart-wrap">
+        <div class="history-legend" id="history-legend" aria-hidden="true"></div>
+        <div class="history-chart" id="history-chart" role="img" aria-label="Generation time history for the four post-quantum runs"></div>
+        <div class="history-tooltip" id="history-tooltip" hidden></div>
         <p class="muted" id="history-empty">No generation records yet.</p>
-        <p class="muted history-more" id="history-more"></p>
-        <div id="history-sentinel" aria-hidden="true"></div>
+        <div class="history-point" id="history-point" hidden></div>
       </div>
     </section>
   </main>
-  <script type="module" src="app.js?v=19"></script>
+  <div class="modal-backdrop" id="wallet-modal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="wallet-modal-title">
+      <h2 id="wallet-modal-title">Leave an address?</h2>
+      <p id="wallet-modal-copy">Would you like to leave an address to receive potential incentives? You can connect any wallet.</p>
+      <div class="wallet-connected" id="wallet-connected" hidden></div>
+      <div class="wallet-choices" id="wallet-choices" hidden></div>
+      <label class="wallet-manual" id="wallet-manual" hidden>
+        Enter an address
+        <input id="wallet-address-input" type="text" autocomplete="off" spellcheck="false" placeholder="0x…" />
+      </label>
+      <p class="wallet-modal-status" id="wallet-modal-status" role="status"></p>
+      <div class="modal-actions">
+        <button type="button" id="wallet-connect-btn">Connect wallet</button>
+        <button type="button" class="modal-secondary" id="wallet-save-btn" hidden>Save address</button>
+        <button type="button" class="modal-secondary" id="wallet-skip-btn">Continue without an address</button>
+        <button type="button" class="modal-secondary" id="wallet-disconnect-btn" hidden>Disconnect</button>
+        <button type="button" class="modal-secondary" id="wallet-cancel-btn" hidden>Cancel</button>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="app.js?v=28"></script>
 </body>
 </html>

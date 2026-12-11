@@ -8,6 +8,9 @@ license = "MIT OR Apache-2.0"
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[dependencies]
+blake2 = "0.10.6"
+
 [profile.release]
 opt-level = 3
 lto = true

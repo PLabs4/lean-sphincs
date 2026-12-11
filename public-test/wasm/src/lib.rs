@@ -1,5 +1,8 @@
 //! Browser key generation for Ethereum EOA accounts and leanSPHINCS PQA accounts.
 
+use blake2::digest::{KeyInit, Mac};
+use blake2::{Blake2b512, Blake2bMac512, Blake2s256, Digest};
+
 const N: usize = 18;
 const STANDARD: u32 = 10;
 const AUTOMATED: u32 = 18;
@@ -18,10 +21,22 @@ static mut EOA_PRIV: [u8; 32] = [0; 32];
 static mut EOA_ADDR: [u8; 20] = [0; 20];
 static mut EOA_CHECK: [u8; 20] = [0; 20];
 static mut PK: [u8; 36] = [0; 36];
+static mut PUBLIC: [u8; N] = [0; N];
+static mut LEAF_OUT: Vec<u8> = Vec::new();
+static mut LEAF_STORE: Vec<u8> = Vec::new();
+
+fn hash_kind(kind: u32) -> u32 {
+    if kind == 1 {
+        1
+    } else {
+        0
+    }
+}
 
 struct Keygen {
     seed: [u8; 32],
     b: u32,
+    kind: u32,
     p: [u8; N],
     leaves: Vec<[u8; N]>,
     done: usize,
@@ -150,6 +165,30 @@ fn shake256(data: &[u8], out: &mut [u8]) {
     sponge(data, 0x1f, out);
 }
 
+fn blake2s256(data: &[u8]) -> [u8; 32] {
+    let mut hasher = Blake2s256::new();
+    Digest::update(&mut hasher, data);
+    hasher.finalize().into()
+}
+
+fn blake2b512(data: &[u8]) -> [u8; 64] {
+    let mut hasher = Blake2b512::new();
+    Digest::update(&mut hasher, data);
+    hasher.finalize().into()
+}
+
+fn blake2b512_keyed(key: &[u8], data: &[u8]) -> [u8; 64] {
+    let mut mac = <Blake2bMac512 as KeyInit>::new_from_slice(key).expect("blake2b key length");
+    Mac::update(&mut mac, data);
+    mac.finalize().into_bytes().into()
+}
+
+fn take_n(digest: &[u8]) -> [u8; N] {
+    let mut out = [0u8; N];
+    out.copy_from_slice(&digest[..N]);
+    out
+}
+
 // ---------------------------------------------------------------- leanSPHINCS keygen
 
 fn adrs(layer: u8, tree: u64, typ: u8, keypair: u32, word2: u32, word3: u32) -> [u8; 22] {
@@ -163,16 +202,24 @@ fn adrs(layer: u8, tree: u64, typ: u8, keypair: u32, word2: u32, word3: u32) -> 
     out
 }
 
-fn th(p: &[u8; N], address: &[u8; 22], payload: &[u8]) -> [u8; N] {
+fn th(kind: u32, p: &[u8; N], address: &[u8; 22], payload: &[u8]) -> [u8; N] {
     let mut buf = [0u8; 18 + 22 + 36 * 18];
     let len = 18 + 22 + payload.len();
     buf[..18].copy_from_slice(p);
     buf[18..40].copy_from_slice(address);
     buf[40..len].copy_from_slice(payload);
-    let hash = keccak256(&buf[..len]);
-    let mut out = [0u8; N];
-    out.copy_from_slice(&hash[..N]);
-    out
+    if kind == 1 {
+        if address[9] == TREE || address[9] == WOTS_PK {
+            take_n(&blake2b512(&buf[..len]))
+        } else {
+            take_n(&blake2s256(&buf[..len]))
+        }
+    } else {
+        let hash = keccak256(&buf[..len]);
+        let mut out = [0u8; N];
+        out.copy_from_slice(&hash[..N]);
+        out
+    }
 }
 
 fn secrets(p: &[u8; N], seed: &[u8; 32], count: usize, address: &[u8; 22]) -> Vec<[u8; N]> {
@@ -191,7 +238,24 @@ fn secrets(p: &[u8; N], seed: &[u8; 32], count: usize, address: &[u8; 22]) -> Ve
         .collect()
 }
 
+fn blake2_secret(
+    p: &[u8; N],
+    seed: &[u8; 32],
+    layer: u8,
+    tree: u64,
+    leaf: u32,
+    index: u32,
+) -> [u8; N] {
+    let address = adrs(layer, tree, WOTS_PRF, leaf, index, 0);
+    let mut input = [0u8; 18 + 22 + 32];
+    input[..18].copy_from_slice(p);
+    input[18..40].copy_from_slice(&address);
+    input[40..].copy_from_slice(seed);
+    take_n(&blake2s256(&input))
+}
+
 fn chain(
+    kind: u32,
     p: &[u8; N],
     layer: u8,
     tree: u64,
@@ -203,6 +267,7 @@ fn chain(
 ) -> [u8; N] {
     for j in start..end {
         value = th(
+            kind,
             p,
             &adrs(layer, tree, CHAIN, leaf, index, j as u32),
             &value,
@@ -211,30 +276,37 @@ fn chain(
     value
 }
 
-fn wots_pk(p: &[u8; N], seed: &[u8; 32], layer: u8, tree: u64, leaf: u32) -> [u8; N] {
-    let starts = secrets(p, seed, V, &adrs(layer, tree, WOTS_PRF, leaf, 0, 0));
+fn wots_pk(kind: u32, p: &[u8; N], seed: &[u8; 32], layer: u8, tree: u64, leaf: u32) -> [u8; N] {
+    let starts: Vec<[u8; N]> = if kind == 1 {
+        (0..V)
+            .map(|index| blake2_secret(p, seed, layer, tree, leaf, index as u32))
+            .collect()
+    } else {
+        secrets(p, seed, V, &adrs(layer, tree, WOTS_PRF, leaf, 0, 0))
+    };
     let mut ends = [0u8; V * N];
     for (i, start) in starts.iter().enumerate() {
-        let end = chain(p, layer, tree, leaf, i as u32, *start, 0, W - 1);
+        let end = chain(kind, p, layer, tree, leaf, i as u32, *start, 0, W - 1);
         ends[i * N..(i + 1) * N].copy_from_slice(&end);
     }
-    th(p, &adrs(layer, tree, WOTS_PK, leaf, 0, 0), &ends)
+    th(kind, p, &adrs(layer, tree, WOTS_PK, leaf, 0, 0), &ends)
 }
 
-fn tree_node(p: &[u8; N], height: u32, index: u32, left: &[u8; N], right: &[u8; N]) -> [u8; N] {
+fn tree_node(kind: u32, p: &[u8; N], height: u32, index: u32, left: &[u8; N], right: &[u8; N]) -> [u8; N] {
     let mut pair = [0u8; 2 * N];
     pair[..N].copy_from_slice(left);
     pair[N..].copy_from_slice(right);
-    th(p, &adrs(2, 0, TREE, 0, height, index), &pair)
+    th(kind, p, &adrs(2, 0, TREE, 0, height, index), &pair)
 }
 
-fn merkle_root(p: &[u8; N], leaves: &[[u8; N]]) -> [u8; N] {
+fn merkle_root(kind: u32, p: &[u8; N], leaves: &[[u8; N]]) -> [u8; N] {
     let mut level = leaves.to_vec();
     let mut height = 1u32;
     while level.len() > 1 {
         let mut next = Vec::with_capacity(level.len() / 2);
         for i in 0..level.len() / 2 {
             next.push(tree_node(
+                kind,
                 p,
                 height,
                 i as u32,
@@ -248,7 +320,7 @@ fn merkle_root(p: &[u8; N], leaves: &[[u8; N]]) -> [u8; N] {
     level[0]
 }
 
-fn derive_keys(seed: &[u8; 32], b: u32) -> ([u8; N], [u8; 32]) {
+fn derive_keys(kind: u32, seed: &[u8; 32], b: u32) -> ([u8; N], [u8; 32]) {
     let mut input = Vec::with_capacity(11 + 1 + 22 + 32);
     input.extend_from_slice(b"leanSPHINCS");
     input.extend_from_slice(&[0u8; 6]);
@@ -256,7 +328,12 @@ fn derive_keys(seed: &[u8; 32], b: u32) -> ([u8; N], [u8; 32]) {
     input.extend_from_slice(&adrs(0, 0, KEYS, 0, 0, 0));
     input.extend_from_slice(seed);
     let mut out = [0u8; N + 32];
-    shake256(&input, &mut out);
+    if kind == 1 {
+        let digest = blake2b512_keyed(seed, &input);
+        out[..N].copy_from_slice(&digest[..N]);
+    } else {
+        shake256(&input, &mut out);
+    }
     let mut p = [0u8; N];
     let mut prf = [0u8; 32];
     p.copy_from_slice(&out[..N]);
@@ -264,17 +341,28 @@ fn derive_keys(seed: &[u8; 32], b: u32) -> ([u8; N], [u8; 32]) {
     (p, prf)
 }
 
-fn finish_key(job: &Keygen) -> [u8; 36] {
-    let mut root = merkle_root(&job.p, &job.leaves);
+fn surrogates(kind: u32, p: &[u8; N], seed: &[u8; 32], count: usize) -> Vec<[u8; N]> {
+    if kind != 1 {
+        return secrets(p, seed, count, &adrs(2, 0, SURROGATE, 0, 0, 0));
+    }
+    (0..count)
+        .map(|index| {
+            let address = adrs(2, 0, SURROGATE, 0, index as u32, 0);
+            let mut input = [0u8; 18 + 22 + 32];
+            input[..18].copy_from_slice(p);
+            input[18..40].copy_from_slice(&address);
+            input[40..].copy_from_slice(seed);
+            take_n(&blake2b512_keyed(seed, &input))
+        })
+        .collect()
+}
+
+fn finish_key(kind: u32, job: &Keygen) -> [u8; 36] {
+    let mut root = merkle_root(kind, &job.p, &job.leaves);
     if job.b < 18 {
-        let surrogates = secrets(
-            &job.p,
-            &job.seed,
-            (18 - job.b) as usize,
-            &adrs(2, 0, SURROGATE, 0, 0, 0),
-        );
-        for (offset, surrogate) in surrogates.iter().enumerate() {
-            root = tree_node(&job.p, job.b + 1 + offset as u32, 0, &root, surrogate);
+        let above = surrogates(kind, &job.p, &job.seed, (18 - job.b) as usize);
+        for (offset, surrogate) in above.iter().enumerate() {
+            root = tree_node(kind, &job.p, job.b + 1 + offset as u32, 0, &root, surrogate);
         }
     }
     let mut pk = [0u8; 36];
@@ -283,20 +371,24 @@ fn finish_key(job: &Keygen) -> [u8; 36] {
     pk
 }
 
-fn keygen_public(seed: &[u8; 32], b: u32) -> [u8; 36] {
-    let (p, _) = derive_keys(seed, b);
+fn keygen_public(kind: u32, seed: &[u8; 32], b: u32) -> [u8; 36] {
+    let (p, _) = derive_keys(kind, seed, b);
     let count = 1usize << b;
     let mut leaves = Vec::with_capacity(count);
     for leaf in 0..count {
-        leaves.push(wots_pk(&p, seed, 2, 0, leaf as u32));
+        leaves.push(wots_pk(kind, &p, seed, 2, 0, leaf as u32));
     }
-    finish_key(&Keygen {
-        seed: *seed,
-        b,
-        p,
-        leaves,
-        done: count,
-    })
+    finish_key(
+        kind,
+        &Keygen {
+            seed: *seed,
+            b,
+            kind,
+            p,
+            leaves,
+            done: count,
+        },
+    )
 }
 
 // ---------------------------------------------------------------- secp256k1
@@ -673,21 +765,107 @@ pub extern "C" fn eoa_rederive() -> i32 {
 
 #[no_mangle]
 pub extern "C" fn keygen_start(b: u32) -> i32 {
+    keygen_start_kind(0, b)
+}
+
+#[no_mangle]
+pub extern "C" fn keygen_start_kind(kind: u32, b: u32) -> i32 {
     if b != STANDARD && b != AUTOMATED {
         return 0;
     }
     unsafe {
         let seed = SEED;
-        let (p, _) = derive_keys(&seed, b);
+        let kind = hash_kind(kind);
+        let (p, _) = derive_keys(kind, &seed, b);
+        PUBLIC = p;
         let count = 1usize << b;
         JOB = Some(Keygen {
             seed,
             b,
+            kind,
             p,
             leaves: Vec::with_capacity(count),
             done: 0,
         });
         1
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn public_ptr() -> *mut u8 {
+    core::ptr::addr_of_mut!(PUBLIC) as *mut u8
+}
+
+#[no_mangle]
+pub extern "C" fn prepare_kind(kind: u32, b: u32) -> i32 {
+    if b != STANDARD && b != AUTOMATED {
+        return 0;
+    }
+    unsafe {
+        let seed = SEED;
+        let (p, _) = derive_keys(hash_kind(kind), &seed, b);
+        PUBLIC = p;
+        1
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn compute_leaves(kind: u32, start: u32, count: u32) -> *const u8 {
+    unsafe {
+        let seed = SEED;
+        let p = PUBLIC;
+        let kind = hash_kind(kind);
+        LEAF_OUT.clear();
+        LEAF_OUT.reserve(count as usize * N);
+        for offset in 0..count {
+            let leaf = wots_pk(kind, &p, &seed, 2, 0, start + offset);
+            LEAF_OUT.extend_from_slice(&leaf);
+        }
+        LEAF_OUT.as_ptr()
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn store_ptr(len: u32) -> *mut u8 {
+    unsafe {
+        LEAF_STORE.resize(len as usize, 0);
+        LEAF_STORE.as_mut_ptr()
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn finish_stored(kind: u32, b: u32) -> i32 {
+    if b != STANDARD && b != AUTOMATED {
+        return 0;
+    }
+    unsafe {
+        let count = 1usize << b;
+        if LEAF_STORE.len() != count * N {
+            return 0;
+        }
+        let mut leaves = Vec::with_capacity(count);
+        for chunk in LEAF_STORE.chunks_exact(N) {
+            let mut leaf = [0u8; N];
+            leaf.copy_from_slice(chunk);
+            leaves.push(leaf);
+        }
+        let kind = hash_kind(kind);
+        PK = finish_key(
+            kind,
+            &Keygen {
+                seed: SEED,
+                b,
+                kind,
+                p: PUBLIC,
+                leaves,
+                done: count,
+            },
+        );
+        if PK.iter().all(|byte| *byte == 0) {
+            0
+        } else {
+            1
+        }
     }
 }
 
@@ -700,7 +878,7 @@ pub extern "C" fn keygen_step(batch: u32) -> u32 {
         let total = 1usize << job.b;
         let end = (job.done + batch as usize).min(total);
         while job.done < end {
-            let leaf = wots_pk(&job.p, &job.seed, 2, 0, job.done as u32);
+            let leaf = wots_pk(job.kind, &job.p, &job.seed, 2, 0, job.done as u32);
             job.leaves.push(leaf);
             job.done += 1;
         }
@@ -727,13 +905,13 @@ pub extern "C" fn keygen_finish() -> i32 {
         let total = 1usize << job.b;
         while job.done < total {
             job.leaves
-                .push(wots_pk(&job.p, &job.seed, 2, 0, job.done as u32));
+                .push(wots_pk(job.kind, &job.p, &job.seed, 2, 0, job.done as u32));
             job.done += 1;
         }
         if job.leaves.len() != total {
             return 0;
         }
-        PK = finish_key(&job);
+        PK = finish_key(job.kind, &job);
         if PK.iter().all(|b| *b == 0) {
             0
         } else {
@@ -768,11 +946,92 @@ mod tests {
 
     #[test]
     fn standard_zero_seed_matches_reference() {
-        let pk = keygen_public(&[0u8; 32], STANDARD);
+        let pk = keygen_public(0, &[0u8; 32], STANDARD);
         let hex: String = pk.iter().map(|b| format!("{b:02x}")).collect();
         assert_eq!(
             hex,
             "bfa620a555fbb192a36d609f2004d659b720b63e4d20df2634c6115701c4ffffa4897b29"
+        );
+    }
+
+    #[test]
+    fn blake_standard_differs_and_is_stable() {
+        let first = keygen_public(1, &[0u8; 32], STANDARD);
+        let second = keygen_public(1, &[0u8; 32], STANDARD);
+        let current = keygen_public(0, &[0u8; 32], STANDARD);
+        assert_eq!(first, second);
+        assert_ne!(first, current);
+        assert!(first.iter().any(|byte| *byte != 0));
+    }
+
+    fn ranged_key(kind: u32, seed: &[u8; 32], b: u32) -> [u8; 36] {
+        let (p, _) = derive_keys(kind, seed, b);
+        let count = 1usize << b;
+        let mut leaves = Vec::with_capacity(count);
+        let mut leaf = 0usize;
+        while leaf < count {
+            let end = (leaf + 32).min(count);
+            for index in leaf..end {
+                leaves.push(wots_pk(kind, &p, seed, 2, 0, index as u32));
+            }
+            leaf = end;
+        }
+        finish_key(
+            kind,
+            &Keygen {
+                seed: *seed,
+                b,
+                kind,
+                p,
+                leaves,
+                done: count,
+            },
+        )
+    }
+
+    #[test]
+    fn ranged_standard_leaves_match_sequential_key() {
+        let seed = [0u8; 32];
+        let (p, _) = derive_keys(0, &seed, STANDARD);
+        let count = 1usize << STANDARD;
+        let mut leaves = Vec::with_capacity(count);
+        let mut leaf = 0usize;
+        while leaf < count {
+            let end = (leaf + 32).min(count);
+            for index in leaf..end {
+                leaves.push(wots_pk(0, &p, &seed, 2, 0, index as u32));
+            }
+            leaf = end;
+        }
+        let ranged = finish_key(
+            0,
+            &Keygen {
+                seed,
+                b: STANDARD,
+                kind: 0,
+                p,
+                leaves,
+                done: count,
+            },
+        );
+        assert_eq!(ranged, keygen_public(0, &seed, STANDARD));
+        assert_eq!(ranged_key(0, &seed, STANDARD), keygen_public(0, &seed, STANDARD));
+        assert_eq!(ranged_key(1, &seed, STANDARD), keygen_public(1, &seed, STANDARD));
+    }
+
+    #[test]
+    #[ignore]
+    fn automated_seed_seven_matches_benchmark() {
+        let current = keygen_public(0, &[7u8; 32], AUTOMATED);
+        let blake = keygen_public(1, &[7u8; 32], AUTOMATED);
+        let hex = |pk: [u8; 36]| pk.iter().map(|b| format!("{b:02x}")).collect::<String>();
+        assert_eq!(
+            hex(current),
+            "e3013c3fb819a68182cf0dd9a16c3f41cfe9095eb7a42adacdd98c11453bf14b780f7e3f"
+        );
+        assert_eq!(
+            hex(blake),
+            "60c82f670f8efee39f130bff48e3c2f710960c887b023345d945d2ea913f37b6f47a6684"
         );
     }
 
