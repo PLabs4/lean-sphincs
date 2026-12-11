@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Public Test · Post-Quantum Account Generation Performance</title>
+  <meta name="description" content="Collect real-world EOA, PQA-Standard, and PQA-Automated generation performance to evaluate the current post-quantum parameter configuration. Powered by leanSPHINCS." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Post-Quantum Account Generation Performance" />
+  <meta property="og:description" content="Real-world performance data collection for evaluating the current post-quantum parameter configuration. Powered by leanSPHINCS." />
+  <meta property="og:image" content="https://app-dev.plabs.online/sphincs/pqa/share-card.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Post-Quantum Account Generation Performance" />
+  <meta name="twitter:description" content="Real-device EOA and post-quantum account generation results. Powered by leanSPHINCS." />
+  <meta name="twitter:image" content="https://app-dev.plabs.online/sphincs/pqa/share-card.png" />
+  <link rel="stylesheet" href="styles.css?v=19" />
+</head>
+<body>
+  <main class="page">
+    <header class="header">
+      <h1>Post-Quantum Account Generation Performance</h1>
+      <p>A real-world performance data collection for the current post-quantum account generation setup, supporting the Ethereum EIP-8288 post-quantum upgrade.</p>
+      <p>Results from desktop and mobile devices are recorded with their compute configuration, so the reasonableness of the current parameter configuration can be evaluated.</p>
+    </header>
+
+    <section class="panel meta" aria-label="Benchmark details">
+      <dl class="meta-grid">
+        <div>
+          <dt>Signature algorithm</dt>
+          <dd>leanSPHINCS</dd>
+        </div>
+        <div>
+          <dt>Source</dt>
+          <dd><a href="https://github.com/ethereum/lean-sphincs" target="_blank" rel="noopener noreferrer">github.com/ethereum/lean-sphincs</a></dd>
+        </div>
+        <div>
+          <dt>Commit</dt>
+          <dd><a href="https://github.com/ethereum/lean-sphincs/commit/2996a489792e249af4c2b0d4fff32a4d3b257fce" target="_blank" rel="noopener noreferrer">2996a489792e249af4c2b0d4fff32a4d3b257fce</a></dd>
+        </div>
+        <div>
+          <dt>Participants</dt>
+          <dd id="participant-count">—</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="panel params" aria-labelledby="sphincs-title">
+      <h2 id="sphincs-title">leanSPHINCS parameters</h2>
+      <p class="muted">The current leanSPHINCS parameter configuration being evaluated with real-device generation data.</p>
+      <dl class="config-grid">
+        <div><dt>Hash output</dt><dd>18 bytes</dd></div>
+        <div><dt>Security</dt><dd>143-bit</dd></div>
+        <div><dt>Hypertree height</dt><dd>28</dd></div>
+        <div><dt>Layers</dt><dd>18 + 5 + 5</dd></div>
+        <div><dt>FORS</dt><dd>16 trees, height 10</dd></div>
+        <div><dt>WOTS+C</dt><dd>36 chains, length 16, target sum 340</dd></div>
+        <div><dt>Public key</dt><dd>36 bytes</dd></div>
+        <div><dt>Secret seed</dt><dd>32 bytes</dd></div>
+        <div><dt>Message</dt><dd>36 bytes</dd></div>
+        <div><dt>Signature</dt><dd>5,646 bytes</dd></div>
+        <div><dt>PQA-Standard</dt><dd>b = 10, 1,024 kept top leaves, 340,000 signatures</dd></div>
+        <div><dt>PQA-Automated</dt><dd>b = 18, 262,144 kept top leaves, 32,610,000 signatures</dd></div>
+      </dl>
+    </section>
+
+    <p class="detect" id="detect-banner">Detecting device…</p>
+
+    <section class="panel config" aria-labelledby="config-title">
+      <h2 id="config-title">Current compute configuration</h2>
+      <div class="pick" id="model-pick" hidden>
+        <label for="device-model" id="model-label">Select model</label>
+        <select id="device-model"></select>
+      </div>
+      <div class="pick manual" id="manual-config" hidden>
+        <label>Processor <input id="manual-chip" type="text" autocomplete="off" /></label>
+        <label>Cores <input id="manual-cores" type="number" min="1" step="1" /></label>
+        <label>Memory <input id="manual-memory" type="text" autocomplete="off" placeholder="e.g. 8 GB" /></label>
+      </div>
+      <div class="pick" id="ram-pick" hidden>
+        <label for="ram-variant">Confirm memory</label>
+        <select id="ram-variant"></select>
+      </div>
+      <dl class="config-grid" id="config-grid"></dl>
+    </section>
+
+    <div class="actions">
+      <button type="button" id="start-btn">Start generation</button>
+      <p class="status" id="status" role="status">Click to generate EOA, PQA-Standard, and PQA-Automated accounts in order.</p>
+    </div>
+
+    <section class="results" aria-label="Current generation results">
+      <article class="card" id="card-eoa">
+        <p class="kicker">1</p>
+        <h2>Traditional account</h2>
+        <p class="muted">EOA</p>
+        <dl>
+          <div><dt>Generation time</dt><dd data-field="time">—</dd></div>
+          <div><dt>Result</dt><dd data-field="result">—</dd></div>
+          <div><dt>Address</dt><dd data-field="id">—</dd></div>
+        </dl>
+      </article>
+      <article class="card" id="card-std">
+        <p class="kicker">2</p>
+        <h2>Post-quantum account</h2>
+        <p class="muted">PQA-Standard</p>
+        <dl>
+          <div><dt>Generation time</dt><dd data-field="time">—</dd></div>
+          <div><dt>Result</dt><dd data-field="result">—</dd></div>
+          <div><dt>Public key</dt><dd data-field="id">—</dd></div>
+        </dl>
+      </article>
+      <article class="card" id="card-auto">
+        <p class="kicker">3</p>
+        <h2>Post-quantum account</h2>
+        <p class="muted">PQA-Automated</p>
+        <dl>
+          <div><dt>Generation time</dt><dd data-field="time">—</dd></div>
+          <div><dt>Result</dt><dd data-field="result">—</dd></div>
+          <div><dt>Public key</dt><dd data-field="id">—</dd></div>
+        </dl>
+      </article>
+    </section>
+
+    <section class="panel share" id="share-panel" hidden>
+      <div>
+        <img id="share-card" alt="Post-quantum account generation result" hidden />
+        <p class="share-status" id="share-status" role="status"></p>
+      </div>
+      <button type="button" class="share-btn" id="share-btn" disabled>Share on X</button>
+    </section>
+
+    <section class="panel history" aria-labelledby="history-title">
+      <div class="history-head">
+        <h2 id="history-title">Collected performance data</h2>
+        <div class="filters" role="group" aria-label="Filter history">
+          <button type="button" class="chip is-on" data-filter="all">All</button>
+          <button type="button" class="chip" data-filter="Desktop">Desktop</button>
+          <button type="button" class="chip" data-filter="Mobile">Mobile</button>
+        </div>
+      </div>
+      <div class="table-wrap history-scroll" id="history-scroll">
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>Account</th>
+              <th>Generation time</th>
+              <th>Result</th>
+              <th>Device</th>
+              <th>Configuration</th>
+              <th>Time</th>
+            </tr>
+          </thead>
+          <tbody id="history-body"></tbody>
+        </table>
+        <p class="muted" id="history-empty">No generation records yet.</p>
+        <p class="muted history-more" id="history-more"></p>
+        <div id="history-sentinel" aria-hidden="true"></div>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="app.js?v=19"></script>
+</body>
+</html>

@@ -5,3 +5,7 @@ paper/*.out
 __pycache__/
 .lake/
 .DS_Store
+target/
+public-test/data/history.json
+public-test/data/shares.json
+public-test/data/*.tmp

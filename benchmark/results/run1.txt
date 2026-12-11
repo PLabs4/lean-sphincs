@@ -1,0 +1,12 @@
+meta,threads,14
+meta,machine,Apple M4 Pro
+raw,keccak256-58,400000,0.210922,527.30,109.99
+raw,blake2s-58,400000,0.025940,64.85,894.38
+raw,blake2s256-58,400000,0.026380,65.95,879.47
+keygen,single-keccak,keccak256,1,70578.071,e3013c3fb819a68182cf0dd9a16c3f41cfe9095eb7a42adacdd98c11453bf14b780f7e3f
+keygen,single-blake2s,blake2s,1,10746.486,d229e5e703e9cb127a3a02b4d7cc412cae6b966f408d1e220e84fde8c683992eab1fe16b
+keygen,multi-keccak,keccak256,14,6875.427,e3013c3fb819a68182cf0dd9a16c3f41cfe9095eb7a42adacdd98c11453bf14b780f7e3f
+keygen,multi-blake2s,blake2s,14,1147.003,d229e5e703e9cb127a3a02b4d7cc412cae6b966f408d1e220e84fde8c683992eab1fe16b
+keygen,multi-keccak-repeat,keccak256,14,6740.940,e3013c3fb819a68182cf0dd9a16c3f41cfe9095eb7a42adacdd98c11453bf14b780f7e3f
+keygen,multi-blake2s-repeat,blake2s,14,1233.996,d229e5e703e9cb127a3a02b4d7cc412cae6b966f408d1e220e84fde8c683992eab1fe16b
+keygen,single-blake2s-repeat,blake2s,1,11373.075,d229e5e703e9cb127a3a02b4d7cc412cae6b966f408d1e220e84fde8c683992eab1fe16b
