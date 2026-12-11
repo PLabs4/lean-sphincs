@@ -190,6 +190,16 @@ theorem swapOut_other (gs : STab) (outs : SecretOutputs) (input : TwoOracles.Sho
   rintro ⟨p, hp⟩
   exact hinput ⟨parameter, secretDomain p, congrArg (fun slot => slot.1.1) hp⟩
 
+theorem swapOut_off (gs : STab) (outs : SecretOutputs) (input : TwoOracles.ShortIn IsShort)
+    (hinput : ∀ domain, input.1 ≠ keygenHashInput parameter domain seed) :
+    swapOut seed parameter gs outs input = gs input := by
+  rw [← joinSlots_slotEquiv (gs input), swapOut]
+  congr 1
+  funext j
+  rw [dite_eq_right]
+  rintro ⟨p, hp⟩
+  exact hinput _ (congrArg (fun slot => slot.1.1) hp).symm
+
 /-! ### The key derivation -/
 
 /-- The key derivation of the seed, as a short input. -/
@@ -241,5 +251,17 @@ theorem setKeys_swapOut_other (gs : STab) (outs : SecretOutputs) (keys : ShakeOu
     setKeys seed (swapOut seed parameter gs outs) keys input = gs input := by
   rw [setKeys_other seed _ _ (fun h => hinput ⟨keyTag, .keys, (congrArg Subtype.val h).symm⟩),
     swapOut_other seed parameter gs outs input hinput]
+
+theorem evalDist_swapOut :
+    (do
+      let gs ← ($ᵗ STab : ProbComp STab)
+      let outs ← ($ᵗ SecretOutputs : ProbComp SecretOutputs)
+      pure (swapOut seed parameter gs outs)) =ᵈ ($ᵗ STab : ProbComp STab) := by
+  have h := evalDist_swap seed parameter (fun gs _ => (pure gs : ProbComp STab))
+  refine h.symm.trans ?_
+  calc _ =ᵈ (($ᵗ STab : ProbComp STab) >>= fun gs => (pure gs : ProbComp STab)) :=
+        EvalDistEq.bind_right _ fun gs =>
+          OracleComp.EvalDistEq.bind_const _ (pure gs : ProbComp STab)
+    _ = _ := by rw [bind_pure]
 
 end leanSphincs.Security.Absorb

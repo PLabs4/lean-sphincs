@@ -43,6 +43,14 @@ an axiom other than `propext`, `Classical.choice` and `Quot.sound`: for instance
 #guard_msgs (whitespace := lax) in
 #print axioms leanSphincs.randomPermutationModelEquiv_prEvent
 
+/-- info: 'leanSphincs.seedRecoveryStandardUsers' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms leanSphincs.seedRecoveryStandardUsers
+
+/-- info: 'leanSphincs.seedRecoveryAutomatedUsers' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms leanSphincs.seedRecoveryAutomatedUsers
+
 open Lean in
 run_cmd do
   let env ← getEnv

@@ -41,6 +41,10 @@ theorem digestBits_le_output : digestBits ≤ hashOutputBits := by
   rw [digestBits_eq]
   decide
 
+theorem output_le_two_digestBits : hashOutputBits ≤ 2 * digestBits := by
+  rw [digestBits_eq]
+  decide
+
 theorem digestAttemptLimit_lt : digestAttemptLimit < 2 ^ digestBits := by
   rw [digestBits_eq]
   exact Nat.pow_lt_pow_right (by decide) (by decide)
@@ -62,6 +66,10 @@ theorem numChains_le : numChains ≤ 96 := by
   decide
 
 theorem numChains_ge : 32 ≤ numChains := by
+  rw [numChains_eq]
+  decide
+
+theorem numChains_pos : 0 < numChains := by
   rw [numChains_eq]
   decide
 

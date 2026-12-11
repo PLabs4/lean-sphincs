@@ -81,6 +81,22 @@ info: @leanSphincs.randomPermutationModelEquiv_prEvent : ∀ {α : Type}
 #guard_msgs (whitespace := lax) in
 #check @leanSphincs.randomPermutationModelEquiv_prEvent
 
+/--
+info: leanSphincs.seedRecoveryStandardUsers : leanSphincs.Model.SeedRecoveryResistant
+  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.standard)
+  {leanSphincs.Model.QueryKind.direct, leanSphincs.Model.QueryKind.signer, leanSphincs.Model.QueryKind.verifier} 236
+-/
+#guard_msgs (whitespace := lax) in
+#check @leanSphincs.seedRecoveryStandardUsers
+
+/--
+info: leanSphincs.seedRecoveryAutomatedUsers : leanSphincs.Model.SeedRecoveryResistant
+  (leanSphincs.Spec.scheme leanSphincs.Spec.Profile.automated)
+  {leanSphincs.Model.QueryKind.direct, leanSphincs.Model.QueryKind.signer, leanSphincs.Model.QueryKind.verifier} 236
+-/
+#guard_msgs (whitespace := lax) in
+#check @leanSphincs.seedRecoveryAutomatedUsers
+
 /-! The scheme of the security and correctness theorems is the one of `Scheme/Spec.lean`. -/
 
 example (p : leanSphincs.Spec.Profile) :
@@ -553,6 +569,85 @@ fun {Seed PublicKey SecretKey Message Signature} [DecidableEq Message] [Decidabl
 -/
 #guard_msgs (whitespace := lax) in
 #print leanSphincs.Model.StronglyUnforgeable
+
+/-! Seed-recovery resistance (`Model/SeedRecovery.lean`). -/
+
+/--
+info: def leanSphincs.Model.seedRecoveryGame : {Seed PublicKey SecretKey Message Signature : Type} →
+  [DecidableEq PublicKey] →
+    leanSphincs.Model.SignatureScheme Seed PublicKey SecretKey Message Signature →
+      (PublicKey →
+          OracleComp (leanSphincs.Model.RandomPermutationOracles + OracleSpec.ofFn fun x => Option Signature) Seed) →
+        OracleComp leanSphincs.Model.RandomPermutationOracles (Bool × leanSphincs.Model.QueryCounts) :=
+fun {Seed PublicKey SecretKey Message Signature} [DecidableEq PublicKey] scheme adversary => do
+  let seed ← liftM scheme.sampleSeed
+  let __x ← leanSphincs.Model.withQueryCost leanSphincs.Model.permutationCallCost (scheme.generateKeys seed)
+  match __x with
+    | ((publicKey, secretKey), keygenCalls) => do
+      let __x ← (simulateQ (leanSphincs.Model.countedOracles scheme secretKey) (adversary publicKey)).run ([], 0)
+      match __x with
+        | (candidate, _log, counts) => do
+          let __x ←
+            leanSphincs.Model.withQueryCost leanSphincs.Model.permutationCallCost (scheme.generateKeys candidate)
+          match __x with
+            | ((derivedKey, snd), verifyCalls) =>
+              pure
+                (decide (derivedKey = publicKey),
+                  counts + leanSphincs.Model.QueryCounts.single leanSphincs.Model.QueryKind.keygen keygenCalls +
+                    leanSphincs.Model.QueryCounts.single leanSphincs.Model.QueryKind.verifier verifyCalls)
+-/
+#guard_msgs (whitespace := lax) in
+#print leanSphincs.Model.seedRecoveryGame
+
+/--
+info: def leanSphincs.Model.seedRecoveryAdvantage : {Seed PublicKey SecretKey Message Signature : Type} →
+  [DecidableEq PublicKey] →
+    leanSphincs.Model.SignatureScheme Seed PublicKey SecretKey Message Signature →
+      (PublicKey →
+          OracleComp (leanSphincs.Model.RandomPermutationOracles + OracleSpec.ofFn fun x => Option Signature) Seed) →
+        ENNReal :=
+fun {Seed PublicKey SecretKey Message Signature} [DecidableEq PublicKey] scheme adversary =>
+  Pr{let result ←
+        leanSphincs.Model.runWithRandomPermutation
+            (leanSphincs.Model.seedRecoveryGame scheme adversary)}[result.1 = true]
+-/
+#guard_msgs (whitespace := lax) in
+#print leanSphincs.Model.seedRecoveryAdvantage
+
+/--
+info: def leanSphincs.Model.SeedHasQueryBound : {Seed PublicKey SecretKey Message Signature : Type} →
+  [DecidableEq PublicKey] →
+    leanSphincs.Model.SignatureScheme Seed PublicKey SecretKey Message Signature →
+      Finset leanSphincs.Model.QueryKind →
+        (PublicKey →
+            OracleComp (leanSphincs.Model.RandomPermutationOracles + OracleSpec.ofFn fun x => Option Signature) Seed) →
+          ℕ → Prop :=
+fun {Seed PublicKey SecretKey Message Signature} [DecidableEq PublicKey] scheme mode adversary q =>
+  Pr{let result ←
+          leanSphincs.Model.runWithRandomPermutation
+              (leanSphincs.Model.seedRecoveryGame scheme adversary)}[∑ kind ∈ mode, result.2 kind ≤ q] =
+    1
+-/
+#guard_msgs (whitespace := lax) in
+#print leanSphincs.Model.SeedHasQueryBound
+
+/--
+info: def leanSphincs.Model.SeedRecoveryResistant : {Seed PublicKey SecretKey Message Signature : Type} →
+  [DecidableEq PublicKey] →
+    leanSphincs.Model.SignatureScheme Seed PublicKey SecretKey Message Signature →
+      Finset leanSphincs.Model.QueryKind → ℕ → Prop :=
+fun {Seed PublicKey SecretKey Message Signature} [DecidableEq PublicKey] scheme mode securityBits =>
+  ∀ (q : ℕ),
+    1 ≤ q →
+      ∀
+        (adversary :
+          PublicKey →
+            OracleComp (leanSphincs.Model.RandomPermutationOracles + OracleSpec.ofFn fun x => Option Signature) Seed),
+        leanSphincs.Model.SeedHasQueryBound scheme mode adversary q →
+          leanSphincs.Model.seedRecoveryAdvantage scheme adversary ≤ ↑q * 2⁻¹ ^ securityBits
+-/
+#guard_msgs (whitespace := lax) in
+#print leanSphincs.Model.SeedRecoveryResistant
 
 /-! The costs of the honest parties (`Model/Costs.lean`). -/
 

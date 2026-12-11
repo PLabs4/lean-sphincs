@@ -73,4 +73,12 @@ theorem evalDist_truncateHash_uniform :
     (truncateHash <$> ($ᵗ HashOutput : ProbComp HashOutput)) =ᵈ ($ᵗ Digest : ProbComp Digest) := by
   exact evalDist_hashOutput_extract_uniform (width := digestBits) digestBits_le_output
 
+theorem probEvent_uniform_truncateHash_mem (targets : Finset Digest) :
+    Pr{let output ← ($ᵗ HashOutput : ProbComp HashOutput)}[truncateHash output ∈ targets] =
+      (targets.card : ℝ≥0∞) / (Fintype.card Digest : ℝ≥0∞) := by
+  have h := evalDist_truncateHash_uniform.prEvent_eq (· ∈ targets)
+  rw [prEvent_map] at h
+  rw [h, SampleableType.prEvent_uniformSample]
+  rw [Finset.filter_univ_mem]
+
 end leanSphincs

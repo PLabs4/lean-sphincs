@@ -58,6 +58,29 @@ theorem AgreeUntil.map {α β : Type} {c₁ c₂ : OracleComp spec α} (f : α �
 
 variable {ι' : Type} {spec' : OracleSpec.{0, 0} ι'} {marked' : ι' → Prop}
 
+theorem AgreeUntil.simulate {h₁ h₂ : QueryImpl spec (OracleComp spec')}
+    (hstop : ∀ t, marked t → ∃ j, marked' j ∧ ∃ m₁ m₂,
+      h₁ t = liftM (spec'.query j) >>= m₁ ∧ h₂ t = liftM (spec'.query j) >>= m₂)
+    (hstep : ∀ t, ¬marked t → AgreeUntil marked' (h₁ t) (h₂ t))
+    {α : Type} {A₁ A₂ : OracleComp spec α} (hA : AgreeUntil marked A₁ A₂) :
+    AgreeUntil marked' (simulateQ h₁ A₁) (simulateQ h₂ A₂) := by
+  induction hA with
+  | ret a =>
+      rw [simulateQ_pure, simulateQ_pure]
+      exact .ret _
+  | stop t ht k₁ k₂ =>
+      obtain ⟨j, hj, m₁, m₂, e₁, e₂⟩ := hstop t ht
+      rw [simulateQ_bind, simulateQ_bind, simulateQ_spec_query, simulateQ_spec_query, e₁, e₂,
+        bind_assoc, bind_assoc]
+      exact .stop j hj _ _
+  | step t k₁ k₂ _ ih =>
+      rw [simulateQ_bind, simulateQ_bind, simulateQ_spec_query, simulateQ_spec_query]
+      by_cases ht : marked t
+      · obtain ⟨j, hj, m₁, m₂, e₁, e₂⟩ := hstop t ht
+        rw [e₁, e₂, bind_assoc, bind_assoc]
+        exact .stop j hj _ _
+      · exact (hstep t ht).bind fun u => ih u
+
 theorem AgreeUntil.simulateQ_state {σ : Type} (h₁ h₂ : QueryImpl spec (StateT σ (OracleComp spec')))
     (hstop : ∀ t s, marked t → ∃ j, marked' j ∧ ∃ m₁ m₂,
       (h₁ t).run s = liftM (spec'.query j) >>= m₁ ∧ (h₂ t).run s = liftM (spec'.query j) >>= m₂)
@@ -190,5 +213,49 @@ theorem probEvent_costRun_le₂ {α : Type} (f f₀ : HashInput → HashOutput) 
           (result.1, recorded (D := HashInput) (R := HashOutput) (ι := HiddenGraph.Coordinate) t ++ result.2))
         simp only [hits_append_recorded marked t _ hnot]
         simpa only [Function.comp_def] using h
+
+theorem probEvent_hits_eq₂ {α : Type} (f f₀ : HashInput → HashOutput) (table : HiddenGraph.Table)
+    (marked : HashInput → Prop) (hagree : ∀ input, ¬marked input → f input = f₀ input)
+    {P₁ P₂ : OracleComp CostSpec α} (hP : AgreeUntil (CostMarked marked) P₁ P₂) :
+    Pr{let result ← costRun f table P₁}[Hits marked result.2] =
+      Pr{let result ← costRun f₀ table P₂}[Hits marked result.2] := by
+  have hstart : ∀ {β : Type} (g : HashInput → HashOutput) (bytes : HashInput)
+      (k : HashOutput → OracleComp CostSpec β), marked bytes →
+      Pr{let result ← costRun g table (liftM (CostSpec.query (.inl (.inr (.inl bytes)))) >>= k)}[
+        Hits marked result.2] = 1 := by
+    intro β g bytes k hbytes
+    refine OracleComp.prEvent_eq_one_of_forall_mem_support _ _ fun result hresult => ?_
+    rw [costRun_query_bind, mem_support_bind_iff] at hresult
+    obtain ⟨answer, _, hmap⟩ := hresult
+    rw [support_map] at hmap
+    obtain ⟨tail, _, rfl⟩ := hmap
+    exact ⟨bytes, by simp [recorded], hbytes⟩
+  induction hP with
+  | ret a => simp [costRun_pure]
+  | stop t ht k₁ k₂ =>
+      obtain ⟨bytes, rfl, hbytes⟩ := ht
+      rw [hstart f bytes k₁ hbytes, hstart f₀ bytes k₂ hbytes]
+  | step t k₁ k₂ _ ih =>
+      by_cases ht : CostMarked marked t
+      · obtain ⟨bytes, rfl, hbytes⟩ := ht
+        rw [hstart f bytes k₁ hbytes, hstart f₀ bytes k₂ hbytes]
+      · have hsame : fixedCostP f table t = fixedCostP f₀ table t := by
+          rcases t with (draw | (bytes | coordinate)) | amount
+          · rfl
+          · simp only [fixedCostP]
+            rw [hagree bytes (fun h => ht ⟨bytes, rfl, h⟩)]
+          · rfl
+          · rfl
+        have hnot : ∀ bytes, t = .inl (.inr (.inl bytes)) → ¬marked bytes :=
+          fun bytes heq h => ht ⟨bytes, heq, h⟩
+        rw [costRun_query_bind, costRun_query_bind, hsame]
+        simp only [OracleComp.prEvent_bind_eq_tsum, prEvent_map]
+        refine tsum_congr fun answer => ?_
+        congr 1
+        have hhit : ∀ entries, Hits marked (recorded (D := HashInput) (R := HashOutput)
+            (ι := HiddenGraph.Coordinate) t ++ entries) ↔ Hits marked entries :=
+          fun entries => hits_append_recorded marked t entries hnot
+        simp only [hhit]
+        exact ih answer
 
 end leanSphincs.Security.Agree

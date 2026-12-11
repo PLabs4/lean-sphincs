@@ -224,4 +224,8 @@ theorem two_hashBytes_le : 2 * hashBytes ≤ hashBytes * numChains := by
   have := Nat.mul_le_mul_left hashBytes numChains_ge
   omega
 
+theorem hashBytes_le_mul : hashBytes ≤ hashBytes * numChains := by
+  have := two_hashBytes_le
+  omega
+
 end leanSphincs.Security
