@@ -2,18 +2,21 @@
 
 Native benchmark for leanSPHINCS Automated key generation (`b = 18`).
 
-It times complete key generation with the current hashes (SHAKE256 and Keccak-256),
-with Blake2s or Blake3 in their place, on one thread and on every available thread.
-The replacement hashes keep the same key-generation structure and produce different
-public keys, so those keys are not leanSPHINCS-compatible. It also times the three
-hashes on inputs of 58, 688, 4,096, 65,536, and 1,048,576 bytes.
+It times complete key generation with the current hash pair, SHAKE256 and
+Keccak-256, and with Blake2b and Blake2s, on one thread and on every available
+thread. The Blake2 pair keeps the same key-generation structure and produces a
+different public key, so that key is not leanSPHINCS-compatible.
+
+Blake2b and Blake2s follow this placement: keyed Blake2b-512 derives the public
+parameter; each chain secret and each chain step use Blake2s-256; the one-time
+public key and each Merkle parent use Blake2b-512. Each digest keeps its first
+18 bytes, the leanSPHINCS hash width.
 
 ## Run
 
 ```sh
 cd benchmark
 cargo run --release --bin benchmark
-cargo run --release --bin raw-blake2b
 python3 render_keygen_figure.py
 ```
 

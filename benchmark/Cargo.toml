@@ -9,13 +9,8 @@ license = "MIT OR Apache-2.0"
 name = "benchmark"
 path = "src/main.rs"
 
-[[bin]]
-name = "raw-blake2b"
-path = "src/bin/raw_blake2b.rs"
-
 [dependencies]
 blake2 = "0.10.6"
-blake3 = "1.8"
 
 [profile.release]
 opt-level = 3

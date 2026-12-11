@@ -1,8 +1,8 @@
-//! Compare leanSPHINCS-style Automated key generation across thread counts and hashes.
+//! Compare leanSPHINCS Automated key generation for the current hash pair
+//! (SHAKE256 and Keccak-256) and the Blake2b/Blake2s pair.
 
-use blake2::digest::{Update, VariableOutput};
-use blake2::Blake2sVar;
-use std::hint::black_box;
+use blake2::digest::{KeyInit, Mac};
+use blake2::{Blake2b512, Blake2bMac512, Blake2s256, Digest};
 use std::thread;
 use std::time::Instant;
 
@@ -16,18 +16,16 @@ const WOTS_PRF: u8 = 5;
 const KEYS: u8 = 9;
 const AUTOMATED: u32 = 18;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum HashKind {
-    Keccak,
-    Blake2s,
-    Blake3,
+    Current,
+    Blake2,
 }
 
 fn hash_name(kind: HashKind) -> &'static str {
     match kind {
-        HashKind::Keccak => "keccak256",
-        HashKind::Blake2s => "blake2s",
-        HashKind::Blake3 => "blake3",
+        HashKind::Current => "shake256-keccak256",
+        HashKind::Blake2 => "blake2b-blake2s",
     }
 }
 
@@ -149,27 +147,27 @@ fn shake256(data: &[u8], out: &mut [u8]) {
     sponge(data, 0x1f, out);
 }
 
-fn blake2s(data: &[u8], out: &mut [u8]) {
-    let mut hasher = Blake2sVar::new(out.len()).expect("blake2s output length");
-    hasher.update(data);
-    hasher.finalize_variable(out).expect("blake2s finalize");
+fn blake2s256(data: &[u8]) -> [u8; 32] {
+    let mut hasher = Blake2s256::new();
+    Digest::update(&mut hasher, data);
+    hasher.finalize().into()
 }
 
-fn blake2s32(data: &[u8]) -> [u8; 32] {
-    let mut out = [0u8; 32];
-    blake2s(data, &mut out);
-    out
+fn blake2b512(data: &[u8]) -> [u8; 64] {
+    let mut hasher = Blake2b512::new();
+    Digest::update(&mut hasher, data);
+    hasher.finalize().into()
 }
 
-fn blake3_hash(data: &[u8], out: &mut [u8]) {
-    let mut hasher = blake3::Hasher::new();
-    hasher.update(data);
-    hasher.finalize_xof().fill(out);
+fn blake2b512_keyed(key: &[u8], data: &[u8]) -> [u8; 64] {
+    let mut mac = <Blake2bMac512 as KeyInit>::new_from_slice(key).expect("blake2b key length");
+    Mac::update(&mut mac, data);
+    mac.finalize().into_bytes().into()
 }
 
-fn blake3_32(data: &[u8]) -> [u8; 32] {
-    let mut out = [0u8; 32];
-    blake3_hash(data, &mut out);
+fn take_n(digest: &[u8]) -> [u8; N] {
+    let mut out = [0u8; N];
+    out.copy_from_slice(&digest[..N]);
     out
 }
 
@@ -192,12 +190,19 @@ fn th(kind: HashKind, p: &[u8; N], address: &[u8; 22], payload: &[u8]) -> [u8; N
     buf[40..len].copy_from_slice(payload);
     let mut out = [0u8; N];
     match kind {
-        HashKind::Keccak => {
+        HashKind::Current => {
             let hash = keccak256(&buf[..len]);
             out.copy_from_slice(&hash[..N]);
         }
-        HashKind::Blake2s => blake2s(&buf[..len], &mut out),
-        HashKind::Blake3 => blake3_hash(&buf[..len], &mut out),
+        HashKind::Blake2 => {
+            // Merkle parents and the one-time public key use BLAKE2b-512.
+            // Chain steps use BLAKE2s-256.
+            out = if address[9] == TREE || address[9] == WOTS_PK {
+                take_n(&blake2b512(&buf[..len]))
+            } else {
+                take_n(&blake2s256(&buf[..len]))
+            };
+        }
     }
     out
 }
@@ -209,9 +214,8 @@ fn secrets(kind: HashKind, p: &[u8; N], seed: &[u8; 32], count: usize, address: 
     input[40..].copy_from_slice(seed);
     let mut raw = vec![0u8; count * N];
     match kind {
-        HashKind::Keccak => shake256(&input, &mut raw),
-        HashKind::Blake2s => expand_blake2s(&input, &mut raw),
-        HashKind::Blake3 => blake3_hash(&input, &mut raw),
+        HashKind::Current => shake256(&input, &mut raw),
+        HashKind::Blake2 => unreachable!("Blake2 derives each chain secret with BLAKE2s"),
     }
     raw.chunks_exact(N)
         .map(|chunk| {
@@ -220,20 +224,6 @@ fn secrets(kind: HashKind, p: &[u8; N], seed: &[u8; 32], count: usize, address: 
             item
         })
         .collect()
-}
-
-fn expand_blake2s(input: &[u8], out: &mut [u8]) {
-    let mut written = 0usize;
-    let mut counter = 0u32;
-    while written < out.len() {
-        let mut block_in = [0u8; 18 + 22 + 32 + 4];
-        block_in[..input.len()].copy_from_slice(input);
-        block_in[input.len()..].copy_from_slice(&counter.to_be_bytes());
-        let take = (out.len() - written).min(32);
-        blake2s(&block_in, &mut out[written..written + take]);
-        written += take;
-        counter += 1;
-    }
 }
 
 fn chain(
@@ -258,8 +248,30 @@ fn chain(
     value
 }
 
+fn blake2_secret(
+    p: &[u8; N],
+    seed: &[u8; 32],
+    layer: u8,
+    tree: u64,
+    leaf: u32,
+    index: u32,
+) -> [u8; N] {
+    let address = adrs(layer, tree, WOTS_PRF, leaf, index, 0);
+    let mut input = [0u8; 18 + 22 + 32];
+    input[..18].copy_from_slice(p);
+    input[18..40].copy_from_slice(&address);
+    input[40..].copy_from_slice(seed);
+    take_n(&blake2s256(&input))
+}
+
 fn wots_pk(kind: HashKind, p: &[u8; N], seed: &[u8; 32], layer: u8, tree: u64, leaf: u32) -> [u8; N] {
-    let starts = secrets(kind, p, seed, V, &adrs(layer, tree, WOTS_PRF, leaf, 0, 0));
+    let starts = if kind == HashKind::Blake2 {
+        (0..V)
+            .map(|index| blake2_secret(p, seed, layer, tree, leaf, index as u32))
+            .collect()
+    } else {
+        secrets(kind, p, seed, V, &adrs(layer, tree, WOTS_PRF, leaf, 0, 0))
+    };
     let mut ends = [0u8; V * N];
     for (i, start) in starts.iter().enumerate() {
         let end = chain(kind, p, layer, tree, leaf, i as u32, *start, 0, W - 1);
@@ -305,9 +317,11 @@ fn derive_keys(kind: HashKind, seed: &[u8; 32], b: u32) -> [u8; N] {
     input.extend_from_slice(seed);
     let mut out = [0u8; N + 32];
     match kind {
-        HashKind::Keccak => shake256(&input, &mut out),
-        HashKind::Blake2s => expand_blake2s(&input, &mut out),
-        HashKind::Blake3 => blake3_hash(&input, &mut out),
+        HashKind::Current => shake256(&input, &mut out),
+        HashKind::Blake2 => {
+            let digest = blake2b512_keyed(seed, &input);
+            out[..N].copy_from_slice(&digest[..N]);
+        }
     }
     let mut p = [0u8; N];
     p.copy_from_slice(&out[..N]);
@@ -359,86 +373,19 @@ fn time_keygen(kind: HashKind, seed: &[u8; 32], b: u32, threads: usize) -> (f64,
     (started.elapsed().as_secs_f64() * 1000.0, pk)
 }
 
-fn bench_raw(name: &str, iterations: u32, hash: impl FnMut(&[u8]) -> u8) {
-    bench_raw_sized("raw", name, 58, iterations, hash);
-}
-
-fn bench_raw_sized(
-    record: &str,
-    name: &str,
-    input_len: usize,
-    iterations: u32,
-    mut hash: impl FnMut(&[u8]) -> u8,
-) {
-    let mut input = vec![0u8; input_len];
-    for (i, byte) in input.iter_mut().enumerate() {
-        *byte = (i % 251) as u8;
-    }
-    let warmup = if input_len > 65_536 { 20 } else { 2_000 };
-    for i in 0..warmup {
-        input[0] = i as u8;
-        black_box(hash(&input));
-    }
-    let started = Instant::now();
-    let mut sink = 0u8;
-    for i in 0..iterations {
-        input[0] = i as u8;
-        if input_len > 1 {
-            input[1] = (i >> 8) as u8;
-        }
-        sink ^= hash(&input);
-    }
-    let elapsed = started.elapsed().as_secs_f64();
-    black_box(sink);
-    let ns = elapsed * 1e9 / f64::from(iterations);
-    let mbps = (f64::from(iterations) * input_len as f64) / elapsed / 1_000_000.0;
-    if record == "raw" {
-        println!("raw,{name},{iterations},{elapsed:.6},{ns:.2},{mbps:.2}");
-    } else {
-        println!(
-            "rawlen,{name},{input_len},{iterations},{elapsed:.6},{ns:.2},{mbps:.2}"
-        );
-    }
-}
-
-fn bench_raw_lengths() {
-    for (input_len, iterations) in [
-        (688usize, 100_000u32),
-        (4_096, 20_000),
-        (65_536, 2_000),
-        (1_048_576, 200),
-    ] {
-        bench_raw_sized("rawlen", "keccak256", input_len, iterations, |input| {
-            keccak256(input)[0]
-        });
-        bench_raw_sized("rawlen", "blake2s", input_len, iterations, |input| {
-            let mut out = [0u8; 18];
-            blake2s(input, &mut out);
-            out[0]
-        });
-        bench_raw_sized("rawlen", "blake3", input_len, iterations, |input| {
-            let mut out = [0u8; 18];
-            blake3_hash(input, &mut out);
-            out[0]
-        });
-    }
-}
-
 fn main() {
     let empty = keccak256(b"");
     assert_eq!(
         hex(&empty),
         "c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470"
     );
-    let blake_empty = blake2s32(b"");
     assert_eq!(
-        hex(&blake_empty),
+        hex(&blake2s256(b"")),
         "69217a3079908094e11121d042354a7c1f55b6482ca1a51e1b250dfd1ed0eef9"
     );
-    let blake3_empty = blake3_32(b"");
     assert_eq!(
-        hex(&blake3_empty),
-        "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"
+        hex(&blake2b512(b"")),
+        "786a02f742015903c6c6fd852552d272912f4740e15847618a86e217f71f5419d25e1031afee585313896444934eb04b903a685b1448b755d56f701afe9be2ce"
     );
 
     let threads = thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
@@ -446,37 +393,19 @@ fn main() {
     println!("meta,threads,{threads}");
     println!("meta,machine,Apple M4 Pro");
 
-    bench_raw("keccak256-58", 400_000, |input| keccak256(input)[0]);
-    bench_raw("blake2s-58", 400_000, |input| {
-        let mut out = [0u8; 18];
-        blake2s(input, &mut out);
-        out[0]
-    });
-    bench_raw("blake2s256-58", 400_000, |input| blake2s32(input)[0]);
-    bench_raw("blake3-58", 400_000, |input| {
-        let mut out = [0u8; 18];
-        blake3_hash(input, &mut out);
-        out[0]
-    });
-    bench_raw_lengths();
-
     // Warm the keygen path with a small tree before the timed Automated runs.
-    let _ = keygen(HashKind::Keccak, &seed, 10, 1);
-    let _ = keygen(HashKind::Blake2s, &seed, 10, 1);
-    let _ = keygen(HashKind::Blake3, &seed, 10, 1);
+    let _ = keygen(HashKind::Current, &seed, 10, 1);
+    let _ = keygen(HashKind::Blake2, &seed, 10, 1);
 
     let cases = [
-        ("single-keccak", HashKind::Keccak, 1usize),
-        ("single-blake2s", HashKind::Blake2s, 1usize),
-        ("single-blake3", HashKind::Blake3, 1usize),
-        ("multi-keccak", HashKind::Keccak, threads),
-        ("multi-blake2s", HashKind::Blake2s, threads),
-        ("multi-blake3", HashKind::Blake3, threads),
+        ("single-current", HashKind::Current, 1usize),
+        ("single-blake2", HashKind::Blake2, 1usize),
+        ("multi-current", HashKind::Current, threads),
+        ("multi-blake2", HashKind::Blake2, threads),
     ];
 
-    let mut keccak_single = None;
-    let mut blake2s_single = None;
-    let mut blake3_single = None;
+    let mut current_single = None;
+    let mut blake2_single = None;
     for (name, kind, thread_count) in cases {
         let (ms, pk) = time_keygen(kind, &seed, AUTOMATED, thread_count);
         println!(
@@ -485,22 +414,23 @@ fn main() {
             hex(&pk)
         );
         match (kind, thread_count) {
-            (HashKind::Keccak, 1) => keccak_single = Some(pk),
-            (HashKind::Blake2s, 1) => blake2s_single = Some(pk),
-            (HashKind::Blake3, 1) => blake3_single = Some(pk),
-            (HashKind::Keccak, _) => assert_eq!(Some(pk), keccak_single),
-            (HashKind::Blake2s, _) => assert_eq!(Some(pk), blake2s_single),
-            (HashKind::Blake3, _) => assert_eq!(Some(pk), blake3_single),
+            (HashKind::Current, 1) => current_single = Some(pk),
+            (HashKind::Blake2, 1) => blake2_single = Some(pk),
+            (HashKind::Current, _) => assert_eq!(Some(pk), current_single),
+            (HashKind::Blake2, _) => assert_eq!(Some(pk), blake2_single),
         }
     }
+    assert_ne!(current_single, blake2_single);
+    assert_eq!(
+        hex(&current_single.expect("current public key")),
+        "e3013c3fb819a68182cf0dd9a16c3f41cfe9095eb7a42adacdd98c11453bf14b780f7e3f"
+    );
 
-    // A second pass of the faster cases, to show run-to-run spread.
     for (name, kind, thread_count) in [
-        ("multi-keccak-repeat", HashKind::Keccak, threads),
-        ("multi-blake2s-repeat", HashKind::Blake2s, threads),
-        ("multi-blake3-repeat", HashKind::Blake3, threads),
-        ("single-blake2s-repeat", HashKind::Blake2s, 1usize),
-        ("single-blake3-repeat", HashKind::Blake3, 1usize),
+        ("multi-current-repeat", HashKind::Current, threads),
+        ("multi-blake2-repeat", HashKind::Blake2, threads),
+        ("single-current-repeat", HashKind::Current, 1usize),
+        ("single-blake2-repeat", HashKind::Blake2, 1usize),
     ] {
         let (ms, pk) = time_keygen(kind, &seed, AUTOMATED, thread_count);
         println!(
@@ -508,5 +438,9 @@ fn main() {
             hash_name(kind),
             hex(&pk)
         );
+        match kind {
+            HashKind::Current => assert_eq!(Some(pk), current_single),
+            HashKind::Blake2 => assert_eq!(Some(pk), blake2_single),
+        }
     }
 }
